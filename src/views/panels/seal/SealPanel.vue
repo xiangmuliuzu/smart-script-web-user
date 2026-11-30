@@ -142,6 +142,7 @@ import {
   reviewStatusLabel, sealStatusLabel, operationTypeLabel, reviewTone, sealTone,
   canDisable, canEnable, needsDisableBeforeEdit, materialItems, joinMaterialUrls, materialKind, fileNameFromUrl
 } from '../../../utils/seal.js'
+import { isRealtimeConnected, onRealtime } from '../../../utils/realtime-socket.js'
 
 const { api, handleError } = usePortal()
 const seals = ref([])
@@ -270,6 +271,38 @@ async function load() {
   try { seals.value = await api.value.listSeals() }
   catch (failure) { loadError.value = failure.message; await handleError(failure) }
   finally { pending.value = false }
+}
+
+// 审核结果由站内通知触发；定时补拉只覆盖断线或漏帧，不影响用户正在编辑的表单。
+const POLL_CONNECTED_MS = 60000
+const POLL_DISCONNECTED_MS = 5000
+let statusPoll = null
+let realtimeOff = []
+let syncTask = null
+
+function sealPollInterval() {
+  return isRealtimeConnected() ? POLL_CONNECTED_MS : POLL_DISCONNECTED_MS
+}
+
+function restartSealPoll() {
+  clearInterval(statusPoll)
+  statusPoll = setInterval(syncSealState, sealPollInterval())
+}
+
+function isSealNotification(frame) {
+  return String(frame?.businessType || '').toUpperCase() === 'SEAL'
+}
+
+async function syncSealState() {
+  if (syncTask) return syncTask
+  syncTask = (async () => {
+    await load()
+    const sealId = detailVisible.value ? detail.value?.sealId : null
+    if (!sealId) return
+    try { detail.value = await api.value.getSeal(sealId) }
+    catch (failure) { await handleError(failure) }
+  })().finally(() => { syncTask = null })
+  return syncTask
 }
 
 function resetForm() {
@@ -487,8 +520,22 @@ async function openById(sealId) {
 }
 
 defineExpose({ openById, load })
-onMounted(load)
-onUnmounted(clearLocalPreview)
+onMounted(() => {
+  load()
+  restartSealPoll()
+  realtimeOff = [
+    onRealtime('connected', restartSealPoll),
+    onRealtime('disconnected', restartSealPoll),
+    onRealtime('reconnect', syncSealState),
+    onRealtime('notification', frame => { if (isSealNotification(frame)) syncSealState() })
+  ]
+})
+onUnmounted(() => {
+  realtimeOff.forEach(off => off())
+  realtimeOff = []
+  clearInterval(statusPoll)
+  clearLocalPreview()
+})
 </script>
 
 <style scoped>

@@ -265,7 +265,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PortalLayer from '../../../components/PortalLayer.vue'
 import LoadState from '../../../components/LoadState.vue'
@@ -274,6 +274,7 @@ import { usePortal } from '../../../utils/portal.js'
 import { dateText, validateFile } from '../../../utils/creator.js'
 import { mediaUrl, decodeTextBuffer } from '../../../utils/avatarUrl.js'
 import { fileNameFromUrl as sealFileName, materialKind } from '../../../utils/seal.js'
+import { isRealtimeConnected, onRealtime } from '../../../utils/realtime-socket.js'
 import {
   APPLY_STATUS_FILTERS, WORK_TYPES, ID_DOC_TYPES,
   applyStatusLabelOf, applyStatusToneOf, applyStatusDescription, workTypeLabel,
@@ -345,6 +346,13 @@ const detail = ref(null)
 const detailPending = ref(false)
 const detailError = ref('')
 const syncBusy = ref(false)
+
+// 通知帧只提示「版权申请有变化」；状态仍以接口回查结果为准，断线时缩短轮询间隔补偿漏帧。
+const POLL_CONNECTED_MS = 60000
+const POLL_DISCONNECTED_MS = 5000
+let statusPoll = null
+let realtimeOff = []
+let syncTask = null
 const supplementMaterials = ref([])
 const supplementRemark = ref('')
 const supplementBusy = ref(false)
@@ -397,6 +405,31 @@ async function load() {
   } finally {
     pending.value = false
   }
+}
+
+function copyrightPollInterval() {
+  return isRealtimeConnected() ? POLL_CONNECTED_MS : POLL_DISCONNECTED_MS
+}
+
+function restartCopyrightPoll() {
+  clearInterval(statusPoll)
+  statusPoll = setInterval(syncCopyrightState, copyrightPollInterval())
+}
+
+function isCopyrightNotification(frame) {
+  return String(frame?.businessType || '').toUpperCase() === 'COPYRIGHT'
+}
+
+async function syncCopyrightState() {
+  if (syncTask) return syncTask
+  syncTask = (async () => {
+    await load()
+    const applyId = detailVisible.value ? detail.value?.applyId : null
+    if (!applyId) return
+    try { detail.value = await api.value.getCopyrightApplication(applyId) }
+    catch (failure) { await handleError(failure) }
+  })().finally(() => { syncTask = null })
+  return syncTask
 }
 
 async function ensureWorks() {
@@ -855,7 +888,21 @@ async function openById(applyId) {
 }
 
 defineExpose({ openById, load })
-onMounted(load)
+onMounted(() => {
+  load()
+  restartCopyrightPoll()
+  realtimeOff = [
+    onRealtime('connected', restartCopyrightPoll),
+    onRealtime('disconnected', restartCopyrightPoll),
+    onRealtime('reconnect', syncCopyrightState),
+    onRealtime('notification', frame => { if (isCopyrightNotification(frame)) syncCopyrightState() })
+  ]
+})
+onUnmounted(() => {
+  realtimeOff.forEach(off => off())
+  realtimeOff = []
+  clearInterval(statusPoll)
+})
 </script>
 
 <style scoped>
