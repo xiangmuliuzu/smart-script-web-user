@@ -33,15 +33,19 @@
           type="button"
           class="save-drawer-trigger"
           :class="{ on: drawerOpen, dirty: textDirty, saving }"
-          :aria-label="drawerOpen ? '收起保存章节文本面板' : '打开保存章节文本面板'"
+          :aria-label="drawerOpen ? '收起章节文本操作' : '更多章节文本操作'"
+          :title="drawerOpen ? '收起' : '更多操作'"
           :aria-expanded="drawerOpen"
           aria-controls="chapter-text-save-drawer"
           @click="toggleDrawer"
         >
           <span v-if="saving" class="save-drawer-spinner" aria-hidden="true"></span>
-          <span v-else class="save-drawer-dot" :class="{ on: textDirty }" aria-hidden="true"></span>
-          {{ saving ? '保存中…' : '保存文本' }}
-          <span class="save-drawer-caret" aria-hidden="true">⌄</span>
+          <svg v-else class="save-drawer-more" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <circle cx="3.2" cy="8" r="1.35" fill="currentColor" />
+            <circle cx="8" cy="8" r="1.35" fill="currentColor" />
+            <circle cx="12.8" cy="8" r="1.35" fill="currentColor" />
+          </svg>
+          <span v-if="!saving && textDirty" class="save-drawer-dot on" aria-hidden="true"></span>
         </button>
         <Transition name="save-drawer">
           <div

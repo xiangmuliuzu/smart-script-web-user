@@ -59,19 +59,20 @@
                   @click="setTab(tabItem.key)"
                 >{{ tabItem.label }}</button>
               </div>
-              <div class="spacer"></div>
-              <button v-if="metaTab && currentChapter && editing" class="btn quiet sm" type="button"
-                :disabled="saving || creatingChapter || organizingMeta" @click="organizeChapterMeta">
-                {{ organizingMeta ? '正在整理…' : 'AI 整理本章资料' }}
-              </button>
-              <button
-                v-if="aiAvailable"
-                class="ai-trigger"
-                :class="{ on: aiOpen }"
-                type="button"
-                :aria-pressed="aiOpen"
-                @click="aiOpen = !aiOpen"
-              >✦ {{ aiOpen ? '收起 AI 创作' : '打开 AI 创作' }}</button>
+              <div class="tab-actions">
+                <button v-if="metaTab && currentChapter && editing" class="btn quiet sm" type="button"
+                  :disabled="saving || creatingChapter || organizingMeta" @click="organizeChapterMeta">
+                  {{ organizingMeta ? '正在整理…' : 'AI 整理本章资料' }}
+                </button>
+                <button
+                  v-if="aiAvailable"
+                  class="ai-trigger"
+                  :class="{ on: aiOpen }"
+                  type="button"
+                  :aria-pressed="aiOpen"
+                  @click="aiOpen = !aiOpen"
+                >✦ {{ aiOpen ? '收起 AI 创作' : '打开 AI 创作' }}</button>
+              </div>
             </div>
           </header>
           <div v-if="!editing" class="freeze-bar" role="status">

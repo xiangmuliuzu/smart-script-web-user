@@ -28,14 +28,24 @@ test('保存抽屉支持 Escape 与点击外部收起，并跟随正文脏状态
   assert.match(tabs, /有未保存的修改/)
 })
 
-test('保存抽屉模板绑定的是 textDirty，而非未定义的裸 dirty', async () => {
+test('保存抽屉模板绑定的是 textDirty，而非未定义的裸 dirty，且触发入口为三点图标按钮', async () => {
   const tabs = await source('../src/views/works/studio/ChapterTabs.vue')
   const template = tabs.split('</template>')[0]
   assert.match(template, /:class="\{ on: drawerOpen, dirty: textDirty, saving \}"/)
-  assert.match(template, /:class="\{ on: textDirty \}"/)
+  assert.match(template, /v-if="!saving && textDirty" class="save-drawer-dot on"/)
   assert.match(template, /:class="\{ dirty: textDirty \}"/)
+  assert.match(template, /class="save-drawer-more"/)
+  const triggerHtml = template.split('class="save-drawer-trigger"')[1].split('</button>')[0]
+  assert.ok(!triggerHtml.includes('保存文本'), '抽屉触发按钮本身不应直接显示保存文案')
   // 模板里不允许出现裸 dirty（dirty: textDirty 这类绑定除外）。
   assert.ok(!/\bdirty\b(?!\s*:)/.test(template.replace(/dirty:\s*textDirty/g, '')), '模板不应直接引用未定义的 dirty')
+})
+
+test('章节顶部目录在标头内水平居中显示', async () => {
+  const css = await source('../src/assets/styles/studio.css')
+  assert.match(css, /\.tab-row \{[^}]*display: grid;[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(0, auto\) minmax\(max-content, 1fr\)/)
+  assert.match(css, /\.view-tabs \{[^}]*grid-column: 2;[^}]*justify-self: center/)
+  assert.match(css, /\.tab-actions \{[^}]*grid-column: 3;[^}]*justify-self: end/)
 })
 
 test('空白提示语中的 AI 入口打开右侧 AI 创作抽屉', async () => {

@@ -253,13 +253,13 @@
 .v3-scope .studio { position: relative; display: flex; min-width: 0; background: var(--paper-3); overflow: hidden; }
 .v3-scope .studio-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .v3-scope .studio-head { padding: 10px 28px 0; background: var(--paper); border-bottom: 1px solid var(--rule); flex: none; }
-.v3-scope .tab-row { display: flex; align-items: center; gap: 16px; }
-.v3-scope .view-tabs { display: flex; gap: 22px; overflow-x: auto; scrollbar-width: none; }
+.v3-scope .tab-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: center; gap: 16px; }
+.v3-scope .view-tabs { grid-column: 2; justify-self: center; max-width: 100%; display: flex; gap: 22px; overflow-x: auto; scrollbar-width: none; }
 .v3-scope .view-tabs::-webkit-scrollbar { display: none; }
 .v3-scope .view-tabs button { position: relative; padding: 11px 0 13px; border: 0; background: none; color: var(--ink-2); font-size: 15px; white-space: nowrap; }
 .v3-scope .view-tabs button.active { color: var(--indigo); font-weight: 700; }
 .v3-scope .view-tabs button.active::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--indigo); }
-.v3-scope .tab-row .spacer { flex: 1; }
+.v3-scope .tab-actions { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 10px; }
 .v3-scope .ai-trigger { display: flex; align-items: center; gap: 6px; padding: 7px 13px; border: 1px solid var(--cinnabar); border-radius: 2px; background: var(--cinnabar); color: #fff; font-size: 13px; transition: .15s; white-space: nowrap; flex: none; }
 .v3-scope .ai-trigger:hover:not(:disabled) { background: #973026; border-color: #973026; }
 .v3-scope .ai-trigger.on { background: transparent; color: var(--cinnabar); }
@@ -318,18 +318,16 @@
 .v3-scope .chapter-text-head .muted { margin-bottom: 16px; }
 .v3-scope .save-drawer-root { position: relative; flex: none; }
 .v3-scope .save-drawer-trigger {
-  display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px;
+  position: relative; display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0;
   border: 1px solid var(--rule-2); border-radius: 2px; background: #fff;
-  color: var(--ink-2); font-size: 12.5px; line-height: 1.5; white-space: nowrap; transition: .15s;
+  color: var(--ink-2); transition: .15s;
 }
 .v3-scope .save-drawer-trigger:hover,
 .v3-scope .save-drawer-trigger.on { border-color: var(--indigo-dim); color: var(--indigo); background: var(--indigo-wash); }
-.v3-scope .save-drawer-trigger.on .save-drawer-caret { transform: rotate(180deg); }
 .v3-scope .save-drawer-trigger.saving { border-color: var(--indigo-dim); color: var(--indigo); }
-.v3-scope .save-drawer-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--bamboo); flex: none; }
-.v3-scope .save-drawer-dot.on { background: var(--ochre); }
-.v3-scope .save-drawer-spinner { width: 11px; height: 11px; flex: none; border: 1px solid var(--rule-2); border-top-color: var(--indigo); border-radius: 50%; animation: v3-rotate 1s linear infinite; }
-.v3-scope .save-drawer-caret { font-size: 12px; line-height: 1; color: var(--ink-3); transition: transform .18s ease; }
+.v3-scope .save-drawer-more { display: block; }
+.v3-scope .save-drawer-dot { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--ochre); }
+.v3-scope .save-drawer-spinner { width: 13px; height: 13px; flex: none; border: 1.5px solid var(--rule-2); border-top-color: var(--indigo); border-radius: 50%; animation: v3-rotate 1s linear infinite; }
 .v3-scope .save-drawer {
   position: absolute; top: calc(100% + 6px); right: 0; z-index: 26;
   width: min(272px, calc(100vw - 56px)); padding: 14px 16px 15px;
@@ -518,6 +516,9 @@
   .v3-scope .ai-head { flex-wrap: wrap; gap: 10px; }
   .v3-scope .studio-body { padding: 18px; }
   .v3-scope .studio-head { padding: 8px 18px 0; }
+  .v3-scope .tab-row { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 14px; }
+  .v3-scope .tab-actions { padding-bottom: 6px; }
+  .v3-scope .tab-actions:empty { display: none; }
   .v3-scope .studio-foot { padding: 9px 18px; }
   .v3-scope .paper { padding: 26px 22px; }
 }
