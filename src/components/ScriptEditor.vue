@@ -39,7 +39,18 @@
         <span class="manuscript-count" aria-live="polite">{{ liveWords.toLocaleString() }} 字</span>
       </div>
       <input v-if="!hideTitle" class="episode-title" aria-label="分集标题" :value="title" maxlength="100" :disabled="disabled" :readonly="readOnly" placeholder="输入分集标题" @input="$emit('update:title', $event.target.value)" />
-      <div ref="editor" class="rich-document" />
+      <div class="rich-document-shell">
+        <div ref="editor" class="rich-document" />
+        <div v-if="showFirstDraftHint" class="first-draft-hint">
+          <span>在这里写下第一幕。也可以导入剧本，或</span>
+          <button
+            type="button"
+            class="ai-prompt-link"
+            :disabled="readOnly || disabled"
+            @click="emit('ai-prompt-click')"
+          >让 AI 帮你展开灵感</button><span>。</span>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -57,8 +68,19 @@ Size.whitelist = ['12px', '14px', '18px', '20px', '24px', '28px', '32px']
 Quill.register(Font, true); Quill.register(Size, true)
 const { StyleAttributor, Scope } = Quill.import('parchment')
 Quill.register(new StyleAttributor('lineheight', 'line-height', { scope: Scope.BLOCK, whitelist: ['1.5', '2', '2.5'] }), true)
-const props = defineProps({ modelValue: { type: String, default: '' }, title: String, disabled: Boolean, readOnly: Boolean, hideTitle: Boolean, compact: Boolean, label: { type: String, default: '分集正文' } })
-const emit = defineEmits(['update:modelValue', 'update:title'])
+const props = defineProps({
+  modelValue: { type: String, default: '' },
+  title: String,
+  disabled: Boolean,
+  readOnly: Boolean,
+  hideTitle: Boolean,
+  compact: Boolean,
+  label: { type: String, default: '分集正文' },
+  // 空白稿纸提示语里是否把「让 AI 帮你展开灵感」渲染成可点击按钮；
+  // 未启用的复用方仍走 Quill 原生占位符，行为不变。
+  aiPromptClickable: Boolean
+})
+const emit = defineEmits(['update:modelValue', 'update:title', 'ai-prompt-click'])
 const plainText = computed(() => documentText(props.modelValue))
 const liveWords = computed(() => plainText.value.replace(/\s/g, '').length)
 // 场次头：正文里第一条「1-1 …」或「第 X 集/场/幕」作为稿纸顶部的场次高亮标签。
@@ -70,6 +92,11 @@ const editor = ref(null)
 const toolbar = ref(null)
 const atStart = ref(true)
 const atEnd = ref(false)
+// 自绘空白提示：只在可点击模式下启用，用 DOM 状态代替 Quill 的 ::before 占位符。
+// 初始值按已加载内容判断，非空章节首帧不会闪现提示语。
+const blank = ref(!documentText(props.modelValue).trim())
+const composing = ref(false)
+const showFirstDraftHint = computed(() => props.aiPromptClickable && blank.value && !composing.value)
 let resizeObserver
 let quill
 let lastEmitted = ''
@@ -108,7 +135,13 @@ function positionPickers() {
 }
 function change() {
   lastEmitted = quill.getText().trim() ? documentPrefix + quill.getSemanticHTML() + '</div>' : ''
+  blank.value = !quill.getText().trim()
   emit('update:modelValue', lastEmitted)
+}
+function onCompositionStart() { composing.value = true }
+function onCompositionEnd() {
+  composing.value = false
+  if (quill) blank.value = !quill.getText().trim()
 }
 function setDisabled(value) {
   quill.enable(!value)
@@ -131,9 +164,12 @@ function appendText(text) {
 }
 defineExpose({ appendText })
 onMounted(() => {
-  quill = new Quill(editor.value, { theme: 'snow', placeholder: '在这里写下第一幕。也可以导入剧本，或让 AI 帮你展开灵感。', formats: ['font', 'size', 'bold', 'italic', 'underline', 'strike', 'color', 'background', 'header', 'align', 'list', 'indent', 'blockquote', 'lineheight'], modules: { toolbar: toolbar.value, history: { delay: 700, maxStack: 100, userOnly: true } } })
+  // 可点击提示模式下不挂 Quill 原生 placeholder，避免两套提示语叠在一起。
+  quill = new Quill(editor.value, { theme: 'snow', placeholder: props.aiPromptClickable ? '' : '在这里写下第一幕。也可以导入剧本，或让 AI 帮你展开灵感。', formats: ['font', 'size', 'bold', 'italic', 'underline', 'strike', 'color', 'background', 'header', 'align', 'list', 'indent', 'blockquote', 'lineheight'], modules: { toolbar: toolbar.value, history: { delay: 700, maxStack: 100, userOnly: true } } })
   quill.root.setAttribute('role', 'textbox'); quill.root.setAttribute('aria-label', props.label); quill.root.setAttribute('aria-multiline', 'true')
-  load(props.modelValue); quill.history.clear(); quill.on('text-change', change); setDisabled(props.disabled || props.readOnly)
+  load(props.modelValue); quill.history.clear(); blank.value = !quill.getText().trim(); quill.on('text-change', change); setDisabled(props.disabled || props.readOnly)
+  quill.root.addEventListener('compositionstart', onCompositionStart)
+  quill.root.addEventListener('compositionend', onCompositionEnd)
   // Quill 的字体选择器使用可见标签；赋予键盘焦点和可访问名称。
   toolbar.value.querySelectorAll('.ql-picker').forEach(picker => {
     const label = picker.querySelector('.ql-picker-label')
@@ -144,7 +180,13 @@ onMounted(() => {
 watch(() => props.modelValue, value => {
   if (!quill || value === lastEmitted) return
   load(value, 'api')
+  blank.value = !quill.getText().trim()
 })
 watch(() => [props.disabled, props.readOnly], ([disabled, readOnly]) => { if (quill) { setDisabled(disabled || readOnly); if (!readOnly) updateScroll() } })
-onBeforeUnmount(() => { resizeObserver?.disconnect(); quill?.off('text-change', change) })
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect()
+  quill?.off('text-change', change)
+  quill?.root.removeEventListener('compositionstart', onCompositionStart)
+  quill?.root.removeEventListener('compositionend', onCompositionEnd)
+})
 </script>

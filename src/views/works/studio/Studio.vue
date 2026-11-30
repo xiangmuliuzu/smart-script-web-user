@@ -102,6 +102,7 @@
               :blueprint="blueprint"
               :can-edit="editing"
               :saving="saving"
+              :text-dirty="dirty.text"
               @update:summary="updateSummary"
               @update:text="updateText"
               @update:storyboard="updateStoryboard"
@@ -109,6 +110,7 @@
               @goto="setTab"
               @open-modal="openModal"
               @view-work="navigate"
+              @ai-create="openAiCreate"
             />
             <div v-else class="empty">
               <div>
@@ -632,6 +634,12 @@ async function save({ silent = false } = {}) {
 }
 
 async function saveNow() { return save({ silent: false }) }
+
+// 空白稿纸里点「让 AI 帮你展开灵感」：直接展开右侧 AI 创作抽屉（只读时不响应）。
+function openAiCreate() {
+  if (!editing.value || !aiAvailable.value) return
+  aiOpen.value = true
+}
 
 // 保存失败：把未保存字段放进本机缓冲，刷新后提示恢复。
 function stashUnsaved() {

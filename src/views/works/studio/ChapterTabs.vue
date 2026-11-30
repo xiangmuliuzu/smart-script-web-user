@@ -22,20 +22,59 @@
   </section>
 
   <section v-else-if="tab === 'text'" class="paper fill" aria-label="本章章节文本">
-    <h2>章节文本</h2>
-    <p class="muted">稿纸式编辑区，本章文本独立保存；可用右侧 AI 创作生成或改写。</p>
+    <div class="chapter-text-head">
+      <div class="chapter-text-copy">
+        <h2>章节文本</h2>
+        <p class="muted">稿纸式编辑区，本章文本独立保存；可用右侧 AI 创作生成或改写。</p>
+      </div>
+      <div class="save-drawer-root">
+        <button
+          ref="drawerTrigger"
+          type="button"
+          class="save-drawer-trigger"
+          :class="{ on: drawerOpen, dirty: textDirty, saving }"
+          :aria-label="drawerOpen ? '收起保存章节文本面板' : '打开保存章节文本面板'"
+          :aria-expanded="drawerOpen"
+          aria-controls="chapter-text-save-drawer"
+          @click="toggleDrawer"
+        >
+          <span v-if="saving" class="save-drawer-spinner" aria-hidden="true"></span>
+          <span v-else class="save-drawer-dot" :class="{ on: textDirty }" aria-hidden="true"></span>
+          {{ saving ? '保存中…' : '保存文本' }}
+          <span class="save-drawer-caret" aria-hidden="true">⌄</span>
+        </button>
+        <Transition name="save-drawer">
+          <div
+            v-if="drawerOpen"
+            id="chapter-text-save-drawer"
+            ref="drawerPanel"
+            class="save-drawer"
+            role="dialog"
+            aria-label="保存章节文本"
+          >
+            <div class="save-drawer-head">
+              <b>保存章节文本</b>
+              <button type="button" class="save-drawer-close" aria-label="收起保存章节文本面板" @click="closeDrawer(true)">×</button>
+            </div>
+            <p class="save-drawer-status" role="status">
+              <span class="dot" :class="{ dirty: textDirty }" aria-hidden="true"></span>{{ drawerStateText }}
+            </p>
+            <p class="save-drawer-words">正文约 {{ textWords }} 字</p>
+            <button class="btn light save-drawer-save" type="button" :disabled="!canEdit || saving" @click="emit('save', 'text')">{{ saving ? '保存中…' : '保存章节文本' }}</button>
+          </div>
+        </Transition>
+      </div>
+    </div>
     <div class="editor-wrap">
       <ScriptEditor
         :model-value="chapter.content"
         :read-only="!canEdit"
         hide-title
         label="本章正文"
+        ai-prompt-clickable
         @update:model-value="value => emit('update:text', value)"
+        @ai-prompt-click="emit('ai-create')"
       />
-    </div>
-    <div class="row-actions">
-      <button class="btn light" type="button" :disabled="!canEdit || saving" @click="emit('save', 'text')">{{ saving ? '保存中…' : '保存章节文本' }}</button>
-      <span class="cost">正文约 {{ textWords }} 字</span>
     </div>
   </section>
 
@@ -126,7 +165,7 @@
   </section>
 </template>
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import ScriptEditor from '../../../components/ScriptEditor.vue'
 import CharacterAvatar from '../../../components/blueprint/CharacterAvatar.vue'
 import ItemGlyph from '../../../components/blueprint/ItemGlyph.vue'
@@ -140,10 +179,57 @@ const props = defineProps({
   showAiSummary: { type: Boolean, default: false },
   blueprint: { type: Object, required: true },
   canEdit: Boolean,
-  saving: Boolean
+  saving: Boolean,
+  // 正文是否有未保存改动：供右上角保存抽屉显示状态点。
+  textDirty: Boolean
 })
-const emit = defineEmits(['update:summary', 'update:text', 'update:storyboard', 'save', 'goto', 'open-modal', 'view-work'])
+const emit = defineEmits(['update:summary', 'update:text', 'update:storyboard', 'save', 'goto', 'open-modal', 'view-work', 'ai-create'])
 const shotArea = ref(null)
+
+/* ── 正文右上角保存抽屉：紧贴按钮锚定，Escape / 点击外部收起 ── */
+const drawerOpen = ref(false)
+const drawerTrigger = ref(null)
+const drawerPanel = ref(null)
+const drawerStateText = computed(() => {
+  if (props.saving) return '正在保存章节文本…'
+  if (props.textDirty) return '有未保存的修改'
+  return '当前文本已保存'
+})
+function toggleDrawer() { drawerOpen.value = !drawerOpen.value }
+function closeDrawer(returnFocus = false) {
+  if (!drawerOpen.value) return
+  drawerOpen.value = false
+  if (returnFocus) drawerTrigger.value?.focus()
+}
+function onDocumentPointer(event) {
+  if (!drawerOpen.value) return
+  const target = event.target
+  if (drawerPanel.value?.contains(target) || drawerTrigger.value?.contains(target)) return
+  drawerOpen.value = false
+}
+function onDocumentKeydown(event) {
+  if (!drawerOpen.value || event.key !== 'Escape') return
+  event.stopPropagation()
+  closeDrawer(true)
+}
+// 抽屉只在章节文本页有意义：切走 Tab 时自动收起。
+watch(() => props.tab, nextTab => { if (nextTab !== 'text') drawerOpen.value = false })
+watch(drawerOpen, async open => {
+  if (open) {
+    await nextTick()
+    if (!drawerOpen.value) return
+    drawerPanel.value?.querySelector('.save-drawer-save')?.focus()
+    document.addEventListener('pointerdown', onDocumentPointer, true)
+    document.addEventListener('keydown', onDocumentKeydown, true)
+  } else {
+    document.removeEventListener('pointerdown', onDocumentPointer, true)
+    document.removeEventListener('keydown', onDocumentKeydown, true)
+  }
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onDocumentPointer, true)
+  document.removeEventListener('keydown', onDocumentKeydown, true)
+})
 
 const characterMap = computed(() => new Map(props.blueprint.characters.map(character => [character.key, character])))
 const itemMap = computed(() => new Map(props.blueprint.items.map(item => [item.key, item])))
