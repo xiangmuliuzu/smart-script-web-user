@@ -94,6 +94,13 @@ onMounted(() => { load(); loadTodo(); consumeStart() })
 defineExpose({ loadTodo })
 </script>
 <style scoped>
+:global(body:has(.creator-portal .workspace-layout)) {
+  min-height: 100vh;
+  background: linear-gradient(145deg, var(--ochre-w) 0%, var(--paper) 52%, var(--paper-2) 100%) fixed;
+}
+
+.workitem { border-radius: 12px; }
+
 .workspace-switch { display: flex; flex-wrap: wrap; align-items: baseline; gap: 22px; }
 .workspace-switch h2 { margin: 0; }
 .workspace-switch button { position: relative; border: 0; padding: 0 0 4px; background: none; color: var(--ink-3); font: inherit; cursor: pointer; }
