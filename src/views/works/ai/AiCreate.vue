@@ -73,11 +73,11 @@
 
           <aside class="ai-side" aria-label="创作流程">
             <h3>创作流程</h3>
-            <p>这一版不再在资料阶段生成章节大纲，章节内容全部在「工作台」里逐章生成。</p>
+            <p>资料确认后可以让 AI 一次生成最多 50 集（事件卡+正文+验收），也可以进入工作台逐章生成。</p>
             <ol>
               <li><b>1</b><span><strong>填写设定</strong><br />确定故事方向与创作要求</span></li>
               <li><b>2</b><span><strong>确认资料</strong><br />逐张查看故事核心、世界规则、人物与物品</span></li>
-              <li><b>3</b><span><strong>进入工作台</strong><br />按章生成概要、正文、分镜与人物关系</span></li>
+              <li><b>3</b><span><strong>生成整季</strong><br />填集数一键生成，或进工作台逐章创作</span></li>
             </ol>
             <div v-if="generating" class="progress-list" role="status" aria-live="polite">
               <span v-for="stage in stages" :key="stage.key" :data-state="stage.state">{{ stage.state === 'done' ? '✓' : stage.state === 'active' ? '·' : '·' }} {{ stage.label }}</span>

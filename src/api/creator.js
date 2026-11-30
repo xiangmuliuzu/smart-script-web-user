@@ -157,6 +157,8 @@ export const getLatestGenJob = workId => data(genBase(workId) + '/latest')
 export const getGenJob = (workId, jobId) => data(genBase(workId) + '/' + encodeURIComponent(jobId))
 export const resumeGenJob = (workId, jobId) => data(genBase(workId) + '/' + encodeURIComponent(jobId) + '/resume', { method: 'POST' })
 export const cancelGenJob = (workId, jobId) => data(genBase(workId) + '/' + encodeURIComponent(jobId) + '/cancel', { method: 'POST' })
+// AI 起稿一键生成整季：后端用已确认资料生成事件卡后直接入队（episodes 1–50），同步可能较久。
+export const kickoffGenJob = (workId, body) => data(genBase(workId) + '/kickoff', { method: 'POST', body, timeout: 600000 })
 
 // ──── 创作台账（跨端共享：故事简介 / 主要人物 / 人物关系 / 伏笔 / 时间线 / 物品位置 / 未解线索） ────
 // 与 App 同一接口 /api/v1/content/works/{workId}/ledger；作品归属由后端校验（非本人 403）。

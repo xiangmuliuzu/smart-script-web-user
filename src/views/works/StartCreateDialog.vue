@@ -1,13 +1,13 @@
 <template>
   <el-dialog :model-value="modelValue" title="开始创作" width="min(600px, 94vw)" class="start-create-dialog" align-center :close-on-click-modal="!busy" :close-on-press-escape="!busy" :show-close="!busy" @update:model-value="onVisible" @closed="reset">
     <template v-if="step === 'choose'">
-      <p class="start-hint">AI 起稿会先确认作品资料，再进入工作台逐章创作；也可以直接导入已完成的剧本。</p>
+      <p class="start-hint">AI 起稿会先确认作品资料；确认后可让 AI 一次生成最多 50 集，也可进入工作台逐章创作。也可以直接导入已完成的剧本。</p>
       <div class="start-options">
         <button type="button" class="start-option" data-kind="ai" @click="choose('ai')">
           <span class="start-mark" aria-hidden="true">✦</span>
           <span class="start-copy">
             <span class="start-name">AI 起稿</span>
-            <span class="start-desc">先填写作品设定，AI 整理故事核心、世界规则、人物与物品；确认资料后进入工作台逐章创作。</span>
+            <span class="start-desc">先填写作品设定，AI 整理故事核心、世界规则、人物与物品；确认资料后可一次生成最多 50 集，也可进入工作台逐章创作。</span>
           </span>
           <span class="start-go" aria-hidden="true">→</span>
         </button>

@@ -8,16 +8,16 @@
           <span class="line" aria-hidden="true"></span><button type="button" class="step-btn active" aria-current="step">资料确认</button>
           <span class="line" aria-hidden="true"></span><button type="button" class="step-btn" :disabled="busy || Boolean(regenerating)" @click="goStudioStep">工作台</button>
           <span class="grow"></span>
-          <button class="btn quiet" type="button" :disabled="busy || regenerating || !hasDraft" @click="confirm(false)">跳过查看，直接进入工作台</button>
+          <button class="btn quiet" type="button" :disabled="busy || Boolean(regenerating) || !hasDraft" @click="confirm(false)">跳过查看，直接进入工作台</button>
         </header>
 
         <div class="page-head">
           <div>
             <div class="eyebrow">AI STORY BLUEPRINT</div>
             <h1>《{{ title }}》的作品资料</h1>
-            <p>故事核心、世界规则、人物与物品逐项确认；作品大纲进入工作台后查看。</p>
+            <p>故事核心、世界规则、人物与物品逐项确认；确认后可让 AI 一次生成最多 {{ maxBatch }} 集，也可进入工作台逐集创作。</p>
           </div>
-          <button class="btn" type="button" :disabled="busy || regenerating || !hasDraft" @click="confirm(true)">{{ busy ? busyStep : '确认资料，进入工作台 →' }}</button>
+          <button class="btn" type="button" :disabled="busy || Boolean(regenerating) || !hasDraft" @click="confirmBatch">{{ busy ? busyStep : `确认资料，AI 生成 ${batchEpisodes} 集 →` }}</button>
         </div>
 
         <p v-if="error" class="note bad" role="alert">{{ error }}</p>
@@ -118,8 +118,14 @@
         </div>
 
         <div v-if="hasDraft" class="blue-actions">
-          <button class="btn quiet" type="button" :disabled="busy || regenerating" @click="regenerateAll">{{ regenerating === 'all' ? '正在重新整理全部资料…' : '重新生成全部资料' }}</button>
-          <button class="btn" type="button" :disabled="busy || regenerating || !hasDraft" @click="confirm(true)">{{ busy ? busyStep : '确认资料，进入工作台 →' }}</button>
+          <div class="batch-field">
+            <label for="batch-episodes">一次生成</label>
+            <input id="batch-episodes" v-model.number="batchEpisodes" type="number" min="1" :max="maxBatch" step="1" :disabled="busy || Boolean(regenerating)" />
+            <span>集（1–{{ maxBatch }}）</span>
+          </div>
+          <button class="btn" type="button" :disabled="busy || Boolean(regenerating) || !hasDraft" @click="confirmBatch">{{ busy ? busyStep : `确认资料，AI 一次生成 ${batchEpisodes} 集 →` }}</button>
+          <button class="btn quiet" type="button" :disabled="busy || Boolean(regenerating)" @click="regenerateAll">{{ regenerating === 'all' ? '正在重新整理全部资料…' : '重新生成全部资料' }}</button>
+          <button class="btn quiet" type="button" :disabled="busy || Boolean(regenerating) || !hasDraft" @click="confirm(true)">只确认资料，逐集创作</button>
         </div>
       </div>
     </div>
@@ -168,6 +174,9 @@ const modalKind = ref('story')
 const modalKey = ref('')
 const createdWorkId = ref(null)
 const quota = ref(null)
+// 起稿后一键生成整季：上限 50 集（后端同口径），默认取作品资料里的计划集数。
+const maxBatch = 50
+const batchEpisodes = ref(12)
 
 const worldSummary = computed(() => {
   const world = blueprint.value?.world
@@ -270,11 +279,7 @@ async function confirm(withShell) {
   busyStep.value = '正在创建作品…'
   error.value = ''
   try {
-    const confirmed = createdWorkId.value ? null : await api.value.confirmBlueprint(sessionId.value)
-    const workId = createdWorkId.value || confirmed?.workId
-    if (!workId) throw new Error('作品创建失败，响应缺少作品编号')
-    createdWorkId.value = workId
-    blueprint.value = { ...blueprint.value, status: 'confirmed' }
+    const workId = await ensureWork()
     // 已在建壳失败后重试时，createdWorkId 会复用：跳过重复创建，只补第 1 章。
     if (withShell) await ensureFirstChapter(workId)
     clearDraft()
@@ -285,9 +290,61 @@ async function confirm(withShell) {
     })
   } catch (failure) {
     error.value = createdWorkId.value
-      ? `作品已创建，第 1 章创建失败。${failure.message || '请重试'}`
+      ? `作品已创建，后续步骤失败。${failure.message || '请重试'}`
       : (failure.message || '创建作品失败，请稍后重试')
     if (failure?.status) await handleError(failure)
+  } finally {
+    busyStep.value = ''
+    busy.value = false
+  }
+}
+
+/** 确认资料并创建作品（幂等：已创建过就直接复用编号）。 */
+async function ensureWork() {
+  if (createdWorkId.value) return createdWorkId.value
+  const confirmed = await api.value.confirmBlueprint(sessionId.value)
+  const workId = confirmed?.workId
+  if (!workId) throw new Error('作品创建失败，响应缺少作品编号')
+  createdWorkId.value = workId
+  blueprint.value = { ...blueprint.value, status: 'confirmed' }
+  return workId
+}
+
+/**
+ * 确认资料后一次生成整季：后端按已确认资料生成 N 集事件卡并直接入队，
+ * 之后每集正文、验收与摘要都在后台跑，创作台展示进度。
+ */
+async function confirmBatch() {
+  if (!hasDraft.value || busy.value || regenerating.value) return
+  const count = Math.min(Math.max(Number(batchEpisodes.value) || 0, 1), maxBatch)
+  batchEpisodes.value = count
+  if (quota.value === 0) {
+    ElMessage.warning(quotaTip(0))
+    openPanel?.('recharge')
+    return
+  }
+  busy.value = true
+  busyStep.value = '正在创建作品…'
+  error.value = ''
+  let workId = null
+  try {
+    workId = await ensureWork()
+    busyStep.value = `正在生成 ${count} 集事件卡…`
+    const progress = await api.value.kickoffGenJob(workId, { episodes: count })
+    if (!progress?.jobId) throw new Error('提交响应缺少任务编号')
+    clearDraft()
+    ElMessage.success(`已提交 ${progress.total || count} 集，AI 正在后台逐集生成`)
+    await router.replace({
+      path: `/works/${workId}/studio`,
+      query: { view: 'chapter', chapter: '1', tab: 'summary', job: String(progress.jobId) }
+    })
+  } catch (failure) {
+    error.value = createdWorkId.value
+      ? `作品已创建，但一键生成未提交成功。${failure.message || '请稍后重试'}`
+      : (failure.message || '一键生成失败，请稍后重试')
+    if (failure?.status || failure?.code) await handleError(failure)
+    // 作品已建好时不要卡在资料页：进工作台后可重新发起。
+    if (workId) await router.replace({ path: `/works/${workId}/studio`, query: { view: 'outline' } })
   } finally {
     busyStep.value = ''
     busy.value = false
@@ -365,6 +422,7 @@ async function load() {
     if (!result?.blueprint) throw new Error('该会话没有可确认的作品资料')
     title.value = result.title || fallbackTitle
     blueprint.value = normalizeBlueprint({ ...result.blueprint, status: result.status })
+    batchEpisodes.value = Math.min(Math.max(Number(blueprint.value.planEpisodes) || 12, 1), maxBatch)
     createdWorkId.value = result.workId || null
   } catch (failure) {
     if (id !== sessionId.value) return
@@ -373,6 +431,7 @@ async function load() {
     if (local) {
       title.value = fallbackTitle
       blueprint.value = local
+      batchEpisodes.value = Math.min(Math.max(Number(local.planEpisodes) || 12, 1), maxBatch)
       error.value = `读取作品资料失败，已先显示本机保存的资料，进入工作台时会重新校验。${failure?.message || ''}`
       return
     }
@@ -401,4 +460,9 @@ onBeforeUnmount(() => window.removeEventListener('recharge-success', loadQuota))
 .blue-empty-block { padding: 48px 24px; text-align: center; border: 1px dashed var(--rule-2); background: #fcfbf8; }
 .blue-empty-block h2 { font-size: 20px; margin-bottom: 8px; }
 .blue-empty-block p { margin: 0 0 18px; color: var(--ink-3); font-size: 13px; }
+.batch-field { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; font-size: 13px; color: var(--ink-2); }
+.batch-field input {
+  width: 68px; padding: 6px 8px; border: 1px solid var(--rule-2); border-radius: 4px;
+  background: #fff; font-size: 13px; color: var(--ink-1);
+}
 </style>

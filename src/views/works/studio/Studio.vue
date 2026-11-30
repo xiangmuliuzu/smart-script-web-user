@@ -75,6 +75,19 @@
               </div>
             </div>
           </header>
+          <div v-if="genVisible" class="gen-panel" role="status" aria-live="polite">
+            <div class="gen-head">
+              <b>AI 批量生成</b>
+              <span class="gen-count">{{ genJob.doneCount || 0 }} / {{ genJob.total || 0 }} 集</span>
+              <span class="gen-pct">{{ genPercent }}%</span>
+              <span class="spacer"></span>
+              <button v-if="genRunning" class="btn quiet sm" type="button" @click="cancelGen">取消生成</button>
+              <button v-else-if="genResumable" class="btn sm" type="button" @click="resumeGen">继续生成</button>
+            </div>
+            <div class="gen-bar" aria-hidden="true"><span :style="{ width: genPercent + '%' }"></span></div>
+            <p v-if="genJob.lastError" class="gen-note bad">{{ genJob.lastError }}</p>
+            <p v-else class="gen-note">{{ genStatusText }}</p>
+          </div>
           <div v-if="!editing" class="freeze-bar" role="status">
             {{ reviewing ? '作品审核中，当前为只读状态；审核结束后可继续编辑。' : '当前账号暂无编辑权限，仅可查看作品资料。' }}
           </div>
@@ -254,6 +267,9 @@ const autoSaving = ref(false)
 const creatingChapter = ref(false)
 const generatingNo = ref(0)
 const generatingPreview = ref('')
+// 后台批量生成队列（AI 起稿一键生成整集，或从窗口提交）：进页面即恢复最近任务并轮询。
+const genJob = ref(null)
+let genTimer = null
 const switching = ref(false)
 const submitting = ref(false)
 const shelfing = ref(false)
@@ -321,6 +337,22 @@ const aiMode = computed(() => tab.value === 'storyboard' ? 'storyboard' : 'text'
 const aiAvailable = computed(() => isChapterView.value && activeTabForAi.value && Boolean(currentChapter.value))
 const quotaText = computed(() => quota.value == null ? '' : `本次生成按实际 token 扣积分（剩余 ${quota.value}）`)
 const anyDirty = computed(() => dirty.summary || dirty.text || dirty.storyboard)
+const genRunning = computed(() => Boolean(genJob.value) && ['queued', 'running'].includes(genJob.value.status))
+const genResumable = computed(() => Boolean(genJob.value) && genJob.value.status === 'paused')
+const genVisible = computed(() => genRunning.value || genResumable.value)
+const genPercent = computed(() => {
+  const total = Number(genJob.value?.total) || 0
+  if (!total) return 0
+  return Math.min(100, Math.floor((Number(genJob.value?.doneCount) || 0) / total * 100))
+})
+const genStatusText = computed(() => {
+  const job = genJob.value
+  if (!job) return ''
+  if (job.status === 'queued') return '已提交，正在准备创作台账…'
+  if (job.status === 'paused') return job.lastError || '生成已暂停，可继续生成'
+  if (job.currentNo) return `正在写第 ${job.currentNo} 集：${job.currentTitle || ''}；已完成的章节会自动出现在左侧`
+  return 'AI 正在逐集生成，关掉页面也会在后台继续'
+})
 
 const stats = computed(() => chapterStats({
   chapter: currentChapter.value ? { ...currentChapter.value, plainText: documentText(currentChapter.value.content) } : {},
@@ -403,6 +435,7 @@ async function load() {
     restoreDraft()
     loadWorks()
     loadQuota()
+    initGenJob()
   } catch (failure) {
     loadError.value = failure.message || '作品加载失败'
     if (failure?.status) await handleError(failure)
@@ -466,6 +499,83 @@ async function loadWorks() {
 async function loadQuota() {
   if (!api.value?.getAiQuota || !user.value?.userId) return
   try { quota.value = (await api.value.getAiQuota(user.value.userId)).available } catch { quota.value = null }
+}
+
+/* ───────── 批量生成进度（后台队列） ───────── */
+
+function stopGenPolling() {
+  if (genTimer) clearInterval(genTimer)
+  genTimer = null
+}
+
+function startGenPolling() {
+  stopGenPolling()
+  genTimer = setInterval(pollGenJob, 4000)
+}
+
+/** 进页面恢复最近一条任务：生成中/暂停则显示进度条并轮询。 */
+async function initGenJob() {
+  stopGenPolling()
+  genJob.value = null
+  const workId = work.value?.workId
+  if (!workId || !api.value?.getLatestGenJob) return
+  try {
+    const latest = await api.value.getLatestGenJob(workId)
+    if (work.value?.workId !== workId || !latest?.jobId) return
+    genJob.value = latest
+    if (genRunning.value) startGenPolling()
+  } catch { /* 进度接口失败不影响正文编辑 */ }
+}
+
+async function pollGenJob() {
+  const workId = work.value?.workId
+  const job = genJob.value
+  if (!workId || !job?.jobId) { stopGenPolling(); return }
+  try {
+    const latest = await api.value.getGenJob(workId, job.jobId)
+    if (!latest?.jobId) return
+    const before = Number(genJob.value?.doneCount) || 0
+    const beforeStatus = genJob.value?.status
+    genJob.value = latest
+    if (latest.doneCount !== before) await refreshAfterGen()
+    if (!genRunning.value) {
+      stopGenPolling()
+      if (latest.status === 'succeeded' && beforeStatus !== 'succeeded') {
+        await refreshAfterGen()
+        ElMessage.success(`AI 已生成 ${latest.total} 集`)
+      }
+    }
+  } catch { /* 网络抖动：保持轮询 */ }
+}
+
+/** 队列推进后刷新章节列表；有未保存修改时不动，避免覆盖手写内容。 */
+async function refreshAfterGen() {
+  if (anyDirty.value || saving.value || creatingChapter.value) return
+  await reloadWork()
+  loadQuota()
+}
+
+async function cancelGen() {
+  if (!genJob.value?.jobId) return
+  try {
+    await ElMessageBox.confirm('取消后已生成的章节保留，未生成的集不再继续。是否取消？', '取消批量生成', { confirmButtonText: '取消生成', cancelButtonText: '继续生成', type: 'warning' })
+  } catch { return }
+  try {
+    const job = await api.value.cancelGenJob(work.value.workId, genJob.value.jobId)
+    if (job) genJob.value = job
+    stopGenPolling()
+    ElMessage.info('已取消，已生成的章节已保留')
+  } catch (failure) { await handleError(failure) }
+}
+
+async function resumeGen() {
+  if (!genJob.value?.jobId) return
+  try {
+    const job = await api.value.resumeGenJob(work.value.workId, genJob.value.jobId)
+    if (job) genJob.value = job
+    startGenPolling()
+    ElMessage.success('已继续生成')
+  } catch (failure) { await handleError(failure) }
 }
 
 async function reloadWork() {
@@ -862,6 +972,8 @@ async function toggleShelf() {
 // 复用组件时路由参数变化（/works/1/studio → /works/2/studio）必须重载数据：
 // 只 watch query 不会触发，旧作品的章节与资料会残留在新作品下。
 async function reloadForWork() {
+  stopGenPolling()
+  genJob.value = null
   chapters.value = []
   storyboards.value = []
   chapterMetas.value = {}
@@ -959,11 +1071,22 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   clearInterval(autoTimer)
+  stopGenPolling()
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('beforeunload', onBeforeUnload)
 })
 </script>
 <style scoped>
+.gen-panel { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--rule-2); background: #fbfaf7; }
+.gen-head { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.gen-head b { font-family: var(--serif); font-size: 14px; }
+.gen-count { color: var(--ink-2); }
+.gen-pct { color: var(--ink-3); }
+.gen-head .spacer { flex: 1; }
+.gen-bar { margin-top: 8px; height: 5px; border-radius: 3px; background: #e9e6df; overflow: hidden; }
+.gen-bar span { display: block; height: 100%; background: var(--accent, #8a6a3c); transition: width .3s ease; }
+.gen-note { margin: 8px 0 0; font-size: 12px; color: var(--ink-2); }
+.gen-note.bad { color: #a23b32; }
 .version-list { list-style: none; margin: 0; padding: 0; }
 .version-list li { padding: 12px 0; border-bottom: 1px solid var(--rule); font-size: 13px; }
 .version-list time { color: var(--ink-3); font-size: 12px; }
