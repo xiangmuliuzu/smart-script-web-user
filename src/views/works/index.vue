@@ -170,6 +170,8 @@ defineExpose({ loadTodo })
 .workspace-switch button[aria-pressed="true"] { color: var(--ink); }
 .workspace-switch button[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--cinnabar); }
 .workspace-switch button:focus-visible { outline: 2px solid var(--indigo); outline-offset: 3px; }
+.desk-workspace > .aside-block { padding: 12px 14px; border: 1px solid var(--rule); border-radius: 12px; background: color-mix(in srgb, var(--paper-2) 60%, var(--ochre-w)); }
+.desk-workspace .todo-item { border-radius: 8px; }
 .todo-list { max-height: min(320px, 35vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--rule-2) transparent; }
 .todo-list:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
 .activity-list summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; }
@@ -178,13 +180,34 @@ defineExpose({ loadTodo })
 .activity-list summary::after { content: '⌄'; color: var(--ink-3); font-size: 16px; }
 .activity-list[open] summary::after { transform: rotate(180deg); }
 .activity-list summary:focus-visible { outline: 2px solid var(--indigo); outline-offset: 3px; }
+.activity-list .aside-log { display: grid; gap: 7px; margin-top: 10px; }
+.activity-list .aside-log > li {
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 75%);
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+@media (hover: hover) {
+  .activity-list .aside-log > li:hover {
+    background: var(--ochre-w);
+    border-color: color-mix(in srgb, var(--rule), #aa8448 35%);
+    box-shadow: 0 3px 9px rgb(86 62 32 / 12%);
+    transform: translateY(-2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .activity-list .aside-log > li { transition: none; }
+  .activity-list .aside-log > li:hover { transform: none; }
+}
 .order-todo .todo-order-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin: 0; }
 .order-todo .todo-order-head b { min-width: 0; overflow-wrap: anywhere; }
-.order-todo .todo-order-head em { flex: none; border-radius: 2px; padding: 2px 7px; background: var(--indigo-wash); color: var(--indigo); border: 1px solid rgba(44, 74, 82, .25); font-size: 12px; font-style: normal; }
+.order-todo .todo-order-head em { flex: none; border-radius: 999px; padding: 2px 9px; background: var(--indigo-wash); color: var(--indigo); border: 1px solid rgba(44, 74, 82, .25); font-size: 12px; font-style: normal; }
 .order-todo[data-tone="cinnabar"] .todo-order-head em { background: var(--cinnabar-w); color: var(--cinnabar); border-color: rgba(176, 58, 46, .25); }
 .order-todo[data-tone="ochre"] .todo-order-head em { background: var(--ochre-w); color: var(--ochre); border-color: rgba(168, 119, 41, .28); }
 .order-todo .todo-progress { display: flex; gap: 3px; margin-top: 10px; }
-.order-todo .todo-progress span { flex: 1; margin: 0; border-top: 2px solid var(--rule); padding-top: 4px; text-align: center; font-size: 10px; color: var(--ink-3); }
+.order-todo .todo-progress span { flex: 1; margin: 0; border-top-color: var(--rule); text-align: center; font-size: 10px; color: var(--ink-3); }
+.order-todo .todo-progress span::before { content: ""; display: block; margin-bottom: 4px; border-top: 3px solid; border-top-color: inherit; border-radius: 999px; }
 .order-todo .todo-progress span.done { border-top-color: var(--indigo-dim); color: var(--indigo); }
 .order-todo .todo-progress span.current { border-top-color: var(--cinnabar); color: var(--cinnabar); font-weight: 600; }
 .order-todo[data-tone="ochre"] .todo-progress span.current { border-top-color: var(--ochre); color: var(--ochre); }
