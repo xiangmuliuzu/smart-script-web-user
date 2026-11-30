@@ -1,5 +1,5 @@
 <template>
-  <section class="v3-scope" aria-label="创作 · AI 起稿">
+  <section class="v3-scope ai-create-scope" aria-label="创作 · AI 起稿">
     <div class="page">
       <div class="ai-page">
         <header class="ai-head">

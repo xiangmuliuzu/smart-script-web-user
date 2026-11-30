@@ -51,68 +51,106 @@
 .v3-scope .note.warn { border-color: color-mix(in srgb, var(--ochre) 38%, var(--rule)); color: #6d4a0f; background: var(--ochre-w); }
 .v3-scope .page { padding: 30px 34px 50px; }
 
+/* AI 起稿不沿用工作台的纸张纹理，改为创作者端常用的轻灰画布。 */
+.v3-scope.ai-create-scope { background: #f7f8fa; background-image: radial-gradient(circle at 88% 0%, #fff0e9 0, transparent 250px); }
+.v3-scope.ai-create-scope .page { padding-top: 20px; }
+
 /* ── Screen 1：AI 起稿 ── */
-.v3-scope .ai-page { max-width: 1440px; margin: auto; }
-.v3-scope .ai-head { display: flex; align-items: center; gap: 20px; min-height: 76px; padding: 15px 0; border-bottom: 1px solid var(--rule); }
-.v3-scope .ai-back { border: 0; border-right: 1px solid var(--rule); padding: 5px 18px 5px 0; background: none; color: var(--ink-2); font-size: 13px; white-space: nowrap; }
-.v3-scope .ai-back:hover { color: var(--indigo); }
-.v3-scope .ai-head-copy { flex: 1; min-width: 0; }
-.v3-scope .ai-head-copy h1 { font-size: 22px; }
-.v3-scope .ai-head-copy p { margin: 4px 0 0; font-size: 12px; color: var(--ink-3); }
-.v3-scope .steps { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--ink-3); white-space: nowrap; list-style: none; margin: 0; padding: 0; }
+/* 起稿页采用独立的浅色创作台：保留全站排版变量，但以暖橙作为唯一主操作色，
+   使「填写设定 → 生成资料」成为明确的视觉主线。 */
+.v3-scope .ai-page { max-width: 1360px; margin: auto; }
+.v3-scope .ai-head {
+  display: grid; grid-template-columns: auto minmax(220px, 1fr) auto; align-items: center; gap: 24px;
+  min-height: 104px; padding: 20px 4px 24px; border-bottom: 0;
+}
+.v3-scope .ai-back {
+  display: inline-flex; align-items: center; min-height: 36px; border: 1px solid #e9edf2; border-radius: 9px;
+  padding: 0 13px; background: #fff; color: #5f6775; font-size: 13px; box-shadow: 0 2px 7px #1d273008;
+}
+.v3-scope .ai-back:hover { border-color: #ffb894; color: #ea5b19; background: #fffaf7; }
+.v3-scope .ai-head-copy { min-width: 0; }
+.v3-scope .ai-head-copy::before { content: 'AI 创作助手'; display: block; margin-bottom: 5px; color: #f06425; font-size: 11px; font-weight: 700; letter-spacing: .12em; }
+.v3-scope .ai-head-copy h1 { color: #202939; font-family: var(--sans); font-size: 25px; font-weight: 700; letter-spacing: 0; }
+.v3-scope .ai-head-copy p { margin: 6px 0 0; color: #89919e; font-size: 13px; }
+.v3-scope .steps {
+  display: flex; align-items: center; gap: 9px; padding: 10px 13px; border: 1px solid #edf0f3; border-radius: 12px;
+  background: #fff; box-shadow: 0 3px 12px #1d273009; font-size: 12px; color: #a0a7b1;
+}
 .v3-scope .steps li { display: flex; align-items: center; }
-.v3-scope .steps .active { color: var(--cinnabar); font-weight: 700; }
-.v3-scope .steps i { display: block; width: 26px; height: 1px; background: var(--rule-2); }
+.v3-scope .steps .active { color: #ef6424; font-weight: 700; }
+.v3-scope .steps i { display: block; width: 18px; height: 1px; background: #e3e7ec; }
 /* 顶部步骤可点击切换：重置原生按钮外观，仅保留排版与状态色。 */
 .v3-scope .steps .step-btn,
 .v3-scope .blueprint-head .step-btn {
   padding: 2px 0; border: 0; border-radius: 2px; background: none;
-  color: var(--ink-3); font: inherit; font-size: 12px; line-height: 1.6;
+  color: #9aa2ad; font: inherit; font-size: 12px; line-height: 1.6;
   white-space: nowrap; cursor: pointer; transition: color .15s;
 }
 .v3-scope .steps .step-btn:hover:not(:disabled):not(.active),
-.v3-scope .blueprint-head .step-btn:hover:not(:disabled):not(.active) { color: var(--indigo); }
+.v3-scope .blueprint-head .step-btn:hover:not(:disabled):not(.active) { color: #ea5b19; }
 .v3-scope .steps .step-btn.active,
 .v3-scope .blueprint-head .step-btn.active { font-weight: 700; cursor: default; }
-.v3-scope .steps .step-btn.active { color: var(--cinnabar); }
+.v3-scope .steps .step-btn.active { color: #ef6424; }
 .v3-scope .blueprint-head .step-btn.active { color: var(--ink); }
 .v3-scope .steps .step-btn:focus-visible,
-.v3-scope .blueprint-head .step-btn:focus-visible { outline: 2px solid var(--indigo); outline-offset: 3px; }
-.v3-scope .ai-body { display: grid; grid-template-columns: minmax(0, 1fr) 275px; gap: 24px; padding-top: 28px; }
-.v3-scope .sheet { max-width: 1050px; width: 100%; margin: auto; padding: 32px 48px 28px; background: #fcfbf8; border: 1px solid var(--rule-2); box-shadow: var(--v3-shadow); }
-.v3-scope .sheet-title { padding-bottom: 15px; border-bottom: 1px solid var(--rule); display: flex; align-items: baseline; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
-.v3-scope .sheet-title h2 { font-size: 23px; }
-.v3-scope .sheet-title p { margin: 0; color: var(--ink-2); font-size: 12px; }
-.v3-scope .register { display: flex; flex-direction: column; }
-.v3-scope .reg-row { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 20px; padding: 16px 0; border-bottom: 1px solid var(--rule); margin: 0; }
-.v3-scope .reg-key { padding-top: 8px; color: var(--ink-3); font-size: 12px; }
-.v3-scope .reg-key em { color: var(--cinnabar); font-style: normal; }
+.v3-scope .blueprint-head .step-btn:focus-visible { outline: 2px solid #f36a2c; outline-offset: 3px; }
+.v3-scope .ai-body { display: grid; grid-template-columns: minmax(0, 1fr) 304px; gap: 24px; padding-top: 2px; }
+.v3-scope .sheet {
+  width: 100%; margin: 0; padding: 34px 38px 30px; background: #fff; border: 1px solid #edf0f3;
+  border-radius: 16px; box-shadow: 0 10px 30px #1d27300b;
+}
+.v3-scope .sheet-title { padding-bottom: 22px; border-bottom: 1px solid #eef1f4; display: flex; align-items: baseline; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.v3-scope .sheet-title h2 { color: #222b3a; font-family: var(--sans); font-size: 21px; font-weight: 700; letter-spacing: 0; }
+.v3-scope .sheet-title h2::before { content: ''; display: inline-block; width: 4px; height: 19px; margin: 0 10px -3px 0; border-radius: 4px; background: #ff6a2a; }
+.v3-scope .sheet-title p { margin: 0; color: #98a0ab; font-size: 12px; }
+.v3-scope .register { display: flex; flex-direction: column; padding-top: 5px; }
+.v3-scope .reg-row { display: grid; grid-template-columns: 106px minmax(0, 1fr); gap: 20px; padding: 15px 0; border-bottom: 0; margin: 0; }
+.v3-scope .reg-key { padding-top: 11px; color: #3f4856; font-size: 13px; font-weight: 600; }
+.v3-scope .reg-key em { color: #fa6121; font-style: normal; }
 .v3-scope .reg-row input,
 .v3-scope .reg-row select,
-.v3-scope .reg-row textarea { width: 100%; padding: 7px 0; border: 0; border-bottom: 1px solid transparent; background: none; color: var(--ink); outline: 0; font-size: 14px; border-radius: 0; }
+.v3-scope .reg-row textarea {
+  width: 100%; padding: 11px 13px; border: 1px solid #edf0f3; border-radius: 9px; background: #f8fafc;
+  color: #303946; outline: 0; font-size: 13px; line-height: 1.55; transition: border-color .15s, box-shadow .15s, background .15s;
+}
+.v3-scope .reg-row input::placeholder,
+.v3-scope .reg-row textarea::placeholder { color: #b4bbc5; }
+.v3-scope .reg-row select { min-height: 43px; color: #68717d; cursor: pointer; }
 .v3-scope .reg-row input:focus,
 .v3-scope .reg-row select:focus,
-.v3-scope .reg-row textarea:focus { border-color: var(--indigo); box-shadow: 0 1px 0 var(--indigo); }
-.v3-scope .reg-row textarea { min-height: 88px; resize: vertical; line-height: 1.9; }
-.v3-scope .reg-title { font-family: var(--serif) !important; font-size: 26px !important; }
+.v3-scope .reg-row textarea:focus { border-color: #ff9a70; background: #fff; box-shadow: 0 0 0 3px #fff0ea; }
+.v3-scope .reg-row textarea { min-height: 96px; resize: vertical; line-height: 1.8; }
+.v3-scope .reg-title { font-family: var(--sans) !important; font-size: 15px !important; font-weight: 600; }
 .v3-scope .reg-inline { display: flex; align-items: center; gap: 8px; }
 .v3-scope .reg-inline input { width: 96px; }
-.v3-scope .reg-hint { color: var(--ink-3); font-size: 11.5px; }
-.v3-scope .advanced-toggle { margin-top: 4px; border: 0; background: none; color: var(--ink-3); font-size: 11.5px; padding: 8px 0 0; }
-.v3-scope .advanced-toggle:hover { color: var(--indigo); }
-.v3-scope .sheet-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 20px; margin-top: 18px; border-top: 1px solid var(--rule); }
-.v3-scope .sheet-foot small { color: var(--ink-3); font-size: 11px; max-width: 550px; }
+.v3-scope .reg-hint { color: #98a0ab; font-size: 11.5px; }
+.v3-scope .advanced-toggle { display: inline-flex; align-items: center; gap: 5px; margin-top: 3px; border: 0; background: none; color: #7c8795; font-size: 12px; padding: 8px 0; }
+.v3-scope .advanced-toggle::before { content: '⌄'; font-size: 15px; line-height: 1; }
+.v3-scope .advanced-toggle:hover { color: #ea5b19; }
+.v3-scope .sheet-foot { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding-top: 21px; margin-top: 15px; border-top: 1px solid #eef1f4; }
+.v3-scope .sheet-foot small { color: #99a1ab; font-size: 11.5px; max-width: 440px; }
+.v3-scope .sheet-foot .btn { border-color: #ff6a2a; border-radius: 9px; background: #ff6a2a; padding: 10px 18px; box-shadow: 0 5px 12px #ff6a2a33; font-size: 13px; font-weight: 600; }
+.v3-scope .sheet-foot .btn:hover:not(:disabled) { border-color: #ec5419; background: #ec5419; }
+.v3-scope .sheet-foot .btn.quiet { padding: 7px 2px; border: 0; background: none; box-shadow: none; color: #778290; font-weight: 400; }
+.v3-scope .sheet-foot .btn.quiet:hover:not(:disabled) { color: #ea5b19; background: none; }
 .v3-scope .sheet-foot .btn:last-child { margin-left: auto; }
-.v3-scope .ai-side { padding: 22px; background: var(--indigo); color: #eaf0ef; min-height: 380px; }
-.v3-scope .ai-side h3 { font-size: 16px; color: #fff; }
-.v3-scope .ai-side p { margin: 9px 0 20px; color: #dce8e7; font-size: 12px; line-height: 1.8; }
-.v3-scope .ai-side ol { padding: 0; margin: 0; list-style: none; display: grid; gap: 17px; }
-.v3-scope .ai-side li { display: flex; gap: 10px; font-size: 12px; line-height: 1.6; }
-.v3-scope .ai-side li b { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 50%; background: #e4ecec; color: var(--indigo); }
-.v3-scope .ai-side .notice { margin-top: 25px; padding: 13px; background: #ffffff12; color: #e4ecec; font-size: 11px; }
-.v3-scope .ai-side .progress-list { display: grid; gap: 9px; margin: 18px 0 0; padding: 14px; background: #ffffff10; font-size: 11.5px; }
-.v3-scope .ai-side .progress-list span[data-state='done'] { color: #cdebdc; }
-.v3-scope .ai-side .progress-list span[data-state='active'] { color: #fff; font-weight: 700; }
+.v3-scope .ai-side {
+  position: relative; overflow: hidden; padding: 26px 24px 22px; background: linear-gradient(155deg, #fff7f1 0%, #fff 72%);
+  border: 1px solid #f5e8df; border-radius: 16px; color: #4e5764; min-height: 0; box-shadow: 0 8px 24px #1d273008;
+}
+.v3-scope .ai-side::before { content: ''; position: absolute; width: 128px; height: 128px; right: -53px; top: -54px; border-radius: 50%; background: #ffe7d9; }
+.v3-scope .ai-side h3 { position: relative; color: #252e3b; font-family: var(--sans); font-size: 18px; font-weight: 700; letter-spacing: 0; }
+.v3-scope .ai-side h3::before { content: 'HOW IT WORKS'; display: block; margin-bottom: 6px; color: #f06425; font-family: var(--sans); font-size: 10px; font-weight: 700; letter-spacing: .12em; }
+.v3-scope .ai-side p { position: relative; margin: 10px 0 23px; color: #89929f; font-size: 12px; line-height: 1.8; }
+.v3-scope .ai-side ol { position: relative; padding: 0; margin: 0; list-style: none; display: grid; gap: 18px; }
+.v3-scope .ai-side li { display: flex; gap: 11px; font-size: 12px; line-height: 1.65; }
+.v3-scope .ai-side li b { width: 25px; height: 25px; flex: none; display: grid; place-items: center; border-radius: 8px; background: #fff0e8; color: #f06425; font-size: 12px; }
+.v3-scope .ai-side li strong { color: #424b59; font-size: 12.5px; }
+.v3-scope .ai-side .notice { position: relative; margin-top: 23px; padding: 11px 12px; border: 1px solid #f2ece7; border-radius: 8px; background: #fff; color: #8d96a2; font-size: 11px; line-height: 1.7; }
+.v3-scope .ai-side .notice::before { content: '✦'; margin-right: 6px; color: #f28a55; }
+.v3-scope .ai-side .progress-list { position: relative; display: grid; gap: 9px; margin: 18px 0 0; padding: 13px; border: 1px solid #f2e8e1; border-radius: 9px; background: #fff; color: #89929f; font-size: 11.5px; }
+.v3-scope .ai-side .progress-list span[data-state='done'] { color: #30a16f; }
+.v3-scope .ai-side .progress-list span[data-state='active'] { color: #ef6424; font-weight: 700; }
 .v3-scope .working { display: inline-flex; align-items: center; gap: 8px; color: var(--indigo); font-size: 12px; }
 .v3-scope .spinner { width: 12px; height: 12px; border: 1px solid var(--rule-2); border-top-color: var(--indigo); border-radius: 50%; animation: v3-rotate 1s linear infinite; display: inline-block; }
 @keyframes v3-rotate { to { transform: rotate(360deg); } }
@@ -218,22 +256,6 @@
 .v3-scope .nav-item .glyph { width: 18px; text-align: center; color: var(--ink-3); }
 .v3-scope .nav-item.active .glyph { color: var(--indigo); }
 .v3-scope .sidebar-footer { margin-top: auto; padding: 12px 8px 0; border-top: 1px solid var(--rule); color: var(--ink-3); font-size: 12px; line-height: 1.75; }
-/* 一级入口「开始创作」：青黛实底主按钮，位于作品资料之前；激活时保留实底并加内环区分。 */
-.v3-scope .start-create {
-  display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0;
-  margin-top: 16px; padding: 13px 14px; border: 1px solid var(--indigo); border-radius: 3px;
-  background: var(--indigo); color: #fff; text-align: left; transition: .16s;
-  box-shadow: 0 6px 16px #2c4a5224;
-}
-.v3-scope .start-create:hover { background: var(--indigo-dim); border-color: var(--indigo-dim); box-shadow: 0 8px 20px #2c4a5233; transform: translateY(-1px); }
-.v3-scope .start-create:focus-visible { outline: 2px solid var(--indigo-dim); outline-offset: 2px; }
-.v3-scope .start-create.active { box-shadow: inset 0 0 0 2px #ffffff5c, 0 6px 16px #2c4a5229; }
-.v3-scope .start-create-icon { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #ffffff26; font-size: 14px; }
-.v3-scope .start-create-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.v3-scope .start-create-text b { font-family: var(--serif); font-size: 16px; line-height: 1.3; letter-spacing: .04em; }
-.v3-scope .start-create-text small { font-size: 11px; line-height: 1.4; color: #ffffffbf; }
-.v3-scope .start-create-arrow { flex: none; font-size: 14px; color: #ffffffa8; transition: .16s; }
-.v3-scope .start-create:hover .start-create-arrow { color: #fff; transform: translateX(2px); }
 .v3-scope .work-menu { display: grid; gap: 3px; padding: 10px 8px 0; }
 .v3-scope .work-menu button,
 .v3-scope .work-menu select {
@@ -326,11 +348,6 @@
 .v3-scope .editor-wrap .episode-title { font-family: var(--serif); padding-bottom: 12px; }
 .v3-scope .editor-wrap .manuscript-meta { display: none; }
 .v3-scope .editor-wrap .first-draft-hint { padding: 6px 0; font-size: 16px; color: #a8a49a; }
-/* 分镜空白提示：与正文稿纸提示同款；外层相对定位撑满分镜高度，提示层本身不拦截点击。 */
-.v3-scope .storyboard-shell { position: relative; display: flex; flex-direction: column; flex: 1 0 auto; min-height: 0; }
-.v3-scope .storyboard-shell > .manuscript { flex: 1 1 auto; }
-.v3-scope .storyboard-hint { padding: 6px 0; font-size: 16px; color: #a8a49a; }
-.v3-scope .storyboard-hint p { margin: 0; }
 
 /* 章节文本：标题行 + 右上角保存抽屉（替代底部重复的保存按钮）
    抽屉按标题行右上角锚定，绝对定位不撑高版式，也不挡正文工具栏。 */
@@ -528,13 +545,14 @@
 }
 @media (max-width: 900px) {
   .v3-scope .page { padding: 22px 18px 40px; }
-  .v3-scope .sheet { padding: 26px 24px 22px; }
+  .v3-scope .sheet { padding: 28px 24px 24px; }
   .v3-scope .blueprint-grid { grid-template-columns: repeat(6, 1fr); }
   .v3-scope .blue-card,
   .v3-scope .blue-card.wide,
   .v3-scope .blue-card.half { grid-column: span 6; }
   .v3-scope .page-head { flex-direction: column; }
-  .v3-scope .ai-head { flex-wrap: wrap; gap: 10px; }
+  .v3-scope .ai-head { grid-template-columns: auto minmax(0, 1fr); gap: 15px; padding-top: 12px; }
+  .v3-scope .steps { grid-column: 1 / -1; justify-self: start; }
   .v3-scope .studio-body { padding: 18px; }
   .v3-scope .studio-head { padding: 8px 18px 0; }
   .v3-scope .tab-row { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 14px; }
@@ -573,13 +591,6 @@
   .v3-scope .sub-empty { display: none; }
   .v3-scope .nav-item,
   .v3-scope .sub-item { width: auto; flex: none; white-space: nowrap; }
-  /* 横向侧栏下的「开始创作」：与其它项同排，不撑高、不折行，隐藏副标题与箭头。 */
-  .v3-scope .start-create { width: auto; flex: none; margin-top: 0; padding: 8px 14px; white-space: nowrap; box-shadow: none; }
-  .v3-scope .start-create:hover { transform: none; }
-  .v3-scope .start-create-icon { width: 20px; height: 20px; font-size: 12px; }
-  .v3-scope .start-create-text b { font-size: 14px; }
-  .v3-scope .start-create-text small,
-  .v3-scope .start-create-arrow { display: none; }
   .v3-scope .sub-new { width: auto; flex: none; margin: 0; white-space: nowrap; }
   .v3-scope .sub-generating { display: none; }
   .v3-scope .studio { min-height: 640px; }
@@ -591,5 +602,116 @@
   .blueprint-modal .char-detail,
   .blueprint-modal .char-detail.item-detail { grid-template-columns: 1fr; }
   .blueprint-modal .dl { grid-template-columns: 96px 1fr; }
-  .blueprint-modal .modal-foot .regen-input { flex-basis: 100%; }
+}
+
+/* ── AI 起稿页：对齐用户端书卷主题与信息层级 ── */
+.v3-scope.ai-create-scope {
+  background-color: var(--paper);
+  background-image: linear-gradient(to bottom, transparent 0, transparent 34px, var(--paper-3) 34px, var(--paper-3) 35px);
+}
+.v3-scope.ai-create-scope .page { padding-top: 30px; }
+.v3-scope .ai-page { max-width: 1240px; }
+.v3-scope .ai-head {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 20px; min-height: 112px; padding: 14px 0 26px;
+  border-bottom: 1px solid var(--rule-2);
+}
+.v3-scope .ai-back {
+  min-height: auto; padding: 7px 0; border: 0; border-right: 1px solid var(--rule);
+  border-radius: 0; background: transparent; box-shadow: none; color: var(--ink-2); font-size: 12px;
+}
+.v3-scope .ai-back:hover { border-color: var(--rule); background: transparent; color: var(--indigo); }
+.v3-scope .ai-head-copy { padding-left: 2px; }
+.v3-scope .ai-head-copy::before { margin-bottom: 4px; color: var(--indigo); font-family: var(--serif); font-size: 10px; font-weight: 600; letter-spacing: .16em; }
+.v3-scope .ai-head-copy h1 { color: var(--ink); font-family: var(--serif); font-size: 28px; font-weight: 600; letter-spacing: .03em; }
+.v3-scope .ai-head-copy p { margin-top: 4px; color: var(--ink-3); font-size: 12px; }
+.v3-scope .steps {
+  gap: 8px; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+  color: var(--ink-3); font-family: var(--serif); font-size: 12px;
+}
+.v3-scope .steps i { width: 22px; background: var(--rule-2); }
+.v3-scope .steps .step-btn { color: var(--ink-3); }
+.v3-scope .steps .step-btn.active { color: var(--indigo); }
+.v3-scope .steps .step-btn:hover:not(:disabled):not(.active) { color: var(--indigo); }
+.v3-scope .steps .step-btn:focus-visible { outline-color: var(--indigo); }
+.v3-scope .ai-body { grid-template-columns: minmax(0, 1fr) 286px; gap: 28px; padding-top: 26px; align-items: start; }
+.v3-scope .sheet {
+  padding: 0; border: 1px solid var(--rule); border-radius: 2px; background: var(--paper-2);
+  box-shadow: var(--v3-shadow);
+}
+.v3-scope .sheet-title {
+  display: block; padding: 24px 30px 20px; border-bottom: 1px solid var(--rule);
+  background: linear-gradient(90deg, var(--indigo-wash), transparent 48%);
+}
+.v3-scope .sheet-title h2 { color: var(--ink); font-family: var(--serif); font-size: 21px; font-weight: 600; letter-spacing: .04em; }
+.v3-scope .sheet-title h2::before { width: 3px; height: 21px; margin-right: 11px; border-radius: 0; background: var(--cinnabar); }
+.v3-scope .sheet-title p { margin: 7px 0 0 14px; color: var(--ink-3); font-size: 11.5px; }
+.v3-scope .register { padding: 10px 30px 4px; }
+.v3-scope .reg-row { grid-template-columns: 118px minmax(0, 1fr); gap: 18px; padding: 15px 0; border-bottom: 1px dashed var(--rule); }
+.v3-scope .reg-row:last-child { border-bottom: 0; }
+.v3-scope .reg-key { padding-top: 10px; color: var(--ink-2); font-family: var(--serif); font-size: 13px; font-weight: 600; }
+.v3-scope .reg-key em { color: var(--cinnabar); }
+.v3-scope .reg-row input,
+.v3-scope .reg-row select,
+.v3-scope .reg-row textarea {
+  border-color: var(--rule-2); border-radius: 2px; background: #fcfbf8; color: var(--ink); font-size: 13px;
+}
+.v3-scope .reg-row select { color: var(--ink-2); }
+.v3-scope .reg-row input::placeholder,
+.v3-scope .reg-row textarea::placeholder { color: var(--ink-3); }
+.v3-scope .reg-row input:focus,
+.v3-scope .reg-row select:focus,
+.v3-scope .reg-row textarea:focus { border-color: var(--indigo-dim); background: #fff; box-shadow: 0 0 0 3px var(--indigo-wash); }
+.v3-scope .reg-title { font-family: var(--serif) !important; font-size: 15px !important; font-weight: 600; }
+.v3-scope .advanced-toggle { margin: 7px 30px 0; color: var(--ink-3); }
+.v3-scope .advanced-toggle:hover { color: var(--indigo); }
+.v3-scope .sheet .note,
+.v3-scope .sheet .cost { margin-inline: 30px; }
+.v3-scope .sheet-foot { gap: 14px; padding: 17px 30px 21px; margin-top: 14px; border-top-color: var(--rule); background: var(--paper); }
+.v3-scope .sheet-foot small { color: var(--ink-3); }
+.v3-scope .sheet-foot .btn { border-color: var(--indigo); border-radius: 2px; background: var(--indigo); box-shadow: none; }
+.v3-scope .sheet-foot .btn:hover:not(:disabled) { border-color: #24434a; background: #24434a; }
+.v3-scope .sheet-foot .btn.quiet { color: var(--ink-2); }
+.v3-scope .sheet-foot .btn.quiet:hover:not(:disabled) { color: var(--indigo); }
+.v3-scope .ai-side {
+  padding: 22px; overflow: hidden; min-height: 620px; border: 0; border-radius: 0;
+  background: var(--indigo); color: #eaf0ef; box-shadow: none;
+}
+.v3-scope .ai-side::before,
+.v3-scope .ai-side h3::before { display: none; }
+.v3-scope .ai-side h3 {
+  padding: 0; background: transparent; color: #fff;
+  font-family: var(--serif); font-size: 19px; font-weight: 600; letter-spacing: .04em;
+}
+.v3-scope .ai-side > p { margin: 9px 0 20px; padding: 0; border: 0; color: #dce8e7; font-size: 12px; line-height: 1.8; }
+.v3-scope .ai-side ol { gap: 17px; padding: 0; }
+.v3-scope .ai-side li { gap: 10px; padding: 0; border: 0; color: #eaf0ef; font-size: 12px; line-height: 1.6; }
+.v3-scope .ai-side li b { width: 24px; height: 24px; border-radius: 50%; background: #e4ecec; color: var(--indigo); font-family: var(--serif); }
+.v3-scope .ai-side li strong { color: #fff; font-size: 12.5px; }
+.v3-scope .ai-side .notice { margin: 25px 0 0; padding: 13px; border: 0; border-radius: 0; background: #ffffff12; color: #e4ecec; font-size: 11px; line-height: 1.7; }
+.v3-scope .ai-side .notice::before { display: none; }
+.v3-scope .ai-side .progress-list { margin: 18px 0 0; padding: 14px; border: 0; border-radius: 0; background: #ffffff10; color: #e4ecec; }
+.v3-scope .ai-side .progress-list span[data-state='done'] { color: #cdebdc; }
+.v3-scope .ai-side .progress-list span[data-state='active'] { color: #fff; font-weight: 700; }
+
+@media (max-width: 900px) {
+  .v3-scope.ai-create-scope .page { padding-top: 20px; }
+  .v3-scope .ai-head { padding-bottom: 20px; }
+  .v3-scope .sheet-title { padding-inline: 24px; }
+  .v3-scope .register { padding-inline: 24px; }
+  .v3-scope .sheet-foot { padding-inline: 24px; }
+  .v3-scope .advanced-toggle { margin-inline: 24px; }
+  .v3-scope .sheet .note,
+  .v3-scope .sheet .cost { margin-inline: 24px; }
+}
+@media (max-width: 760px) {
+  .v3-scope .ai-head { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+  .v3-scope .ai-head-copy h1 { font-size: 23px; }
+  .v3-scope .steps { grid-column: 1 / -1; padding-top: 10px; }
+  .v3-scope .sheet-title { padding: 20px 18px 16px; }
+  .v3-scope .register { padding-inline: 18px; }
+  .v3-scope .sheet-foot { padding-inline: 18px; }
+  .v3-scope .advanced-toggle { margin-inline: 18px; }
+  .v3-scope .sheet .note,
+  .v3-scope .sheet .cost { margin-inline: 18px; }
 }
