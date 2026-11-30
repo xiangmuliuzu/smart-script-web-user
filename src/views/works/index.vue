@@ -1,23 +1,28 @@
 <template>
   <div class="workspace-layout">
     <section class="workspace-main" :aria-label="section === 'works' ? '我的作品' : '版权与收益'">
-      <div class="sec-head sec-head-lg"><div><div class="workspace-switch"><h2><button type="button" :aria-pressed="section === 'works'" @click="section = 'works'">我的作品</button></h2><h2><button type="button" :aria-pressed="section === 'rights'" @click="section = 'rights'">版权与收益</button></h2></div><span v-if="section === 'works'" class="count">{{ summary }}</span></div><button v-if="section === 'works'" class="more" :aria-expanded="filterOpen" @click="filterOpen = !filterOpen">筛选 / 搜索</button></div>
+      <div class="sec-head sec-head-lg"><div><div class="workspace-switch"><h2><button type="button" :aria-pressed="section === 'works'" @click="section = 'works'">我的作品</button></h2><h2><button type="button" :aria-pressed="section === 'rights'" @click="section = 'rights'">版权与收益</button></h2></div><span v-if="section === 'works'" class="count" aria-live="polite">{{ summary }}</span></div><button v-if="section === 'works'" class="more" :aria-expanded="filterOpen" @click="filterOpen = !filterOpen">筛选 / 搜索</button></div>
       <template v-if="section === 'works'">
       <div v-if="!canCreate" class="note info capability-note">创作者能力尚未开通，开通后即可上传作品与使用 AI 创作。<button class="text-button" @click="openPanel('account', 'profile')">查看个人资料 →</button></div>
       <form v-if="filterOpen" class="filters" @submit.prevent>
         <label class="field">搜索作品<input v-model="keyword" placeholder="输入书名或简介" type="search" aria-label="搜索作品" /></label>
         <label class="field">作品状态<select v-model="status" aria-label="作品状态"><option value="">全部状态</option><option value="draft">草稿</option><option value="reviewing">审核中</option><option value="revision">待修改</option><option value="published">审核通过</option></select></label>
-        <button type="button" class="btn quiet sm" @click="keyword = ''; status = ''">重置</button>
+        <label class="field">最近编辑时间<select id="work-edit-period" v-model="recency"><option v-for="option in workRecencyOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select></label>
+        <button type="button" class="btn quiet sm" @click="keyword = ''; status = ''; recency = defaultWorkRecency">重置</button>
       </form>
       <LoadState :pending="pending" :error="error" :retry="load" />
-      <div v-if="!pending && !error" class="worklist">
-        <button class="workitem new-work" :disabled="!canCreate" @click="startCreate = true"><span class="work-cover"><span class="plus" aria-hidden="true">＋</span></span><span class="work-copy"><span class="work-title"><h3>创作与上传</h3><span class="work-kind">新建作品</span></span><span class="work-synopsis">AI 起稿会先确认作品资料，再进入工作台逐章创作；也可以导入已完成的剧本，或从空白作品开始。</span><span class="work-foot"><span class="work-meta">AI 起稿 / 导入剧本 / 自己编辑</span><span class="btn sm">开始创作</span></span></span></button>
-        <button v-for="work in filtered" :key="work.workId" class="workitem" :data-reviewing="work.status === 'reviewing'" @click="goWork(work.workId)">
+      <WorkPager v-if="!pending && !error" v-model:page="page" :page-count="pageCount">
+        <div class="worklist">
+        <button v-if="page === 1" class="workitem new-work" :disabled="!canCreate" @click="startCreate = true"><span class="work-cover"><span class="plus" aria-hidden="true">＋</span></span><span class="work-copy"><span class="work-title"><h3>创作与上传</h3><span class="work-kind">新建作品</span></span><span class="work-synopsis">AI 起稿会先确认作品资料，再进入工作台逐章创作；也可以导入已完成的剧本，或从空白作品开始。</span><span class="work-foot"><span class="work-meta">AI 起稿 / 导入剧本 / 自己编辑</span><span class="btn sm">开始创作</span></span></span></button>
+        <button v-for="work in pageWorks" :key="work.workId" class="workitem" :data-reviewing="work.status === 'reviewing'" @click="goWork(work.workId)">
           <span class="work-cover" :class="{ 'script-cover': !hasCover(work) }"><img v-if="hasCover(work)" :src="avatarUrl(work.cover)" alt="" @error="failedCovers[work.workId] = work.cover" /><template v-else><span class="script-slip">{{ work.title }}</span><span class="bg-glyph" aria-hidden="true">{{ work.title?.slice(0, 1) }}</span></template><span class="stamp" :data-s="work.status === 'published' && work.shelfStatus === 'on_shelf' ? 'passed' : stateOf(work.status).stamp">{{ work.status === 'published' && work.shelfStatus === 'on_shelf' ? '已上架' : stateOf(work.status).label }}</span></span>
-          <span class="work-copy"><span class="work-title"><h3>{{ work.title }}</h3><span class="work-kind">{{ workType(work.workType) }} · {{ work.genreName || '未分类' }}</span></span><span class="work-synopsis">{{ work.summary || '故事还在酝酿中，继续写下你的下一章。' }}</span><span class="work-foot"><span class="work-meta">{{ work.episodeCount != null ? work.episodeCount + ' 章 · ' : '' }}{{ words(work.wordCount) }} · 更新于 {{ dateText(work.updateTime || work.createTime).slice(5) }}</span><span class="btn sm" :class="{ quiet: !['revision', 'rejected'].includes(work.status) }">{{ stateOf(work.status).action }}</span></span></span>
+          <span class="work-copy"><span class="work-title"><h3>{{ work.title }}</h3><span class="work-kind">{{ workType(work.workType) }} · {{ work.genreName || '未分类' }}</span></span><span class="work-synopsis">{{ work.summary || '故事还在酝酿中，继续写下你的下一章。' }}</span><span class="work-foot"><span class="work-meta">{{ work.episodeCount != null ? work.episodeCount + ' 章 · ' : '' }}{{ words(work.wordCount) }} · 更新于 {{ dateText(workEditedAt(work)).slice(5) }}</span><span class="btn sm" :class="{ quiet: !['revision', 'rejected'].includes(work.status) }">{{ stateOf(work.status).action }}</span></span></span>
         </button>
-      </div>
-      <LoadState v-if="!pending && !error" :empty="!filtered.length" :empty-text="keyword || status ? '没有找到符合条件的作品' : '你的故事，从第一部作品开始。'" />
+        </div>
+      </WorkPager>
+      <LoadState v-if="!pending && !error" :empty="!filtered.length" :empty-text="works.length ? '没有找到符合当前筛选的作品' : '你的故事，从第一部作品开始。'">
+        <button v-if="works.length && recency" class="btn sm quiet" type="button" @click="recency = 0">查看全部时间</button>
+      </LoadState>
       </template>
       <RightsPanel v-else embedded :works="works" />
     </section>
@@ -28,7 +33,7 @@
         <div v-if="!orderError && todos.length" class="todo-list" role="region" aria-label="订单待办列表" tabindex="0"><button v-for="order in todos" :key="order.orderId" class="todo-item order-todo" :data-tone="orderTone(order.status)" @click="openPanel('cooperation', 'order', order.orderNo || order.workTitle || '')"><span class="todo-order-head"><b>《{{ order.workTitle || '订单#' + order.orderId }}》</b><em>{{ orderStatusLabel(order.status) }}</em></span><span>订单号：{{ order.orderNo || '#' + order.orderId }} · {{ money(Number(order.amount || 0) / 100) }}</span><span class="todo-progress"><span v-for="(step, i) in orderSteps" :key="step" :class="stepClass(order, i)">{{ step }}</span></span></button></div>
         <p v-if="!orderPending && !orderError && !todos.length" class="cost">暂无待处理订单。</p>
       </div>
-      <details class="aside-block activity-list"><summary><h3>最近动态</h3></summary><ul class="aside-log"><li v-for="work in recent" :key="work.workId"><time>{{ dateText(work.updateTime || work.createTime) }}</time>{{ work.title }} · {{ stateOf(work.status).label }}</li></ul><p v-if="!pending && !recent.length" class="cost">暂无最近动态</p></details>
+      <details class="aside-block activity-list"><summary><h3>最近动态</h3></summary><ul class="aside-log"><li v-for="work in recent" :key="work.workId"><time>{{ dateText(workEditedAt(work)) }}</time>{{ work.title }} · {{ stateOf(work.status).label }}</li></ul><p v-if="!pending && !recent.length" class="cost">暂无最近动态</p></details>
     </aside>
     <StartCreateDialog ref="startDialog" v-model="startCreate" />
   </div>
@@ -38,9 +43,11 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { usePortal } from '../../utils/portal.js'
 import { avatarUrl } from '../../utils/avatarUrl.js'
-import { stateOf, words, dateText, money, sortWorksDesc } from '../../utils/creator.js'
+import { stateOf, words, dateText, money, sortWorksDesc, workEditedAt } from '../../utils/creator.js'
+import { defaultWorkRecency, workRecencyFilter, workRecencyOptions } from '../../utils/workRecency.js'
 import { loadTodoOrders, orderStatusLabel, orderSteps, orderStepIndex } from '../../utils/orderTodo.js'
 import LoadState from '../../components/LoadState.vue'
+import WorkPager from '../../components/WorkPager.vue'
 import RightsPanel from '../panels/Rights.vue'
 import StartCreateDialog from './StartCreateDialog.vue'
 const { api, canCreate, goWork, openPanel, handleError } = usePortal()
@@ -66,17 +73,39 @@ function consumeStart() {
 }
 const keyword = ref('')
 const status = ref('')
+const recency = ref(defaultWorkRecency)
+const periodLabel = computed(() => workRecencyOptions.find(option => option.value === recency.value)?.label)
+const pageSize = 9
+const page = ref(1)
 const workType = value => ({ short_drama: '短剧', novel: '小说', script: '剧本' })[value] || '短剧'
 const hasCover = work => Boolean(avatarUrl(work.cover) && failedCovers.value[work.workId] !== work.cover)
 const orderTone = status => status === 'delivering' ? 'ochre' : status === 'completed' ? 'indigo' : 'cinnabar'
 const stepClass = (order, index) => { const current = orderStepIndex(order.status); return index < current ? 'done' : index === current ? 'current' : '' }
-// 先按更新时间倒序兜底，再做筛选：新建作品（update_time 可能为 NULL）也会排在最前。
-const filtered = computed(() => sortWorksDesc(works.value).filter(w => (!keyword.value.trim() || (w.title + ' ' + (w.summary || '')).includes(keyword.value.trim())) && (!status.value || w.status === status.value || (status.value === 'revision' && w.status === 'rejected'))))
+const filtered = computed(() => {
+  const query = keyword.value.trim()
+  const inPeriod = workRecencyFilter(recency.value)
+  return sortWorksDesc(works.value).filter(work =>
+    inPeriod(workEditedAt(work)) &&
+    (!query || (work.title + ' ' + (work.summary || '')).includes(query)) &&
+    (!status.value || work.status === status.value || (status.value === 'revision' && work.status === 'rejected'))
+  )
+})
+// 首页的「创作与上传」占一个位置。
+const pageCount = computed(() => Math.ceil((filtered.value.length + 1) / pageSize))
+const pageWorks = computed(() => {
+  const start = Math.max(0, (page.value - 1) * pageSize - 1)
+  return filtered.value.slice(start, page.value === 1 ? pageSize - 1 : start + pageSize)
+})
+watch([keyword, status, recency], () => { page.value = 1 })
+watch(pageCount, count => { page.value = Math.min(page.value, count) })
 const todos = ref([])
 const orderPending = ref(true)
 const orderError = ref('')
 const recent = computed(() => sortWorksDesc(works.value).slice(0, 4))
-const summary = computed(() => `${works.value.length} 部 · 草稿 ${works.value.filter(w => w.status === 'draft').length} · 审核中 ${works.value.filter(w => w.status === 'reviewing').length} · 待修改 ${works.value.filter(w => ['revision', 'rejected'].includes(w.status)).length} · 审核通过 ${works.value.filter(w => w.status === 'published').length}`)
+const summary = computed(() => {
+  const items = filtered.value
+  return `${periodLabel.value} · ${items.length} 部 · 草稿 ${items.filter(w => w.status === 'draft').length} · 审核中 ${items.filter(w => w.status === 'reviewing').length} · 待修改 ${items.filter(w => ['revision', 'rejected'].includes(w.status)).length} · 审核通过 ${items.filter(w => w.status === 'published').length}`
+})
 async function load() {
   pending.value = true; error.value = ''
   try { works.value = await api.value.listWorks(); failedCovers.value = {} }
@@ -99,7 +128,38 @@ defineExpose({ loadTodo })
   background: linear-gradient(145deg, var(--ochre-w) 0%, var(--paper) 52%, var(--paper-2) 100%) fixed;
 }
 
-.workitem { border-radius: 12px; }
+.work-pager { margin-top: 18px; }
+.worklist {
+  --work-card-height: clamp(154px, calc((100dvh - 294px) / 3), 192px);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.workitem {
+  grid-template-columns: min(34%, calc((var(--work-card-height) - 2px) * .7)) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: var(--work-card-height);
+  border-radius: 12px;
+}
+.workspace-main .workitem .work-cover { min-height: 0; height: 100%; aspect-ratio: auto; }
+.workspace-main .workitem .work-cover .stamp { width: 42px; height: 42px; font-size: 11px; }
+.workitem .work-copy { padding: 9px 10px; }
+.workitem .work-title { display: block; }
+.workspace-main .workitem .work-title h3 { font-size: 16px; line-height: 1.35; }
+.workspace-main .workitem .work-kind { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 12px; line-height: 1.35; }
+.workspace-main .workitem .work-synopsis { margin-top: 5px; -webkit-line-clamp: 2; line-clamp: 2; font-size: 13px; line-height: 1.4; }
+.workitem .work-foot { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 3px; padding-top: 5px; }
+.workspace-main .workitem .work-meta { max-width: 100%; font-size: 11px; }
+.workspace-main .workitem .work-foot .btn { width: auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 3px 8px; font-size: 12px; }
+@media (min-width: 1181px) {
+  .workspace-main { max-height: calc(100dvh - 108px); }
+}
+@media (max-width: 1180px) {
+  .worklist { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .worklist { grid-template-columns: minmax(0, 1fr); }
+}
 
 .workspace-switch { display: flex; flex-wrap: wrap; align-items: baseline; gap: 22px; }
 .workspace-switch h2 { margin: 0; }
