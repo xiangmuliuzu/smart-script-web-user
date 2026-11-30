@@ -92,3 +92,55 @@ test('侧栏目录与章节顶部标签按层级放大字号', async () => {
   assert.match(css, /\.ch-status i \{[^}]*width: 18px; height: 18px;[^}]*font-size: 10\.5px/)
   assert.match(css, /\.view-tabs button \{[^}]*font-size: 15px/)
 })
+
+test('侧栏「开始创作」位于作品资料之前，作为独立主按钮，原「结构与章节」分组下线', async () => {
+  const sidebar = await source('../src/views/works/studio/StudioSidebar.vue')
+  const template = sidebar.split('</template>')[0]
+  assert.ok(!template.includes('结构与章节'), '不应再保留「结构与章节」分组标签')
+  assert.ok(!/>\s*作品大纲\s*</.test(template), '原「作品大纲」普通导航项应改为「开始创作」')
+  assert.ok(!/class="nav-item"[\s\S]{0,160}?作品大纲/.test(template), '「作品大纲」不应复用普通 nav-item 形态')
+  assert.match(template, /class="start-create"[\s\S]*?@click="emit\('navigate', 'outline'\)"[\s\S]*?开始创作/)
+  assert.match(template, /:class="\{ active: activeView === 'outline' \|\| activeView === 'chapter' \}"/)
+  const startAt = template.indexOf('class="start-create"')
+  const infoAt = template.indexOf('>作品资料<')
+  const workInfoAt = template.indexOf('class="work-info"')
+  assert.ok(startAt > workInfoAt, '「开始创作」应排在作品信息区之后')
+  assert.ok(startAt < infoAt, '「开始创作」应排在「作品资料」分组之前')
+  assert.match(sidebar, /点「开始创作」查看章节与新建/)
+  const css = await source('../src/assets/styles/studio.css')
+  const button = css.split('.v3-scope .start-create {')[1].split('}')[0]
+  assert.match(button, /background: var\(--indigo\)/)
+  assert.match(button, /color: #fff/)
+  assert.match(button, /padding: 13px 14px/)
+  assert.match(css, /\.v3-scope \.start-create\.active \{[^}]*inset 0 0 0 2px/)
+  // 窄屏横向侧栏：按钮与其它导航项同排，不撑满宽度、不折行。
+  const mobile = css.split('@media (max-width: 760px)')[1]
+  assert.match(mobile, /\.v3-scope \.start-create \{[^}]*width: auto; flex: none;[^}]*white-space: nowrap/)
+})
+
+test('章节分镜空白提示语含可点击 AI 入口，并支持输入法组合与只读禁用', async () => {
+  const tabs = await source('../src/views/works/studio/ChapterTabs.vue')
+  const section = tabs.split("tab === 'storyboard'")[1].split("tab === 'cast'")[0]
+  assert.match(section, /class="storyboard-shell"/)
+  assert.match(section, /ref="shotArea"[\s\S]*?\/>/)
+  assert.ok(!/placeholder=/.test(section), '分镜不再使用原生 placeholder')
+  assert.match(section, /class="ai-prompt-link" :disabled="!canEdit" @click\.stop="emit\('ai-create'\)"/)
+  assert.match(section, /让 AI 帮你生成分镜/)
+  assert.match(section, /在这里写下第一镜，或/)
+  assert.match(section, /按镜头逐行写，例如：/)
+  assert.match(section, /@compositionstart="onStoryboardCompositionStart"/)
+  assert.match(section, /@compositionend="onStoryboardCompositionEnd"/)
+  assert.match(tabs, /const showStoryboardHint = computed\(\(\) => shotBlank\.value && !shotComposing\.value\)/)
+  assert.match(tabs, /function onStoryboardCompositionStart\(\) \{ shotComposing\.value = true \}/)
+  const css = await source('../src/assets/styles/studio.css')
+  const shell = css.split('.v3-scope .storyboard-shell {')[1].split('}')[0]
+  assert.match(shell, /position: relative/)
+  assert.match(shell, /flex: 1 0 auto/)
+  assert.match(css, /\.v3-scope \.storyboard-hint \{[^}]*font-size: 16px/)
+  // 提示层不拦截点击、只有按钮可点；分镜 AI 抽屉按 tab 切换模式。
+  const creation = await source('../src/assets/styles/creation.css')
+  assert.match(creation, /\.first-draft-hint \{[^}]*pointer-events: none/)
+  assert.match(creation, /\.first-draft-hint \.ai-prompt-link \{[^}]*pointer-events: auto/)
+  const studio = await source('../src/views/works/studio/Studio.vue')
+  assert.match(studio, /const aiMode = computed\(\(\) => tab\.value === 'storyboard' \? 'storyboard' : 'text'\)/)
+})

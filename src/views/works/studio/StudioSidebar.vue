@@ -1,5 +1,7 @@
 <template>
   <aside class="sidebar" aria-label="作品导航">
+    <!-- 一级入口：开始创作（作品大纲 + 章节与分镜），置于作品资料之前，做醒目的主按钮形态。 -->
+
     <div class="work-info">
       <small>当前作品</small>
       <h2>《{{ work?.title || '未命名作品' }}》</h2>
@@ -13,6 +15,21 @@
       <button type="button" @click="emit('action', 'submit')">修改并重新提交</button>
     </div>
 
+    <button
+      type="button"
+      class="start-create"
+      :class="{ active: activeView === 'outline' || activeView === 'chapter' }"
+      :aria-current="activeView === 'outline' || activeView === 'chapter' ? 'page' : undefined"
+      @click="emit('navigate', 'outline')"
+    >
+      <span class="start-create-icon" aria-hidden="true">✦</span>
+      <span class="start-create-text">
+        <b>开始创作</b>
+        <small>作品大纲 · 章节与分镜</small>
+      </span>
+      <span class="start-create-arrow" aria-hidden="true">→</span>
+    </button>
+
     <div class="dir-label">作品资料</div>
     <button
       v-for="item in infoNav"
@@ -24,17 +41,6 @@
       @click="emit('navigate', item.view)"
     >
       <span class="glyph" aria-hidden="true">{{ item.glyph }}</span>{{ item.label }}
-    </button>
-
-    <div class="dir-label">结构与章节</div>
-    <button
-      type="button"
-      class="nav-item"
-      :class="{ active: activeView === 'outline' }"
-      :aria-current="activeView === 'outline' ? 'page' : undefined"
-      @click="emit('navigate', 'outline')"
-    >
-      <span class="glyph" aria-hidden="true">▤</span>作品大纲
     </button>
 
     <div class="dir-label">作品</div>
@@ -51,7 +57,7 @@
       <button type="button" class="danger" :disabled="!editable || deleting" @click="emit('action', 'delete')">删除作品</button>
     </div>
 
-    <div class="sidebar-footer">作品资料为只读参考，可让 AI 重新整理任一资料；点「作品大纲」查看章节与新建。</div>
+    <div class="sidebar-footer">作品资料为只读参考，可让 AI 重新整理任一资料；点「开始创作」查看章节与新建。</div>
   </aside>
 </template>
 <script setup>

@@ -95,14 +95,23 @@
       <button type="button" :disabled="!canEdit" @click="insertShot('跟拍')">跟拍</button>
       <span class="count">{{ shotLines }} 行</span>
     </div>
-    <textarea
-      ref="shotArea"
-      class="manuscript"
-      :value="chapter.storyboardContent"
-      :readonly="!canEdit"
-      placeholder="按镜头逐行写，例如：&#10;01 特写｜黑暗中，红色指示灯亮起。｜缓慢推近&#10;02 中景｜沈岚戴着耳机抬头看钟。｜固定机位"
-      @input="emit('update:storyboard', $event.target.value)"
-    />
+    <div class="storyboard-shell">
+      <textarea
+        ref="shotArea"
+        class="manuscript"
+        :value="chapter.storyboardContent"
+        :readonly="!canEdit"
+        @input="onStoryboardInput"
+        @compositionstart="onStoryboardCompositionStart"
+        @compositionend="onStoryboardCompositionEnd"
+      />
+      <div v-if="showStoryboardHint" class="first-draft-hint storyboard-hint">
+        <p>在这里写下第一镜，或<button type="button" class="ai-prompt-link" :disabled="!canEdit" @click.stop="emit('ai-create')">让 AI 帮你生成分镜</button>。</p>
+        <p>按镜头逐行写，例如：</p>
+        <p>01 特写｜黑暗中，红色指示灯亮起。｜缓慢推近</p>
+        <p>02 中景｜主角抬头看向门外。｜固定机位</p>
+      </div>
+    </div>
     <div class="row-actions">
       <button class="btn light" type="button" :disabled="!canEdit || saving" @click="emit('save', 'storyboard')">{{ saving ? '保存中…' : '保存分镜' }}</button>
       <span class="cost">保存后同步到本章分镜目录，等待平台审核。</span>
@@ -249,6 +258,25 @@ const summaryWords = computed(() => String(props.chapter.summary || '').replace(
 const textWords = computed(() => String(props.chapter.plainText || '').replace(/\s/g, '').length)
 const shotLines = computed(() => String(props.chapter.storyboardContent || '').split('\n').filter(line => line.trim()).length)
 
+// 分镜空白提示：DOM 提示层替代原生 placeholder，仅提示语里的 AI 按钮可点；
+// 中文输入法组合态时先隐藏，组合结束再按实际内容恢复。
+const shotComposing = ref(false)
+const shotBlank = ref(!String(props.chapter.storyboardContent || '').trim())
+const showStoryboardHint = computed(() => shotBlank.value && !shotComposing.value)
+function onStoryboardInput(event) {
+  shotBlank.value = !event.target.value.trim()
+  emit('update:storyboard', event.target.value)
+}
+function onStoryboardCompositionStart() { shotComposing.value = true }
+function onStoryboardCompositionEnd() {
+  shotComposing.value = false
+  shotBlank.value = !String(shotArea.value?.value || '').trim()
+}
+// 切换章节时同步空白态，避免沿用上一章的分镜提示。
+watch(() => props.chapter.storyboardContent, value => {
+  if (!shotComposing.value) shotBlank.value = !String(value || '').trim()
+})
+
 // 分镜工具栏：在光标处补一个镜头骨架，保持纯文本编辑。
 function insertShot(token) {
   if (!props.canEdit) return
@@ -257,6 +285,7 @@ function insertShot(token) {
   const line = /^\d/.test(token) ? token : `${token}｜画面｜运镜`
   const nextNo = String(current.split('\n').filter(line => line.trim()).length + 1).padStart(2, '0')
   const text = `${current}${current && !current.endsWith('\n') ? '\n' : ''}${nextNo} ${line}`
+  shotBlank.value = false
   emit('update:storyboard', text)
   requestAnimationFrame(() => { if (area) { area.focus(); area.selectionStart = area.selectionEnd = area.value.length } })
 }
