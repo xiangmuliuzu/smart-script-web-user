@@ -135,15 +135,18 @@ defineExpose({ loadTodo })
   gap: 12px;
   margin: 0;
 }
-.workitem {
-  grid-template-columns: min(34%, calc((var(--work-card-height) - 2px) * .7)) minmax(0, 1fr);
+.workspace-main .workitem {
+  grid-template-columns: min(34%, calc((var(--work-card-height) - 26px) * .75)) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   height: var(--work-card-height);
+  gap: 12px;
+  padding: 12px;
   border-radius: 12px;
 }
-.workspace-main .workitem .work-cover { min-height: 0; height: 100%; aspect-ratio: auto; }
+.workitem[data-reviewing="false"] { background: color-mix(in srgb, var(--paper-2) 60%, var(--ochre-w)); }
+.workspace-main .workitem .work-cover { min-height: 0; aspect-ratio: 3 / 4; border: 0; border-radius: 8px; }
 .workspace-main .workitem .work-cover .stamp { width: 42px; height: 42px; font-size: 11px; }
-.workitem .work-copy { padding: 9px 10px; }
+.workitem .work-copy { padding: 0; }
 .workitem .work-title { display: block; }
 .workspace-main .workitem .work-title h3 { font-size: 16px; line-height: 1.35; }
 .workspace-main .workitem .work-kind { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 12px; line-height: 1.35; }
