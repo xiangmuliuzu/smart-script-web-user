@@ -256,6 +256,22 @@
 .v3-scope .nav-item .glyph { width: 18px; text-align: center; color: var(--ink-3); }
 .v3-scope .nav-item.active .glyph { color: var(--indigo); }
 .v3-scope .sidebar-footer { margin-top: auto; padding: 12px 8px 0; border-top: 1px solid var(--rule); color: var(--ink-3); font-size: 12px; line-height: 1.75; }
+/* 一级入口「开始创作」：青黛实底主按钮，位于作品资料之前；激活时保留实底并加内环区分。 */
+.v3-scope .start-create {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0;
+  margin-top: 16px; padding: 13px 14px; border: 1px solid var(--indigo); border-radius: 3px;
+  background: var(--indigo); color: #fff; text-align: left; transition: .16s;
+  box-shadow: 0 6px 16px #2c4a5224;
+}
+.v3-scope .start-create:hover { background: var(--indigo-dim); border-color: var(--indigo-dim); box-shadow: 0 8px 20px #2c4a5233; transform: translateY(-1px); }
+.v3-scope .start-create:focus-visible { outline: 2px solid var(--indigo-dim); outline-offset: 2px; }
+.v3-scope .start-create.active { box-shadow: inset 0 0 0 2px #ffffff5c, 0 6px 16px #2c4a5229; }
+.v3-scope .start-create-icon { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #ffffff26; font-size: 14px; }
+.v3-scope .start-create-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.v3-scope .start-create-text b { font-family: var(--serif); font-size: 16px; line-height: 1.3; letter-spacing: .04em; }
+.v3-scope .start-create-text small { font-size: 11px; line-height: 1.4; color: #ffffffbf; }
+.v3-scope .start-create-arrow { flex: none; font-size: 14px; color: #ffffffa8; transition: .16s; }
+.v3-scope .start-create:hover .start-create-arrow { color: #fff; transform: translateX(2px); }
 .v3-scope .work-menu { display: grid; gap: 3px; padding: 10px 8px 0; }
 .v3-scope .work-menu button,
 .v3-scope .work-menu select {
@@ -348,6 +364,11 @@
 .v3-scope .editor-wrap .episode-title { font-family: var(--serif); padding-bottom: 12px; }
 .v3-scope .editor-wrap .manuscript-meta { display: none; }
 .v3-scope .editor-wrap .first-draft-hint { padding: 6px 0; font-size: 16px; color: #a8a49a; }
+/* 分镜空白提示：与正文稿纸提示同款；外层相对定位撑满分镜高度，提示层本身不拦截点击。 */
+.v3-scope .storyboard-shell { position: relative; display: flex; flex-direction: column; flex: 1 0 auto; min-height: 0; }
+.v3-scope .storyboard-shell > .manuscript { flex: 1 1 auto; }
+.v3-scope .storyboard-hint { padding: 6px 0; font-size: 16px; color: #a8a49a; }
+.v3-scope .storyboard-hint p { margin: 0; }
 
 /* 章节文本：标题行 + 右上角保存抽屉（替代底部重复的保存按钮）
    抽屉按标题行右上角锚定，绝对定位不撑高版式，也不挡正文工具栏。 */
@@ -591,6 +612,13 @@
   .v3-scope .sub-empty { display: none; }
   .v3-scope .nav-item,
   .v3-scope .sub-item { width: auto; flex: none; white-space: nowrap; }
+  /* 横向侧栏下的「开始创作」：与其它项同排，不撑高、不折行，隐藏副标题与箭头。 */
+  .v3-scope .start-create { width: auto; flex: none; margin-top: 0; padding: 8px 14px; white-space: nowrap; box-shadow: none; }
+  .v3-scope .start-create:hover { transform: none; }
+  .v3-scope .start-create-icon { width: 20px; height: 20px; font-size: 12px; }
+  .v3-scope .start-create-text b { font-size: 14px; }
+  .v3-scope .start-create-text small,
+  .v3-scope .start-create-arrow { display: none; }
   .v3-scope .sub-new { width: auto; flex: none; margin: 0; white-space: nowrap; }
   .v3-scope .sub-generating { display: none; }
   .v3-scope .studio { min-height: 640px; }
