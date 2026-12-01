@@ -1,8 +1,20 @@
 <template>
   <div class="three-view" role="img" :aria-label="ariaLabel">
     <figure v-for="view in views" :key="view.key">
-      <img v-if="imageOf(view.key)" :src="imageOf(view.key)" :alt="`${view.caption}图`" />
-      <svg v-else viewBox="0 0 120 200" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+      <el-image
+        v-if="imageOf(view.key)"
+        :src="imageOf(view.key)"
+        :alt="`${view.caption}图`"
+        :preview-src-list="previewList"
+        :initial-index="previewIndex(view.key)"
+        :z-index="2400"
+        preview-teleported
+        hide-on-click-modal
+        class="tv-img"
+        :scroll-threshold="0"
+      />
+      <ItemGlyph v-if="!imageOf(view.key) && kind === 'item'" :icon="icon" :name="name" />
+      <svg v-else-if="!imageOf(view.key)" viewBox="0 0 120 200" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
         <g fill="none" :stroke="color" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
           <template v-if="view.key === 'side'">
             <circle cx="62" cy="30" r="16" />
@@ -34,21 +46,41 @@
 </template>
 <script setup>
 import { computed } from 'vue'
+import ItemGlyph from './ItemGlyph.vue'
+import { mediaUrl } from '../../utils/avatarUrl.js'
 
-// 人物三视图线稿：无真实生图时用确定性 SVG 占位，颜色取自人物卡。
+// 三视图占位画板：人物用确定性 SVG 线稿，物品用 ItemGlyph；有真实生图后直接展示。
 const props = defineProps({
   name: { type: String, default: '人物' },
   color: { type: String, default: '#4a6c74' },
-  urls: { type: Object, default: () => ({}) }
+  urls: { type: Object, default: () => ({}) },
+  kind: { type: String, default: 'character' },
+  icon: { type: String, default: '' }
 })
-const views = [
+const CHARACTER_VIEWS = [
   { key: 'front', caption: '正面' },
   { key: 'side', caption: '侧面' },
   { key: 'back', caption: '背面' }
 ]
-const ariaLabel = computed(() => `${props.name || '人物'}三视图`)
+const ITEM_VIEW_CAPTIONS = [
+  { key: 'front', caption: '主视' },
+  { key: 'side', caption: '侧视' },
+  { key: 'back', caption: '背视' }
+]
+const views = computed(() => props.kind === 'item' ? ITEM_VIEW_CAPTIONS : CHARACTER_VIEWS)
+const ariaLabel = computed(() => `${props.name || (props.kind === 'item' ? '物品' : '人物')}三视图`)
+// 预览图集只含已生成的视角，放大后可在正/侧/背之间连续翻页。
+const previewList = computed(() => views.value.map(view => imageOf(view.key)).filter(Boolean))
+function previewIndex(key) {
+  const url = imageOf(key)
+  return url ? previewList.value.indexOf(url) : 0
+}
 function imageOf(key) {
   const value = props.urls?.[key]
-  return typeof value === 'string' && value ? value : ''
+  return typeof value === 'string' && value ? mediaUrl(value) : ''
 }
 </script>
+
+<style scoped>
+.tv-img { cursor: zoom-in; }
+</style>

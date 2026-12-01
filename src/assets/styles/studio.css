@@ -430,6 +430,13 @@
 .v3-scope .item-card .mark { width: 30px; height: 30px; display: grid; place-items: center; background: var(--indigo-wash); color: var(--indigo); border-radius: 2px; flex: none; }
 .v3-scope .item-card h3 { font-size: 16px; }
 .v3-scope .item-card p { font-size: 12.5px; color: var(--ink-2); line-height: 1.8; margin: 0 0 10px; }
+.v3-scope .item-card .card-foot { margin-top: 10px; display: flex; gap: 8px; }
+.v3-scope .item-art .item-photo { width: 100%; max-width: 220px; }
+.v3-scope .item-art .item-photo .el-image__inner { display: block; width: 100%; height: auto; object-fit: cover; cursor: zoom-in; }
+.v3-scope .item-art .art-gen { border: 0; background: none; padding: 0; width: 100%; display: grid; place-items: center; gap: 8px; cursor: pointer; font-family: inherit; }
+.v3-scope .item-art .art-gen span { font-size: 11.5px; color: var(--ink-3); }
+.v3-scope .item-art .art-gen:hover:not(:disabled) span { color: var(--indigo); }
+.v3-scope .item-art .art-gen:disabled { cursor: default; opacity: .6; }
 .v3-scope .track { display: flex; gap: 6px; flex-wrap: wrap; }
 .v3-scope .track span { font-size: 10.5px; color: var(--ink-3); background: var(--paper-3); padding: 2px 7px; border-radius: 10px; }
 .v3-scope .track span.track-empty { background: none; border: 1px dashed var(--rule-2); }

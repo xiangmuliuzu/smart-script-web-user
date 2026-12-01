@@ -175,6 +175,7 @@ export const getBlueprintJob = id => data(blueprintJobsPath + '/' + encodeURICom
 export const getBlueprint = id => data(blueprintPath(id))
 export const getWorkBlueprint = id => data(contentWorkPath(id) + '/blueprint')
 export const confirmBlueprint = id => data(blueprintPath(id) + '/confirm', { method: 'POST' })
+export const saveBlueprintMedia = (id, media) => data(blueprintPath(id) + '/media', { method: 'PUT', body: media })
 const chapterMetaPath = id => contentWorkPath(id) + '/chapter-meta'
 export const getChapterMeta = id => data(chapterMetaPath(id))
 export const saveChapterMeta = (id, no, body) => data(chapterMetaPath(id) + '/' + encodeURIComponent(no), { method: 'PUT', body })
@@ -195,6 +196,9 @@ export const listAiSkills = async () => asList(await data('/api/v1/content/ai/sk
 
 // AI 渠道模型列表（E 模块，供「模型选择」下拉；返回 [{channelId,channelName,provider,models:[],defaultModel}]，无 apiKey）
 export const listAiModels = async () => asList(await data('/api/v1/content/ai/models'))
+
+// 生图提示词模板（管理端「提示词配置」可编辑，运行时取当前生效版本；失败由调用方回落内置默认）
+export const listImagePrompts = async () => asList(await data('/api/v1/content/ai/image-prompts'))
 
 // ──── AI 流式生成（SSE，逐块回调 delta）────
 // 协议与后端 AppAiController 一致：data:{"delta":"..."} 逐块下发，

@@ -10,9 +10,10 @@
           </div>
           <div class="cover-actions">
             <label class="cover-upload upload-control" :class="{ disabled: uploading }">
-              <input type="file" accept="image/png,image/jpeg" :disabled="uploading || saving" aria-label="上传作品封面" @change="uploadCover($event.target.files[0]); $event.target.value = ''" />
+              <input type="file" accept="image/png,image/jpeg" :disabled="uploading || saving || generating" aria-label="上传作品封面" @change="uploadCover($event.target.files[0]); $event.target.value = ''" />
               <span>{{ uploading ? '上传中…' : form.cover ? '更换封面' : '上传封面' }}</span>
             </label>
+            <button class="cover-gen" type="button" :disabled="generating || uploading || saving" @click="genCover">{{ generating ? 'AI 生成中…' : form.cover ? 'AI 重画封面' : 'AI 生成封面' }}</button>
             <p>建议 A4 比例（210:297）<br />支持 JPG、PNG，大小不超过 5 MB</p>
           </div>
         </section>
@@ -30,8 +31,8 @@
         <p v-if="error" class="note bad" role="alert">{{ error }}</p>
       </div>
       <div class="settings-footer">
-        <button type="button" class="btn quiet" :disabled="saving || uploading" @click="beforeClose(() => visible = false)">取消</button>
-        <button class="btn" :disabled="saving || uploading">{{ saving ? '保存中…' : '保存设置' }}</button>
+        <button type="button" class="btn quiet" :disabled="saving || uploading || generating" @click="beforeClose(() => visible = false)">取消</button>
+        <button class="btn" :disabled="saving || uploading || generating">{{ saving ? '保存中…' : '保存设置' }}</button>
       </div>
     </form>
   </PortalLayer>
@@ -43,6 +44,7 @@ import { usePortal } from '../../utils/portal.js'
 import { canEdit, validateFile, validateWork } from '../../utils/creator.js'
 import PortalLayer from '../../components/PortalLayer.vue'
 import { avatarUrl } from '../../utils/avatarUrl.js'
+import { generateWorkCover } from '../../utils/assetImage.js'
 const props = defineProps({ modelValue: Boolean, work: Object })
 const emit = defineEmits(['update:modelValue', 'saved'])
 const { api, user, handleError } = usePortal()
@@ -53,11 +55,24 @@ const tradeTypes = ['exclusive', 'non_exclusive', 'adaptation']
 const error = ref('')
 const saving = ref(false)
 const uploading = ref(false)
+const generating = ref(false)
 const coverFailed = ref(false)
 async function beforeClose(done) {
-  if (saving.value || uploading.value) return
+  if (saving.value || uploading.value || generating.value) return
   if (JSON.stringify(form) !== original) { try { await ElMessageBox.confirm('作品设置尚未保存，确定离开？', '未保存的修改', { confirmButtonText: '放弃修改', cancelButtonText: '继续编辑' }) } catch { return } }
   done()
+}
+async function genCover() {
+  if (generating.value || uploading.value || saving.value) return
+  if (!String(form.title || '').trim()) { error.value = '请先填写书名，再让 AI 生成封面'; return }
+  error.value = ''
+  generating.value = true
+  try {
+    const url = await generateWorkCover({ key: props.work.workId, title: form.title, summary: form.summary, genre: props.work.genreName })
+    form.cover = url
+    coverFailed.value = false
+  } catch (failure) { error.value = failure.message || '封面生成失败，请稍后重试' }
+  finally { generating.value = false }
 }
 async function uploadCover(file) {
   if (!file || uploading.value) return
@@ -69,7 +84,7 @@ async function uploadCover(file) {
   finally { uploading.value = false }
 }
 async function save() {
-  if (saving.value || uploading.value || !canEdit(user.value, props.work)) return
+  if (saving.value || uploading.value || generating.value || !canEdit(user.value, props.work)) return
   error.value = validateWork(form)
   if (!error.value && (!/^\d{1,10}(?:\.\d{1,2})?$/.test(form.price) || Number(form.price) > 9999999999.99)) error.value = '定价须为 0 到 9999999999.99，最多两位小数'
   if (error.value) return
@@ -97,6 +112,9 @@ async function save() {
 .cover-upload { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 40px; margin-top: 12px; padding: 8px 14px; color: white; background: var(--indigo); border: 1px solid var(--indigo); border-radius: 4px; font-size: 13px; font-weight: 500; line-height: 1.5; }
 .cover-upload:hover { background: var(--indigo-dim); }
 .cover-upload.disabled { opacity: .55; cursor: wait; }
+.cover-gen { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 40px; margin-top: 10px; padding: 8px 14px; color: var(--indigo); background: var(--paper); border: 1px solid var(--indigo); border-radius: 4px; font-size: 13px; font-weight: 500; line-height: 1.5; cursor: pointer; }
+.cover-gen:hover:not(:disabled) { background: var(--indigo-wash); }
+.cover-gen:disabled { opacity: .55; cursor: wait; }
 .cover-actions p { margin: 12px 0 0; color: var(--ink-3); font-size: 12px; line-height: 1.7; }
 .settings-fields { min-width: 0; padding: 26px 30px; }
 .work-settings .field { margin: 0 0 18px; color: var(--ink-2); font-size: 13px; }

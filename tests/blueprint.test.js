@@ -4,11 +4,9 @@ import {
   appendStoryboard,
   appendToDocument,
   blueprintParse,
-  blueprintPrompt,
   blueprintToLedger,
   blueprintWorkMeta,
   chapterDraftParse,
-  chapterDraftPrompt,
   chapterStats,
   chapterStatusDots,
   emptyBlueprint,
@@ -26,7 +24,6 @@ import {
   parsePropsText,
   parseRelationLines,
   presentSections,
-  regeneratePrompt,
   studioStoryboardScript,
   studioWritePrompt
 } from '../src/utils/blueprint.js'
@@ -238,26 +235,6 @@ test('localReorganize is deterministic and still produces a visible change', () 
   assert.equal(again.changed, false)
 })
 
-test('blueprintPrompt asks for five sections and forbids chapter cards', () => {
-  const prompt = blueprintPrompt(SETUP)
-  assert.match(prompt, /《深夜频率》/)
-  assert.match(prompt, /故事灵感】\n一位深夜电台主播/)
-  assert.match(prompt, /计划 12 集，单集 2 分钟/)
-  assert.match(prompt, /不要写任何章节级大纲或分集事件卡/)
-  assert.match(prompt, /『主要人物』/)
-  assert.match(prompt, /世界观：/)
-  assert.ok(!/\n{3,}/.test(prompt), '提示词不能出现连续空行')
-})
-
-test('regeneratePrompt targets one section and embeds the rest as context', () => {
-  const prompt = regeneratePrompt(BLUEPRINT(), 'characters', '让反派更早出场')
-  assert.match(prompt, /只重新整理「主要人物/)
-  assert.match(prompt, /作者意见】\n让反派更早出场/)
-  assert.match(prompt, /【关键物品】\n旧磁带｜1盒｜沈岚｜在手/)
-  assert.match(prompt, /【人物关系】\n沈岚 ↔ 周启：旧识 · 互相隐瞒/)
-  assert.match(prompt, /请只输出重新整理后的「主要人物/)
-})
-
 test('studioWritePrompt honours the three reference toggles', () => {
   const blueprint = BLUEPRINT()
   const chapter = { chapterNo: 2, chapterTitle: '旧电台的回声', summary: '周启检修旧收音机。', cast: [] }
@@ -307,24 +284,6 @@ test('chapterDraftParse reads labelled text and only keeps known characters/item
   const empty = chapterDraftParse('', { chapterNo: 4, blueprint })
   assert.equal(empty.title, '第 4 章')
   assert.equal(empty.summary, '')
-})
-
-test('chapterDraftPrompt carries the blueprint and previous summaries', () => {
-  const prompt = chapterDraftPrompt({
-    work: { title: '深夜频率' },
-    blueprint: BLUEPRINT(),
-    chapters: [
-      { chapterNo: 1, chapterTitle: '未来留言', summary: '收到留言。' },
-      { chapterNo: 2, chapterTitle: '旧电台', summary: '检修收音机。' }
-    ],
-    chapterNo: 3
-  })
-  assert.match(prompt, /生成第 3 章的分集资料/)
-  assert.match(prompt, /第1章《未来留言》：收到留言。/)
-  assert.match(prompt, /第2章《旧电台》：检修收音机。/)
-  assert.match(prompt, /章节标题：/)
-  assert.match(prompt, /本章出场：/)
-  assert.match(prompt, /不要写正文/)
 })
 
 test('append helpers never overwrite existing writing', () => {

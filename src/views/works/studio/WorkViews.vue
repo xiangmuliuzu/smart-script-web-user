@@ -45,7 +45,7 @@
       <div class="rel-head">
         <h3>人物关系</h3>
         <span>实线合作、虚线隐瞒 / 质疑；点击人物查看档案</span>
-        <button class="btn quiet sm head-action" type="button" :disabled="regenerating" @click="emit('regenerate', 'relations')">{{ regenerating ? '正在整理…' : '让 AI 重新整理' }}</button>
+        <button class="btn light sm head-action" type="button" :disabled="regenerating" @click="emit('regenerate', 'relations')">{{ regenerating ? '正在整理…' : '让 AI 重新整理' }}</button>
       </div>
       <RelationBoard
         :characters="blueprint.characters"
@@ -56,23 +56,40 @@
     </div>
   </template>
 
-  <div v-else-if="view === 'objects'" class="card-grid" aria-label="物品信息">
-    <div v-for="item in blueprint.items" :key="item.key" class="item-card">
-      <div class="item-art"><ItemGlyph :icon="item.icon" :name="item.name" /></div>
-      <div class="item-body">
-        <div class="top"><span class="mark" aria-hidden="true">{{ itemIconText(item.icon) }}</span><h3>{{ item.name }}</h3></div>
-        <p>{{ item.desc || '暂无物品描述。' }}</p>
-        <div class="track">
-          <span v-for="(point, index) in item.track" :key="index">第 {{ point.chapterNo || '?' }} 章 {{ point.event }}</span>
-          <span v-if="!item.track.length" class="track-empty">{{ item.state || '尚未记录追踪轨迹' }}</span>
+  <div v-else-if="view === 'objects'" aria-label="物品信息">
+    <div class="rel-head">
+      <h3>关键物品</h3>
+      <span>让 AI 梳理章节里新增的道具与物品状态；三视图与人物一致，点击可放大翻页查看。</span>
+      <button class="btn light sm head-action" type="button" :disabled="regenerating" @click="emit('regenerate', 'items')">{{ regenerating ? '正在整理…' : '让 AI 重新整理' }}</button>
+    </div>
+    <div class="card-grid">
+      <div v-for="item in blueprint.items" :key="item.key" class="item-card">
+        <div class="item-art">
+          <ThreeViewGlyph v-if="hasItemViews(item)" kind="item" :name="item.name" :icon="item.icon" :urls="itemViewUrls(item)" />
+          <button v-else class="art-gen" type="button" :disabled="Boolean(itemGen[item.key])" @click="genItem(item)">
+            <ItemGlyph :icon="item.icon" :name="item.name" />
+            <span>{{ itemGen[item.key] ? '正在生成 ' + itemProgress(item.key) : '按描述生成三视图' }}</span>
+          </button>
+        </div>
+        <div class="item-body">
+          <div class="top"><span class="mark" aria-hidden="true">{{ itemIconText(item.icon) }}</span><h3>{{ item.name }}</h3></div>
+          <p>{{ item.desc || '暂无物品描述。' }}</p>
+          <div class="track">
+            <span v-for="(point, index) in item.track" :key="index">第 {{ point.chapterNo || '?' }} 章 {{ point.event }}</span>
+            <span v-if="!item.track.length" class="track-empty">{{ item.state || '尚未记录追踪轨迹' }}</span>
+          </div>
+          <div class="card-foot">
+            <button class="btn sm ghost" type="button" @click="emit('open-modal', { kind: 'item', key: item.key })">查看详细档案</button>
+            <button v-if="hasItemViews(item)" class="btn sm ghost" type="button" :disabled="Boolean(itemGen[item.key])" @click="genItem(item)">{{ itemGen[item.key] ? '生成中 ' + itemProgress(item.key) : '重新生成三视图' }}</button>
+          </div>
         </div>
       </div>
-    </div>
-    <div v-if="!blueprint.items.length" class="empty" style="grid-column: 1 / -1">
-      <div>
-        <h3>作品还没有物品资料</h3>
-        <p>可让 AI 重新整理关键物品，生成后会进入创作台账，后续章节持续维护它们的状态。</p>
-        <button class="btn light" type="button" :disabled="regenerating" @click="emit('regenerate', 'items')">{{ regenerating ? '正在整理…' : '让 AI 重新整理' }}</button>
+      <div v-if="!blueprint.items.length" class="empty" style="grid-column: 1 / -1">
+        <div>
+          <h3>作品还没有物品资料</h3>
+          <p>可让 AI 重新整理关键物品，生成后会进入创作台账，后续章节持续维护它们的状态。</p>
+          <button class="btn light" type="button" :disabled="regenerating" @click="emit('regenerate', 'items')">{{ regenerating ? '正在整理…' : '让 AI 重新整理' }}</button>
+        </div>
       </div>
     </div>
   </div>
@@ -117,11 +134,14 @@
   </section>
 </template>
 <script setup>
-import { computed } from 'vue'
+import { computed, reactive } from 'vue'
+import { ElMessage } from 'element-plus'
 import CharacterAvatar from '../../../components/blueprint/CharacterAvatar.vue'
 import ItemGlyph from '../../../components/blueprint/ItemGlyph.vue'
 import RelationBoard from '../../../components/blueprint/RelationBoard.vue'
+import ThreeViewGlyph from '../../../components/blueprint/ThreeViewGlyph.vue'
 import { minutesText } from '../../../utils/blueprint.js'
+import { ITEM_VIEWS, itemViewUrls, generateItemViews } from '../../../utils/assetImage.js'
 
 // 作品级四个只读视图（简介 / 人物 / 物品 / 大纲），工作台第三栏复用。
 const props = defineProps({
@@ -132,7 +152,28 @@ const props = defineProps({
   regenerating: Boolean,
   canEdit: Boolean
 })
-const emit = defineEmits(['open-modal', 'regenerate', 'new-chapter'])
+const emit = defineEmits(['open-modal', 'regenerate', 'new-chapter', 'images'])
 const introLogline = computed(() => props.blueprint.storyCore.logline || props.blueprint.storyCore.summary || '暂无一句话梗概。')
 const itemIconText = icon => ({ tape: '▤', radio: '◇', note: '▧', key: '⚿', mask: '◈' })[icon] || '◇'
+const hasItemViews = item => ITEM_VIEWS.some(view => itemViewUrls(item)[view.key])
+const itemGen = reactive({})
+const itemViewState = reactive({})
+const itemProgress = key => `${ITEM_VIEWS.filter(view => itemViewState[`${key}:${view.key}`] === 'done').length}/${ITEM_VIEWS.length}`
+
+async function genItem(item) {
+  if (itemGen[item.key]) return
+  itemGen[item.key] = true
+  for (const view of ITEM_VIEWS) itemViewState[`${item.key}:${view.key}`] = ''
+  try {
+    const urls = await generateItemViews(item, {
+      style: props.blueprint.storyCore?.narrativeStyle || '',
+      onProgress: (viewKey, state) => { itemViewState[`${item.key}:${viewKey}`] = state }
+    })
+    emit('images', { kind: 'item', key: item.key, patch: { threeViewUrls: { ...item.threeViewUrls, ...urls }, imageUrl: urls.front } })
+  } catch (error) {
+    ElMessage.error(error?.message || '物品三视图生成失败，请稍后重试')
+  } finally {
+    itemGen[item.key] = false
+  }
+}
 </script>

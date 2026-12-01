@@ -105,6 +105,7 @@
               :can-edit="editable"
               @open-modal="openModal"
               @regenerate="regenerate"
+              @images="applyGenImages"
               @new-chapter="newChapter"
             />
             <ChapterTabs
@@ -168,6 +169,8 @@
       :show-regen="Boolean(blueprintSessionId && editable)"
       @focus="openModal"
       @regenerate="instruction => regenerate(modalSection, instruction, modalKey)"
+      @images="applyGenImages"
+      @clone="cloneCharacterVariant"
     />
 
     <WorkSettings v-if="settingsVisible && work" v-model="settingsVisible" :work="work" @saved="reloadWork" />
@@ -204,6 +207,7 @@ import {
   readStudioDraft,
   writeStudioDraft,
   clearStudioDraft,
+  writeBlueprint,
   hasSeenAiSummaryHint,
   markAiSummaryHintSeen
 } from '../../../composables/useBlueprint.js'
@@ -876,6 +880,40 @@ function openModal(payload) {
   modalKind.value = payload.kind
   modalKey.value = payload.key || ''
   modalOpen.value = true
+}
+
+// 形态变体：同一角色不同形态必须另立人物卡，避免生图时混形态。
+function cloneCharacterVariant({ key }) {
+  if (!blueprintSeed.value) blueprintSeed.value = normalizeBlueprint(blueprint.value)
+  const source = (blueprintSeed.value.characters || []).find(item => item.key === key)
+  if (!source) return
+  const clone = { ...source, name: `${source.name}（${source.role ? source.role.slice(0, 8) : '新形态'}）`, key: `${source.key}-v${(blueprintSeed.value.characters || []).filter(item => item.name.startsWith(source.name)).length}`, role: source.role, threeViewUrls: {}, portraitUrl: '' }
+  blueprintSeed.value.characters.push(clone)
+  try { writeBlueprint(work.value?.workId, blueprintSeed.value) } catch { /* 本地兜底失败不阻塞展示 */ }
+  persistBlueprintMedia('characters', clone.key, { name: clone.name, role: clone.role })
+  ElMessage.success(`已复制「${source.name}」为新人物「${clone.name}」，编辑外貌后单独生成三视图`)
+}
+
+// 生成图/新人物卡写回远端 blueprint 会话，刷新与换端后仍能从服务器拿到；无会话时仅存本地。
+async function persistBlueprintMedia(section, key, fields) {
+  const sessionId = blueprintSessionId.value
+  if (!sessionId) return
+  try { await api.value.saveBlueprintMedia(sessionId, { [section]: { [key]: fields } }) }
+  catch { ElMessage.warning('图片已存本地，云端写入失败，刷新后可能丢失，请重新生成') }
+}
+
+// AI 生图结果落回人物卡/物品卡：blueprint 是 computed，必须改 seed 才能生效并随会话保存。
+function applyGenImages({ kind, key, patch }) {
+  if (!blueprintSeed.value) blueprintSeed.value = normalizeBlueprint(blueprint.value)
+  const list = kind === 'character' ? blueprintSeed.value.characters : blueprintSeed.value.items
+  const entry = (Array.isArray(list) ? list : []).find(item => item.key === key)
+  if (!entry) return
+  Object.assign(entry, patch)
+  try { writeBlueprint(work.value?.workId, blueprintSeed.value) } catch { /* 本地兜底失败不阻塞展示 */ }
+  persistBlueprintMedia(kind === 'character' ? 'characters' : 'items', key,
+    kind === 'character'
+      ? { name: entry.name, role: entry.role, threeViewUrls: entry.threeViewUrls, portraitUrl: entry.portraitUrl }
+      : { name: entry.name, imageUrl: entry.imageUrl, threeViewUrls: entry.threeViewUrls })
 }
 const modalSection = computed(() => ({ story: 'storyCore', world: 'world', characters: 'characters', character: 'characters', items: 'items', item: 'items', outline: 'outline' })[modalKind.value] || 'storyCore')
 

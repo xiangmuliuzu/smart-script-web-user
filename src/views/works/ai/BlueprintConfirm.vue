@@ -140,6 +140,8 @@
       :busy="busySection !== ''"
       @focus="({ kind, key }) => openModal(kind, key)"
       @regenerate="instruction => regenerateModal(instruction)"
+      @images="applyGenImages"
+      @clone="cloneCharacterVariant"
     />
   </section>
 </template>
@@ -224,6 +226,41 @@ function goStudioStep() {
   if (createdWorkId.value) return router.push(`/works/${createdWorkId.value}/studio`)
   if (hasDraft.value) return confirm(true)
   router.push('/works')
+}
+
+// AI 生图结果写回资料卡，并即时存入远端 blueprint 会话，刷新/换端后从服务器取回。
+function applyGenImages({ kind, key, patch }) {
+  const list = kind === 'character' ? blueprint.value?.characters : blueprint.value?.items
+  const entry = (Array.isArray(list) ? list : []).find(item => item.key === key)
+  if (!entry) return
+  Object.assign(entry, patch)
+  persistBlueprintMedia(kind === 'character' ? 'characters' : 'items', key,
+    kind === 'character'
+      ? { name: entry.name, role: entry.role, threeViewUrls: entry.threeViewUrls, portraitUrl: entry.portraitUrl }
+      : { name: entry.name, imageUrl: entry.imageUrl, threeViewUrls: entry.threeViewUrls })
+}
+
+async function persistBlueprintMedia(section, key, fields) {
+  if (!sessionId.value) return
+  try { await api.value.saveBlueprintMedia(sessionId.value, { [section]: { [key]: fields } }) }
+  catch { ElMessage.warning('图片已存本地，云端写入失败，刷新后可能丢失，请重新生成') }
+}
+
+// 同一角色的不同形态：复制为新人物卡，编辑外貌后各自生成三视图。
+function cloneCharacterVariant({ key }) {
+  const source = (blueprint.value?.characters || []).find(item => item.key === key)
+  if (!source) return
+  const clone = {
+    ...source,
+    name: `${source.name}（${source.role ? source.role.slice(0, 8) : '新形态'}）`,
+    key: `${source.key}-v${(blueprint.value.characters || []).filter(item => item.name.startsWith(source.name)).length}`,
+    threeViewUrls: {},
+    portraitUrl: '',
+    color: source.color
+  }
+  blueprint.value.characters.push(clone)
+  persistBlueprintMedia('characters', clone.key, { name: clone.name, role: clone.role })
+  ElMessage.success(`已复制「${source.name}」为新人物「${clone.name}」，编辑外貌后单独生成三视图`)
 }
 
 function openModal(kind, key = '') {

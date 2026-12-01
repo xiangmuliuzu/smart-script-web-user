@@ -107,6 +107,8 @@ export function normalizeBlueprint(raw) {
       owner: cleanText(entry.owner),
       count: cleanText(entry.count),
       state: cleanText(entry.state),
+      imageUrl: cleanText(entry.imageUrl),
+      threeViewUrls: entry.threeViewUrls && typeof entry.threeViewUrls === 'object' ? entry.threeViewUrls : {},
       track
     }
   })
@@ -815,68 +817,7 @@ const dedupeRelations = relations => {
   })
 }
 
-/** Blueprint 生成提示词：只产出资料，不产出章节级大纲（与后端 5 段设定口径一致）。 */
-export function blueprintPrompt(setup = {}) {
-  const title = cleanText(setup.title)
-  const idea = cleanText(setup.idea)
-  const genre = cleanText(setup.genre) || '不限'
-  const episodes = Math.min(60, Math.max(1, Number(setup.episodes) || 12))
-  const minutes = [1, 1.5, 2].includes(Number(setup.minutes)) ? Number(setup.minutes) : 2
-  const extra = cleanText(setup.prompt)
-  const blocks = [
-    `请根据以下设定，为短剧《${title || '未命名作品'}》整理一份「作品资料」，不要写任何章节级大纲或分集事件卡。`,
-    `【故事灵感】\n${idea}\n【题材】${genre}\n【规模】计划 ${episodes} 集，单集 ${minutes} 分钟。${extra ? `\n【作者要求】\n${extra}` : ''}`,
-    [
-      '请严格按下面五段输出，每段标题单独占一行，段与段之间空一行，不要解释、不要 JSON、不要 Markdown 代码块：',
-      '『故事简介』：120-200 字，写清主角是谁、核心冲突、故事走向与结局基调。',
-      '『主要人物』：5-8 人，每人一行，格式为「姓名（年龄/性别）：身份与处境｜外貌与气质｜性格与说话方式｜核心动机与软肋｜成长线」。',
-      '『人物关系』：至少 4 条，每条一行，格式为「A ↔ B：关系性质 + 情感张力 + 藏着的事」。',
-      '『重要道具档案』：5-8 件，一行一件，格式为「名称｜件数｜持有人｜当前状态｜外观与辨识特征」，件数必须全书唯一。',
-      '『写法基线』：写明叙述人称、句子长短、对白比例、禁用写法；每集正文不超过 1500 字。'
-    ].join('\n'),
-    '另外请在五段之后补充三行，供工作台展示（不写分集）：\n世界观：……\n故事主线：……\n结尾悬念：……'
-  ]
-  return blocks.filter(Boolean).join('\n\n').trim()
-}
 
-const SECTION_LABELS = {
-  storyCore: '故事核心（一句话梗概、核心冲突、叙事风格、内容边界）',
-  world: '世界与规则（世界观设定、规则条目、创作限制）',
-  outline: '作品大纲（故事主线、三幕结构、结尾悬念，不含章节级大纲）',
-  characters: '主要人物（姓名（年龄/性别）：身份｜外貌｜性格｜动机与软肋｜成长线）',
-  items: '关键物品（名称｜件数｜持有人｜状态｜外观，可附追踪轨迹）',
-  relations: '人物关系（A ↔ B：关系性质 + 张力 + 藏着的事）',
-  all: '全部作品资料（故事核、世界与规则、人物、物品、关系、大纲）'
-}
-
-/** 单项重新整理提示词：把其他资料作为上下文，只重写目标段。 */
-export function regeneratePrompt(blueprint, section, instruction = '') {
-  const data = normalizeBlueprint(blueprint)
-  const ledger = blueprintToLedger(data)
-  const characters = data.characters.map(character => `${character.name}（${character.role || '身份待定'}）`).join('、')
-  return [
-    `你是资深短剧策划。下面是《作品资料》的当前内容，请只重新整理「${SECTION_LABELS[section] || SECTION_LABELS.all}」这一项。`,
-    '要求：保持人物姓名、物品件数与其他资料一致，不新增章节级大纲，不解释、不 JSON、不要 Markdown 代码块。',
-    instruction ? `【作者意见】\n${cleanText(instruction)}` : '',
-    '',
-    '【故事核心】',
-    ledger.storySummary || '（暂无）',
-    `【核心冲突】${data.storyCore.coreConflict || '（暂无）'}`,
-    `【叙事风格】${data.storyCore.narrativeStyle || '（暂无）'}`,
-    `【内容边界】${data.storyCore.contentBoundary || '（暂无）'}`,
-    '',
-    `【世界与规则】\n${data.world.setting || '（暂无）'}${data.world.rules.length ? '\n' + data.world.rules.map(rule => `${rule.name}：${rule.detail}`).join('\n') : ''}`,
-    `【主要人物】\n${characters || '（暂无）'}`,
-    `【关键物品】\n${data.items.map(item => `${item.name}｜${item.count || '待定'}｜${item.owner || '待定'}｜${item.state || '待定'}`).join('\n') || '（暂无）'}`,
-    `【人物关系】\n${data.relations.map(relation => {
-      const byKey = new Map(data.characters.map(character => [character.key, character.name]))
-      return `${byKey.get(relation.a) || '?'} ↔ ${byKey.get(relation.b) || '?'}：${relation.label}`
-    }).join('\n') || '（暂无）'}`,
-    `【作品大纲】\n${data.outline.mainline || '（暂无）'}`,
-    '',
-    `请只输出重新整理后的「${SECTION_LABELS[section] || SECTION_LABELS.all}」内容。`
-  ].filter(Boolean).join('\n')
-}
 
 /** 章级元数据：只引用作品级人物/物品 key，名称永远取主数据，避免双写漂移。 */
 export const emptyChapterMeta = chapterNo => ({
@@ -915,37 +856,6 @@ export function normalizeChapterMeta(raw, chapterNo = 1) {
     aiSummary: cleanText(source.aiSummary),
     source: source.source === 'ai' ? 'ai' : 'manual'
   }
-}
-
-/** 新建章节提示词：依据作品资料 + 前情，产出「标题/概要/本章人物/物品/关系」。 */
-export function chapterDraftPrompt({ work, blueprint, chapters = [], chapterNo = 1, instruction = '' }) {
-  const data = normalizeBlueprint(blueprint)
-  const ledger = blueprintToLedger(data)
-  const previous = chapters
-    .filter(chapter => Number(chapter.chapterNo) < Number(chapterNo) && cleanText(chapter.summary))
-    .sort((a, b) => Number(a.chapterNo) - Number(b.chapterNo))
-    .slice(-3)
-  const prevText = previous.map(chapter => `第${chapter.chapterNo}章《${chapter.chapterTitle || ''}》：${cleanText(chapter.summary)}`).join('\n')
-  const names = data.characters.map(character => `${character.name}（${character.role || '身份'}）`).join('、')
-  return [
-    `请为《${cleanText(work?.title) || '本作品'}》生成第 ${chapterNo} 章的分集资料，只处理这一章，不要写正文。`,
-    '',
-    `【作品资料】\n${ledger.storySummary || ''}`,
-    `【核心冲突】${data.storyCore.coreConflict || '未提供'}`,
-    `【主要人物】${names || '未提供'}`,
-    `【关键物品】${data.items.map(item => `${item.name}（${item.state || '状态待定'}）`).join('、') || '未提供'}`,
-    `【作品大纲】${data.outline.mainline || '未提供'}`,
-    data.world.rules.length ? `【世界规则】\n${data.world.rules.map(rule => `${rule.name}：${rule.detail}`).join('\n')}` : '',
-    prevText ? `【前情摘要】\n${prevText}` : '【前情摘要】本章是开篇，没有前情。',
-    instruction ? `【作者意见】\n${cleanText(instruction)}` : '',
-    '',
-    '严格按下面的格式输出，不要解释、不要 JSON、不要 Markdown 代码块：',
-    '章节标题：4-10 字，点明本章核心事件',
-    '章节概要：150-300 字，写清本章从哪个动作接起、发生了什么、结果如何、结尾留什么钩子',
-    '本章出场：角色A、角色B（只写作品资料里已有的人物）',
-    '本章物品：物品A、物品B（只写作品资料里已有的物品）',
-    '本章关系：A ↔ B：本章这段关系的变化（0-3 条）'
-  ].filter(Boolean).join('\n')
 }
 
 function findCharacterByName(name, characters) {

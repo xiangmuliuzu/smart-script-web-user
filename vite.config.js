@@ -32,6 +32,12 @@ export default defineConfig(({ mode }) => {
           target,
           changeOrigin: true
         },
+        // AI 生图服务（jimeng-demo / 方舟 Seedream 代理），/jimeng/api/generate 与 /jimeng/outputs/** 图片
+        '/jimeng': {
+          target: env.VITE_IMAGE_API_TARGET || 'http://127.0.0.1:8811',
+          changeOrigin: true,
+          rewrite: path => path.slice('/jimeng'.length)
+        },
         // 实时通知长连接。ws:true 才会转发 Upgrade 握手；生产环境需 Nginx 配
         // proxy_http_version 1.1 + Proxy Upgrade 头，否则浏览器只会拿到 SPA 的 HTML。
         '/ws': {

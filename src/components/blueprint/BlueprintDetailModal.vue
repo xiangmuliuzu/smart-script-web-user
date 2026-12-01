@@ -15,6 +15,34 @@
               <div class="char-media">
                 <ThreeViewGlyph :name="character.name" :color="character.color" :urls="character.threeViewUrls" />
                 <div class="tv-cap">人物三视图</div>
+                <div v-if="allowGen" class="gen-bar">
+                  <button class="btn sm" type="button" :disabled="Boolean(gen['c:' + character.key])" @click="genCharacterViews(character)">
+                    {{ gen['c:' + character.key] ? '生成中 ' + viewProgressLabel(character.key) : (hasViews(character) ? '重新生成三视图' : 'AI 生成三视图') }}
+                  </button>
+                  <button class="btn sm" type="button" :disabled="Boolean(gen['c:' + character.key + ':id'])" @click="genIdPhoto(character)">
+                    {{ gen['c:' + character.key + ':id'] ? '证件照生成中…' : (character.portraitUrl ? '重新生成证件照' : '生成证件照') }}
+                  </button>
+                  <button class="btn sm ghost" type="button" @click="emit('clone', { key: character.key })">复制为新人物（不同形态）</button>
+                  <span v-if="gen['c:' + character.key + ':error']" class="gen-error">{{ gen['c:' + character.key + ':error'] }}</span>
+                  <span v-if="gen['c:' + character.key + ':id:error']" class="gen-error">{{ gen['c:' + character.key + ':id:error'] }}</span>
+                </div>
+                <div v-if="hasViews(character) || character.portraitUrl" class="gen-bar">
+                  <button v-if="hasViews(character)" class="btn sm ghost" type="button" @click="exportViews(character)">导出三视图</button>
+                  <button v-if="character.portraitUrl" class="btn sm ghost" type="button" @click="exportIdPhoto(character)">导出证件照</button>
+                </div>
+                <div v-if="character.portraitUrl" class="id-photo">
+                  <el-image
+                    class="item-image id-image"
+                    :src="resolveImage(character.portraitUrl)"
+                    :alt="character.name + '证件照'"
+                    :preview-src-list="[resolveImage(character.portraitUrl)]"
+                    :z-index="2400"
+                    preview-teleported
+                    hide-on-click-modal
+                  />
+                  <div class="tv-cap">证件照</div>
+                </div>
+                <p v-if="allowGen" class="gen-hint">同一角色的不同形态请复制为新人物后分别生成，保证每张三视图只出现单一形态的同一角色。</p>
               </div>
               <div class="char-body">
                 <h4>{{ character.name }}</h4>
@@ -36,7 +64,16 @@
           <template v-else-if="kind === 'items' || kind === 'item'">
             <article v-for="item in shownItems" :key="item.key" class="char-detail item-detail">
               <div class="item-art">
-                <ItemGlyph :icon="item.icon" :name="item.name" />
+                <ThreeViewGlyph kind="item" :name="item.name" :icon="item.icon" :urls="itemViewUrls(item)" />
+                <div v-if="allowGen" class="gen-bar">
+                  <button class="btn sm" type="button" :disabled="Boolean(gen['i:' + item.key])" @click="genItem(item)">
+                    {{ gen['i:' + item.key] ? '生成中 ' + viewProgressLabel(item.key, ITEM_VIEWS, 'item:') : (hasItemViews(item) ? '重新生成三视图' : 'AI 生成三视图') }}
+                  </button>
+                  <span v-if="gen['i:' + item.key + ':error']" class="gen-error">{{ gen['i:' + item.key + ':error'] }}</span>
+                </div>
+                <div v-if="hasItemViews(item)" class="gen-bar">
+                  <button class="btn sm ghost" type="button" @click="exportItem(item)">导出三视图</button>
+                </div>
               </div>
               <div>
                 <h4>{{ item.name }}</h4>
@@ -127,9 +164,11 @@
   </Teleport>
 </template>
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import ThreeViewGlyph from './ThreeViewGlyph.vue'
-import ItemGlyph from './ItemGlyph.vue'
+import { CHARACTER_VIEWS, ITEM_VIEWS, itemViewUrls, generateCharacterViews as runThreeViews, generateIdPhoto as runIdPhoto, generateItemViews as runItemViews } from '../../utils/assetImage.js'
+import { mediaUrl } from '../../utils/avatarUrl.js'
 
 // 资料详情弹窗：Blueprint 四张卡与工作台「查看完整资料」共用同一套版式。
 const props = defineProps({
@@ -138,10 +177,117 @@ const props = defineProps({
   blueprint: { type: Object, required: true },
   focusKey: { type: String, default: '' },
   showRegen: { type: Boolean, default: true },
+  // 生图按钮独立开关：没有 AI 起稿会话的作品也应能生成图片
+  allowGen: { type: Boolean, default: true },
   busy: { type: Boolean, default: false }
 })
-const emit = defineEmits(['update:modelValue', 'regenerate', 'focus'])
+const emit = defineEmits(['update:modelValue', 'regenerate', 'focus', 'images', 'clone'])
 const instruction = ref('')
+const resolveImage = url => mediaUrl(url)
+
+/* ───────── AI 生图 ───────── */
+const gen = reactive({})
+const viewState = reactive({})
+const artStyle = computed(() => props.blueprint.storyCore.narrativeStyle || '')
+
+const hasViews = character => CHARACTER_VIEWS.some(view => character.threeViewUrls?.[view.key])
+const hasItemViews = item => ITEM_VIEWS.some(view => itemViewUrls(item)[view.key])
+function viewProgressLabel(key, views = CHARACTER_VIEWS, prefix = '') {
+  const done = views.filter(view => viewState[`${prefix}${key}:${view.key}`] === 'done').length
+  return `${done}/${views.length}`
+}
+async function genCharacterViews(character) {
+  const slot = 'c:' + character.key
+  if (gen[slot]) return
+  gen[slot] = true
+  delete gen[`${slot}:error`]
+  for (const view of CHARACTER_VIEWS) viewState[`${character.key}:${view.key}`] = ''
+  try {
+    const urls = await runThreeViews(character, {
+      style: artStyle.value,
+      onProgress: (viewKey, state) => { viewState[`${character.key}:${viewKey}`] = state }
+    })
+    emit('images', { kind: 'character', key: character.key, patch: { threeViewUrls: { ...character.threeViewUrls, ...urls } } })
+    await genIdPhoto({ ...character, threeViewUrls: { ...character.threeViewUrls, ...urls } })
+  } catch (error) {
+    gen[`${slot}:error`] = error?.message || '生图失败，请稍后重试'
+  } finally {
+    gen[slot] = false
+  }
+}
+async function genIdPhoto(character) {
+  const slot = 'c:' + character.key + ':id'
+  if (gen[slot]) return
+  gen[slot] = true
+  delete gen[`${slot}:error`]
+  try {
+    const portraitUrl = await runIdPhoto(character)
+    emit('images', { kind: 'character', key: character.key, patch: { portraitUrl } })
+  } catch (error) {
+    gen[`${slot}:error`] = error?.message || '证件照生成失败，请稍后重试'
+  } finally {
+    gen[slot] = false
+  }
+}
+async function genItem(item) {
+  const slot = 'i:' + item.key
+  if (gen[slot]) return
+  gen[slot] = true
+  delete gen[`${slot}:error`]
+  for (const view of ITEM_VIEWS) viewState[`item:${item.key}:${view.key}`] = ''
+  try {
+    const urls = await runItemViews(item, {
+      style: artStyle.value,
+      onProgress: (viewKey, state) => { viewState[`item:${item.key}:${viewKey}`] = state }
+    })
+    emit('images', { kind: 'item', key: item.key, patch: { threeViewUrls: { ...item.threeViewUrls, ...urls }, imageUrl: urls.front } })
+  } catch (error) {
+    gen[`${slot}:error`] = error?.message || '生图失败，请稍后重试'
+  } finally {
+    gen[slot] = false
+  }
+}
+
+/* ───────── 导出 ───────── */
+const fileSafe = text => String(text || '').replace(/[\\/:*?"<>|]+/g, '_').trim().slice(0, 40) || 'image'
+async function downloadMedia(url, fileName) {
+  const resp = await fetch(mediaUrl(url))
+  if (!resp.ok) throw new Error(`读取图片失败（HTTP ${resp.status}）`)
+  const blob = await resp.blob()
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(blob)
+  link.download = fileName
+  link.click()
+  URL.revokeObjectURL(link.href)
+}
+async function exportViews(character) {
+  try {
+    for (const view of CHARACTER_VIEWS) {
+      const url = character.threeViewUrls?.[view.key]
+      if (url) await downloadMedia(url, `${fileSafe(character.name)}-${view.label}.jpg`)
+    }
+  } catch (error) {
+    ElMessage.error(error?.message || '导出失败，请稍后重试')
+  }
+}
+async function exportItem(item) {
+  try {
+    const urls = itemViewUrls(item)
+    for (const view of ITEM_VIEWS) {
+      const url = urls[view.key]
+      if (url) await downloadMedia(url, `${fileSafe(item.name)}-${view.label}.jpg`)
+    }
+  } catch (error) {
+    ElMessage.error(error?.message || '导出失败，请稍后重试')
+  }
+}
+async function exportIdPhoto(character) {
+  try {
+    if (character.portraitUrl) await downloadMedia(character.portraitUrl, `${fileSafe(character.name)}-证件照.jpg`)
+  } catch (error) {
+    ElMessage.error(error?.message || '导出失败，请稍后重试')
+  }
+}
 
 const KIND_LABELS = {
   story: { title: '故事核心', sub: '作品资料 · 故事核心', section: 'storyCore' },
@@ -171,3 +317,13 @@ watch(() => [props.kind, props.focusKey, props.modelValue], () => { if (props.mo
 function close() { emit('update:modelValue', false) }
 function regenerate() { emit('regenerate', instruction.value.trim()) }
 </script>
+
+<style scoped>
+.gen-bar { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.gen-error { font-size: 12px; color: #c45656; }
+.gen-hint { font-size: 12px; color: #909399; margin: 4px 0 0; }
+.item-image { max-width: 100%; border-radius: 8px; border: 1px solid var(--el-border-color-lighter, #e4e7ed); }
+.id-photo { margin-top: 10px; }
+.id-photo .id-image { width: 148px; }
+.id-photo .tv-cap { text-align: center; }
+</style>
