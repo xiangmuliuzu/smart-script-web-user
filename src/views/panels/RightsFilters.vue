@@ -35,7 +35,7 @@ const target = inject('rightsToolbar')
   border: 1px solid var(--rule);
   border-radius: var(--card-radius);
   background: var(--paper-2);
-  box-shadow: 0 8px 20px rgb(45 37 21 / 12%);
+  box-shadow: 0 8px 20px rgb(31 58 81 / 12%);
 }
 .filter-fields :slotted(.toolbar-control) {
   box-sizing: border-box;

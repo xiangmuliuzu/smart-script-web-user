@@ -172,28 +172,28 @@ onMounted(load)
 .dd-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; flex-wrap: wrap }
 .dd-head h2 { margin: 0 0 8px; font-size: 19px }
 .dd-tags { display: flex; gap: 7px; flex-wrap: wrap; align-items: center }
-.dd-status { padding: 1px 10px; border-radius: 10px; font-size: 12px; font-weight: 500; background: #f4f4f5; color: #909399 }
-.dd-status[data-tone="warn"] { background: #fdf6ec; color: #e6a23c }
-.dd-status[data-tone="info"] { background: #ecf5ff; color: #409eff }
-.dd-status[data-tone="ok"] { background: #f0f9eb; color: #67c23a }
-.dd-status[data-tone="danger"] { background: #fef0f0; color: #f56c6c }
-.chip-lite { border: 1px solid var(--rule-2, #dcdfe6); border-radius: 12px; padding: 1px 10px; font-size: 12px; color: var(--ink-2, #606266) }
-.chip-type { border-color: var(--indigo, #409eff); color: var(--indigo, #409eff); background: var(--indigo-wash, #ecf5ff) }
-.chip-type[data-type="script_storyboard"] { border-color: var(--ochre, #e6a23c); color: var(--ochre, #e6a23c); background: var(--ochre-w, #fdf6ec) }
-.chip-type[data-type="storyboard"] { border-color: var(--bamboo, #67c23a); color: var(--bamboo, #67c23a); background: var(--bamboo-w, #f0f9eb) }
+.dd-status { padding: 1px 10px; border-radius: 10px; font-size: 12px; font-weight: 500; background: var(--paper-3); color: var(--ink-3) }
+.dd-status[data-tone="warn"] { background: var(--ochre-w); color: var(--ochre) }
+.dd-status[data-tone="info"] { background: var(--indigo-wash); color: var(--indigo) }
+.dd-status[data-tone="ok"] { background: var(--bamboo-w); color: var(--bamboo) }
+.dd-status[data-tone="danger"] { background: var(--cinnabar-w); color: var(--cinnabar) }
+.chip-lite { border: 1px solid var(--rule-2); border-radius: 12px; padding: 1px 10px; font-size: 12px; color: var(--ink-2) }
+.chip-type { border-color: var(--indigo); color: var(--indigo); background: var(--indigo-wash) }
+.chip-type[data-type="script_storyboard"] { border-color: var(--ochre); color: var(--ochre); background: var(--ochre-w) }
+.chip-type[data-type="storyboard"] { border-color: var(--bamboo); color: var(--bamboo); background: var(--bamboo-w) }
 .dd-money { text-align: right }
-.dd-money b { display: block; font-size: 22px; color: var(--cinnabar, #f56c6c) }
-.dd-money span { font-size: 12px; color: var(--ink-3, #909399) }
-.dd-info { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 18px; margin: 16px 0; padding: 14px 16px; border: 1px solid var(--rule, #ebeef5); border-radius: var(--card-radius); background: #fcfbf8 }
+.dd-money b { display: block; font-size: 22px; color: var(--cinnabar) }
+.dd-money span { font-size: 12px; color: var(--ink-3) }
+.dd-info { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 18px; margin: 16px 0; padding: 14px 16px; border: 1px solid var(--rule); border-radius: var(--card-radius); background: var(--paper-2) }
 .dd-info > div { display: flex; gap: 8px; font-size: 13px; min-width: 0 }
 .dd-info .dd-wide { grid-column: 1 / -1 }
-.dd-info dt { color: var(--ink-3, #909399); flex: none }
+.dd-info dt { color: var(--ink-3); flex: none }
 /* 任务编号这类长串不换行会挤进相邻格子造成字段粘连 */
-.dd-info dd { margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--ink, #303133) }
-.dd-fail { margin: 0 0 12px; padding: 9px 12px; border-radius: 6px; background: #fef0f0; color: #f56c6c; font-size: 13px }
+.dd-info dd { margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--ink) }
+.dd-fail { margin: 0 0 12px; padding: 9px 12px; border-radius: 6px; background: var(--cinnabar-w); color: var(--cinnabar); font-size: 13px }
 .dd-block { margin-bottom: 14px }
 .dd-block h3, .dd-section-title { margin: 0 0 8px; font-size: 15px }
-.dd-requirement { margin: 0; white-space: pre-wrap; line-height: 1.8; font-size: 13.5px; color: var(--ink-2, #606266) }
+.dd-requirement { margin: 0; white-space: pre-wrap; line-height: 1.8; font-size: 13.5px; color: var(--ink-2) }
 .dd-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 6px 0 16px }
 .dd-src-acts { margin: 8px 0 0 }
 .src-split { margin-left: 10px }
@@ -201,16 +201,16 @@ onMounted(load)
 .src-view { display: flex; flex-direction: column; gap: 8px }
 .src-file { margin: 0; font-size: 13px }
 .src-title { margin: 0; font-size: 17px }
-.src-summary { margin: 0; font-size: 13px; line-height: 1.7; color: var(--ink-2, #606266) }
+.src-summary { margin: 0; font-size: 13px; line-height: 1.7; color: var(--ink-2) }
 .src-chapters { list-style: none; margin: 6px 0 0; padding: 0 }
-.src-chapter { border: 1px solid var(--rule, #ebeef5); border-radius: var(--radius); margin-bottom: 8px; background: #fff }
+.src-chapter { border: 1px solid var(--rule); border-radius: var(--radius); margin-bottom: 8px; background: #fff }
 .src-chapter-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 12px; font-size: 13px }
-.src-toggle { border: 0; background: none; padding: 0; font-size: 12px; color: var(--indigo, #409eff); cursor: pointer }
-.src-content { padding: 4px 14px 12px; border-top: 1px dashed var(--rule, #ebeef5); font-size: 14px; line-height: 1.9; color: var(--ink-2, #5c5850) }
+.src-toggle { border: 0; background: none; padding: 0; font-size: 12px; color: var(--indigo); cursor: pointer }
+.src-content { padding: 4px 14px 12px; border-top: 1px dashed var(--rule); font-size: 14px; line-height: 1.9; color: var(--ink-2) }
 .src-content p { margin: 8px 0 0; white-space: pre-wrap }
-.dd-owned { color: #67c23a }
+.dd-owned { color: var(--bamboo) }
 .dd-actions .note { margin: 0; flex: 1 1 100%; }
-.dd-section-title { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--rule, #ebeef5) }
+.dd-section-title { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--rule) }
 .dialog-body { display: flex; flex-direction: column; gap: 12px }
 .dialog-foot { display: flex; justify-content: flex-end }
 </style>

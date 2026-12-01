@@ -543,23 +543,23 @@ onUnmounted(() => {
 .seal-panel .sub-head .count { flex: 1 }
 .seal-panel .sub-head.sub { margin-top: 18px }
 .seal-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px }
-.seal-card { display: grid; grid-template-columns: 72px 1fr auto; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line, #e8e8e8); border-radius: 10px; background: #fff; cursor: pointer }
-.seal-thumb { width: 72px; height: 72px; border-radius: 8px; overflow: hidden; background: #f5f5f5; display: grid; place-items: center }
+.seal-card { display: grid; grid-template-columns: 72px 1fr auto; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line, var(--rule)); border-radius: 10px; background: #fff; cursor: pointer }
+.seal-thumb { width: 72px; height: 72px; border-radius: 8px; overflow: hidden; background: var(--paper-3); display: grid; place-items: center }
 .seal-thumb img { width: 100%; height: 100%; object-fit: contain }
-.seal-thumb .glyph, .seal-detail-image .glyph { color: #999; font-size: 22px }
+.seal-thumb .glyph, .seal-detail-image .glyph { color: var(--ink-3); font-size: 22px }
 .seal-body { min-width: 0 }
 .seal-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 4px }
 .seal-top b { font-size: 15px }
 .seal-reject { margin: 8px 0 0 }
 .status-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500 }
-.tone-wait { background: #fdf6ec; color: #e6a23c }
-.tone-ok { background: #f0f9eb; color: #67c23a }
-.tone-bad { background: #fef0f0; color: #f56c6c }
+.tone-wait { background: var(--ochre-w); color: var(--ochre) }
+.tone-ok { background: var(--bamboo-w); color: var(--bamboo) }
+.tone-bad { background: var(--cinnabar-w); color: var(--cinnabar) }
 .tone-off { background: var(--paper-3); color: var(--ink-3) }
 
 .seal-form { display: grid; gap: 18px; max-width: 640px }
 .seal-form .field { display: flex; flex-direction: column; gap: 8px; margin: 0 }
-.seal-form .field-label { font-size: 13px; color: var(--ink-2, #666) }
+.seal-form .field-label { font-size: 13px; color: var(--ink-2) }
 .seal-form .field > input:not([type='file']) {
   display: block; width: 100%; box-sizing: border-box; margin: 0;
 }
@@ -570,22 +570,22 @@ onUnmounted(() => {
   min-height: 88px;
   padding: 22px 16px;
   text-align: center;
-  background: var(--paper, #fafafa);
-  border: 1px dashed var(--rule-2, #d9d9d9);
+  background: var(--paper, var(--paper-3));
+  border: 1px dashed var(--rule-2);
   border-radius: 8px;
-  color: var(--ink-2, #666);
+  color: var(--ink-2);
   line-height: 1.5;
 }
-.seal-drop.done { border-style: solid; border-color: var(--bamboo, #67c23a); background: var(--bamboo-w, #f0f9eb); color: #2c4a36 }
-.seal-preview { width: 140px; height: 140px; object-fit: contain; border: 1px solid var(--line, #e8e8e8); border-radius: 8px; background: #fafafa }
+.seal-drop.done { border-style: solid; border-color: var(--bamboo); background: var(--bamboo-w); color: #1f4258 }
+.seal-preview { width: 140px; height: 140px; object-fit: contain; border: 1px solid var(--line, var(--rule)); border-radius: 8px; background: var(--paper-3) }
 
 .material-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
-.material-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; background: #fafafa; border-radius: 8px }
-.material-name { color: var(--ink, #333); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left }
+.material-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; background: var(--paper-3); border-radius: 8px }
+.material-name { color: var(--ink); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left }
 .material-actions { display: flex; gap: 12px; align-items: center }
 
 .seal-detail-hero { display: grid; grid-template-columns: 140px 1fr; gap: 16px; align-items: center; margin-bottom: 12px }
-.seal-detail-image { width: 140px; height: 140px; padding: 0; border: 1px solid var(--line, #e8e8e8); border-radius: 8px; background: #fafafa; overflow: hidden; cursor: zoom-in }
+.seal-detail-image { width: 140px; height: 140px; padding: 0; border: 1px solid var(--line, var(--rule)); border-radius: 8px; background: var(--paper-3); overflow: hidden; cursor: zoom-in }
 .seal-detail-image.empty { display: grid; place-items: center; cursor: default }
 .seal-detail-image img { width: 100%; height: 100%; object-fit: contain; display: block }
 .seal-detail-hero h3 { margin: 0 0 8px }
@@ -593,9 +593,9 @@ onUnmounted(() => {
 .action-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px }
 
 .preview-body { min-height: 240px }
-.preview-frame { display: grid; place-items: center; min-height: 360px; background: #f7f7f7; border-radius: 8px; padding: 12px }
+.preview-frame { display: grid; place-items: center; min-height: 360px; background: var(--paper-3); border-radius: 8px; padding: 12px }
 .preview-frame img { max-width: 100%; max-height: 70vh; object-fit: contain }
 .preview-frame.pdf { width: 100%; height: 70vh; border: 0; background: #fff; padding: 0 }
-.preview-text { max-height: 70vh; overflow: auto; padding: 16px; background: #fafafa; border-radius: 8px; white-space: pre-wrap; word-break: break-word }
+.preview-text { max-height: 70vh; overflow: auto; padding: 16px; background: var(--paper-3); border-radius: 8px; white-space: pre-wrap; word-break: break-word }
 .preview-fallback { display: grid; gap: 12px; justify-items: start; padding: 24px 8px }
 </style>

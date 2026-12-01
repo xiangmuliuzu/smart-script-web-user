@@ -151,16 +151,16 @@ onMounted(refreshCaptcha)
 </script>
 <style scoped>
 .login-button {
-  --el-button-bg-color: #1f2329;
-  --el-button-border-color: #1f2329;
-  --el-button-hover-bg-color: #000;
-  --el-button-hover-border-color: #000;
-  --el-button-active-bg-color: #000;
-  --el-button-active-border-color: #000;
-  --el-button-disabled-bg-color: #9b968e;
-  --el-button-disabled-border-color: #9b968e;
+  --el-button-bg-color: #171e26;
+  --el-button-border-color: #171e26;
+  --el-button-hover-bg-color: #244e6b;
+  --el-button-hover-border-color: #244e6b;
+  --el-button-active-bg-color: #1c3e56;
+  --el-button-active-border-color: #1c3e56;
+  --el-button-disabled-bg-color: #bdcad3;
+  --el-button-disabled-border-color: #bdcad3;
 }
-.login-main { background: #f1ece3; }
+.login-main { background: #fff; }
 /* 登录框与右上角扫码切换的定位容器：三角按钮固定在框的右上角，随内容高度自然移动。
    宽度与原来的 .login-form 一致，避免在 grid 居中下退化成 fit-content。 */
 .login-stack { position: relative; width: 100%; max-width: 344px; }
@@ -192,22 +192,22 @@ onMounted(refreshCaptcha)
   position: relative;
   isolation: isolate;
   padding: 40px clamp(32px, 4vw, 64px);
-  background: #f1ece3;
-  color: #292723;
-  border-right: 1px solid #d8d0c4;
+  background: #f5f7f9;
+  color: var(--ink);
+  border-right: 1px solid var(--rule);
 }
-.home-link{display:inline-flex;align-items:center;gap:7px;margin:-10px 0 18px;padding:6px 9px;border-radius:7px;color:#716a60;text-decoration:none;font-size:13px;transition:background .15s,color .15s}
-.home-link:hover{background:#e7e0d5;color:#286b57}
+.home-link{display:inline-flex;align-items:center;gap:7px;margin:-10px 0 18px;padding:6px 9px;border-radius:7px;color:var(--ink-3);text-decoration:none;font-size:13px;transition:background .15s,color .15s}
+.home-link:hover{background:var(--indigo-wash);color:var(--indigo)}
 .home-link span{font-size:13px}
-.login-aside .brand b { color: #292723; font-size: 28px; }
+.login-aside .brand b { color: var(--ink); font-size: 28px; }
 .login-aside .brand span { font-size: 14px; }
 .login-aside blockquote {
   margin: 26px 0 auto;
   font-size: clamp(28px, 3vw, 40px);
   line-height: 1.35;
 }
-.login-aside blockquote footer { margin-top: 12px; color: #716a60; font-size: 15px; }
-.login-aside .brand span, .login-aside .fine { color: #716a60; }
+.login-aside blockquote footer { margin-top: 12px; color: var(--ink-3); font-size: 15px; }
+.login-aside .brand span, .login-aside .fine { color: var(--ink-3); }
 .login-illustration {
   position: absolute;
   z-index: -1;
@@ -220,14 +220,14 @@ onMounted(refreshCaptcha)
   object-fit: contain;
 }
 @media (max-width: 820px) {
-  .login-aside { padding: 22px 26px; border-right: 0; border-bottom: 1px solid #d8d0c4; }
+  .login-aside { padding: 22px 26px; border-right: 0; border-bottom: 1px solid var(--rule); }
   .login-illustration { display: none; }
   .login-aside .brand b { font-size: 24px; }
   .login-aside .brand span { display: inline; font-size: 13px; }
   .login-aside blockquote { margin: 20px 0; max-width: 13ch; font-size: 28px; }
   .login-aside blockquote footer { font-size: 14px; }
 }
-/* 右上角两端切换：轻量胶囊按钮，和登录页的米色底/墨黑文字同一套语言。 */
+/* 右上角两端切换：轻量胶囊按钮，和登录页的白底/墨色文字同一套语言。 */
 .portal-switch {
   position: fixed;
   top: 20px;
@@ -238,10 +238,10 @@ onMounted(refreshCaptcha)
   gap: 6px;
   height: 36px;
   padding: 0 14px;
-  border: 1px solid #d8d0c4;
+  border: 1px solid var(--rule);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.72);
-  color: #292723;
+  background: rgb(255 255 255 / .72);
+  color: var(--ink);
   font-family: inherit;
   font-size: 13px;
   line-height: 1;
@@ -250,9 +250,9 @@ onMounted(refreshCaptcha)
   transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
 }
 .portal-switch .el-icon { font-size: 13px; }
-.portal-switch:hover { background: #fff; border-color: #b9ae9d; }
+.portal-switch:hover { background: #fff; border-color: var(--rule-2); }
 .portal-switch:active { transform: scale(0.97); }
-.portal-switch:focus-visible { outline: 2px solid #1f2329; outline-offset: 2px; }
+.portal-switch:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
 @media (max-width: 820px) {
   .portal-switch { top: 14px; right: 16px; height: 32px; padding: 0 12px; font-size: 12.5px; }
 }

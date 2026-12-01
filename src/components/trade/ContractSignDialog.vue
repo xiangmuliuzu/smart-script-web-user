@@ -138,7 +138,7 @@ function initCanvas() {
   ctx.lineWidth = 2.4
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-  ctx.strokeStyle = '#1b1a18'
+  ctx.strokeStyle = '#171e26'
   hasSignature.value = false
 }
 
@@ -246,17 +246,17 @@ function close() {
 
 <style scoped>
 .sign-dialog { display: flex; flex-direction: column; gap: 12px }
-.sign-preview { border: 1px solid #ebeef5; border-radius: 6px; overflow: hidden; background: #fff }
+.sign-preview { border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; background: #fff }
 .contract-frame { width: 100%; height: 320px; border: 0; display: block }
-.sign-area { border: 1px solid #ebeef5; border-radius: 6px; padding: 12px; background: #fafbfc }
+.sign-area { border: 1px solid var(--rule); border-radius: 6px; padding: 12px; background: var(--paper-3) }
 .sign-hint { margin: 0 0 10px; font-size: 12px }
 .sign-block { margin-bottom: 12px }
 .block-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px }
 .block-head b { font-size: 13px }
 .block-head .cost { font-size: 12px }
-.sign-pad { width: 100%; height: 140px; background: #fff; border: 1px dashed #dcdfe6; border-radius: 6px; touch-action: none; cursor: crosshair }
+.sign-pad { width: 100%; height: 140px; background: #fff; border: 1px dashed var(--rule-2); border-radius: 6px; touch-action: none; cursor: crosshair }
 .seal-list { display: flex; gap: 10px; flex-wrap: wrap }
-.seal-item { width: 92px; border: 1px solid #ebeef5; border-radius: 6px; padding: 6px; text-align: center; cursor: pointer; background: #fff; transition: border-color .15s }
+.seal-item { width: 92px; border: 1px solid var(--rule); border-radius: 6px; padding: 6px; text-align: center; cursor: pointer; background: #fff; transition: border-color .15s }
 .seal-item:hover { border-color: var(--indigo) }
 .seal-item.active { border-color: var(--cinnabar); box-shadow: 0 0 0 2px var(--cinnabar-w) }
 .seal-item img { width: 56px; height: 56px; object-fit: contain; display: block; margin: 0 auto 4px }

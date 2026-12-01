@@ -89,7 +89,7 @@ async function start() {
         width: 240,
         margin: 1,
         errorCorrectionLevel: 'M',
-        color: { dark: '#1B1A18', light: '#FFFFFF' }
+        color: { dark: '#171E26', light: '#FFFFFF' }
       }
     )
     if (current !== generation) return
@@ -225,7 +225,7 @@ start()
   gap: 4px;
   padding: 0 18px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.95);
+  background: rgb(255 255 255 / .95);
 }
 .qr-mask b { font-size: 15px; color: var(--qr-ink); font-weight: 500; }
 .qr-mask p { margin: 0; font-size: 12.5px; color: var(--qr-muted); line-height: 1.6; }

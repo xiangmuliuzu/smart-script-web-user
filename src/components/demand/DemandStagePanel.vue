@@ -201,36 +201,36 @@ defineExpose({ reload })
 </script>
 <style scoped>
 .stage-panel { margin-top: 16px }
-.round-banner { margin: 0 0 10px; padding: 9px 12px; border-radius: 6px; background: #ecf5ff; color: #409eff; font-size: 13px; font-weight: 600 }
-.round-banner[data-urgent="true"] { background: #fef0f0; color: #f56c6c }
-.round-banner.wait { background: #fdf6ec; color: #e6a23c }
-.round-banner.done { background: #f0f9eb; color: #67c23a }
-.stage-card { border: 1px solid var(--rule, #ebeef5); border-left-width: 3px; border-radius: var(--card-radius); padding: 12px 14px; margin-bottom: 10px; background: #fff }
-.stage-card[data-tone="ok"] { border-left-color: #67c23a }
-.stage-card[data-tone="warn"] { border-left-color: #e6a23c }
-.stage-card[data-tone="danger"] { border-left-color: #f56c6c }
-.stage-card[data-tone="info"] { border-left-color: #409eff }
-.stage-card[data-tone="off"] { border-left-color: #dcdfe6 }
+.round-banner { margin: 0 0 10px; padding: 9px 12px; border-radius: 6px; background: var(--indigo-wash); color: var(--indigo); font-size: 13px; font-weight: 600 }
+.round-banner[data-urgent="true"] { background: var(--cinnabar-w); color: var(--cinnabar) }
+.round-banner.wait { background: var(--ochre-w); color: var(--ochre) }
+.round-banner.done { background: var(--bamboo-w); color: var(--bamboo) }
+.stage-card { border: 1px solid var(--rule); border-left-width: 3px; border-radius: var(--card-radius); padding: 12px 14px; margin-bottom: 10px; background: #fff }
+.stage-card[data-tone="ok"] { border-left-color: var(--bamboo) }
+.stage-card[data-tone="warn"] { border-left-color: var(--ochre) }
+.stage-card[data-tone="danger"] { border-left-color: var(--cinnabar) }
+.stage-card[data-tone="info"] { border-left-color: var(--indigo) }
+.stage-card[data-tone="off"] { border-left-color: var(--rule-2) }
 .sc-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px }
-.sc-amount { color: var(--cinnabar, #f56c6c); font-weight: 600 }
-.sc-status { margin-left: auto; padding: 1px 9px; border-radius: 10px; font-size: 12px; background: #f4f4f5; color: #909399 }
-.stage-card .cost { margin: 6px 0 0; font-size: 12px; color: var(--ink-3, #909399) }
+.sc-amount { color: var(--cinnabar); font-weight: 600 }
+.sc-status { margin-left: auto; padding: 1px 9px; border-radius: 10px; font-size: 12px; background: var(--paper-3); color: var(--ink-3) }
+.stage-card .cost { margin: 6px 0 0; font-size: 12px; color: var(--ink-3) }
 /* 基类不再写死红色：具体色调由 dueClass 按逾期/临期判定追加 sc-danger / sc-warn */
 .sc-due { color: inherit }
-.sc-warn { color: #e6a23c }
-.sc-danger { color: #f56c6c }
-.sc-ok { color: #67c23a }
-.sc-pending { color: #e6a23c; align-self: center }
-.sc-desc { white-space: pre-wrap; color: var(--ink-2, #606266) }
-.sc-link { display: inline-block; margin-top: 4px; font-size: 12px; color: var(--indigo, #409eff) }
+.sc-warn { color: var(--ochre) }
+.sc-danger { color: var(--cinnabar) }
+.sc-ok { color: var(--bamboo) }
+.sc-pending { color: var(--ochre); align-self: center }
+.sc-desc { white-space: pre-wrap; color: var(--ink-2) }
+.sc-link { display: inline-block; margin-top: 4px; font-size: 12px; color: var(--indigo) }
 .sc-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap }
 .sc-history { margin-top: 8px }
-.history-toggle { border: 0; background: none; padding: 0; font-size: 12px; color: var(--indigo, #409eff); cursor: pointer }
-.history-list { list-style: none; margin: 6px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--rule, #ebeef5) }
+.history-toggle { border: 0; background: none; padding: 0; font-size: 12px; color: var(--indigo); cursor: pointer }
+.history-list { list-style: none; margin: 6px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--rule) }
 .history-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 4px 0; font-size: 12px }
-.tone { padding: 0 8px; border-radius: 9px; font-size: 11.5px; background: #f4f4f5; color: #909399 }
-.tone[data-tone="warn"] { background: #fdf6ec; color: #e6a23c }
-.tone[data-tone="ok"] { background: #f0f9eb; color: #67c23a }
+.tone { padding: 0 8px; border-radius: 9px; font-size: 11.5px; background: var(--paper-3); color: var(--ink-3) }
+.tone[data-tone="warn"] { background: var(--ochre-w); color: var(--ochre) }
+.tone[data-tone="ok"] { background: var(--bamboo-w); color: var(--bamboo) }
 .dialog-body { display: flex; flex-direction: column; gap: 12px }
 .field-row { display: flex; gap: 12px }
 .field-row .field { flex: 1 }

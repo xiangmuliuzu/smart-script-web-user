@@ -272,26 +272,26 @@ onMounted(load)
 
 .assets-panel .tbl table { width: 100%; border-collapse: collapse }
 .assets-panel .tbl th, .assets-panel .tbl td {
-  padding: 12px 10px; border-bottom: 1px solid var(--rule, #eee);
+  padding: 12px 10px; border-bottom: 1px solid var(--rule);
   text-align: left; vertical-align: top;
 }
-.assets-panel .tbl th { font-size: 12px; color: var(--ink-3, #999); font-weight: 500 }
-.assets-panel .tbl .num { font-variant-numeric: tabular-nums; color: var(--ink-2, #666); font-size: 13px }
+.assets-panel .tbl th { font-size: 12px; color: var(--ink-3); font-weight: 500 }
+.assets-panel .tbl .num { font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 13px }
 .assets-panel .tbl .ops { white-space: nowrap }
 .assets-panel .tbl .ops .btn + .btn { margin-left: 6px }
-.assets-panel .cost { margin: 4px 0 0; color: var(--ink-3, #999); font-size: 12px }
+.assets-panel .cost { margin: 4px 0 0; color: var(--ink-3); font-size: 12px }
 
 .status-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500 }
-.tone-ok { background: #f0f9eb; color: #67c23a }
+.tone-ok { background: var(--bamboo-w); color: var(--bamboo) }
 .tone-off { background: var(--paper-3); color: var(--ink-3) }
 
 .detail-hero { margin-bottom: 12px }
 .detail-hero h3 { margin: 0 0 8px }
 .detail-rows { margin-top: 8px }
 .summary-block {
-  margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rule, #eee);
+  margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rule);
 }
-.summary-block h4 { margin: 0 0 8px; font-size: 13px; color: var(--ink-2, #666); font-weight: 500 }
+.summary-block h4 { margin: 0 0 8px; font-size: 13px; color: var(--ink-2); font-weight: 500 }
 .summary-block p { margin: 0; line-height: 1.6; white-space: pre-wrap; word-break: break-word }
 .action-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px }
 
@@ -299,6 +299,6 @@ onMounted(load)
   display: flex; align-items: center; justify-content: flex-end; gap: 10px;
   margin-top: 14px;
 }
-.pager-info { font-size: 12.5px; color: var(--ink-3, #999) }
+.pager-info { font-size: 12.5px; color: var(--ink-3) }
 .history-tbl { margin-top: 4px }
 </style>

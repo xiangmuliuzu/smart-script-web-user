@@ -52,7 +52,7 @@ import { mediaUrl } from '../../utils/avatarUrl.js'
 // 三视图占位画板：人物用确定性 SVG 线稿，物品用 ItemGlyph；有真实生图后直接展示。
 const props = defineProps({
   name: { type: String, default: '人物' },
-  color: { type: String, default: '#4a6c74' },
+  color: { type: String, default: '#52758d' },
   urls: { type: Object, default: () => ({}) },
   kind: { type: String, default: 'character' },
   icon: { type: String, default: '' }

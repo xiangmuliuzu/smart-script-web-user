@@ -322,47 +322,47 @@ onMounted(load)
   display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;
 }
 .cert-panel .source-tab {
-  height: 30px; padding: 0 14px; border: 1px solid var(--rule-2, #d9d9d9);
-  border-radius: 16px; background: #fff; color: var(--ink-2, #666);
+  height: 30px; padding: 0 14px; border: 1px solid var(--rule-2);
+  border-radius: 16px; background: #fff; color: var(--ink-2);
   font: inherit; font-size: 13px; cursor: pointer;
 }
 .cert-panel .source-tab.on {
-  border-color: var(--indigo, #3d5a56);
-  background: var(--indigo-wash, rgba(61, 90, 86, 0.12));
-  color: var(--indigo, #3d5a56); font-weight: 600;
+  border-color: var(--indigo);
+  background: var(--indigo-wash);
+  color: var(--indigo); font-weight: 600;
 }
 .cert-panel .source-tab:disabled { opacity: 0.6; cursor: not-allowed }
 
 
 .status-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500 }
-.tone-wait { background: #fdf6ec; color: #e6a23c }
-.tone-ok { background: #f0f9eb; color: #67c23a }
-.tone-bad { background: #fef0f0; color: #f56c6c }
+.tone-wait { background: var(--ochre-w); color: var(--ochre) }
+.tone-ok { background: var(--bamboo-w); color: var(--bamboo) }
+.tone-bad { background: var(--cinnabar-w); color: var(--cinnabar) }
 .tone-off { background: var(--paper-3); color: var(--ink-3) }
 
 .cert-detail-hero { display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: center; margin-bottom: 14px }
 .cert-badge {
   width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
-  background: linear-gradient(145deg, #e8f5e0, #f0f9eb); color: #3d8b40; font-size: 22px; font-weight: 700;
-  border: 1px solid #c2e7b0;
+  background: linear-gradient(145deg, var(--bamboo-w), var(--bamboo-w)); color: var(--bamboo); font-size: 22px; font-weight: 700;
+  border: 1px solid #b5cddc;
 }
 .cert-detail-hero h3 { margin: 0 0 4px }
-.cert-detail-hero .no { font-size: 11.5px; color: var(--ink-3, #999); font-variant-numeric: tabular-nums; letter-spacing: .04em; margin: 0 }
+.cert-detail-hero .no { font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; letter-spacing: .04em; margin: 0 }
 .detail-rows { margin-top: 4px }
 .detail-rows .hash { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .action-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px }
 
 .preview-wrap { min-height: 320px }
-.preview-meta { margin-bottom: 12px; color: var(--ink-2, #666); font-size: 13px; line-height: 1.5 }
+.preview-meta { margin-bottom: 12px; color: var(--ink-2); font-size: 13px; line-height: 1.5 }
 .preview-meta p { margin: 0 0 4px }
 .preview-frame {
-  width: 100%; height: min(70vh, 640px); border: 1px solid var(--rule, #eee);
+  width: 100%; height: min(70vh, 640px); border: 1px solid var(--rule);
   border-radius: 6px; background: #fff;
 }
 .preview-image {
   display: block; max-width: 100%; max-height: min(70vh, 640px); margin: 0 auto;
-  border-radius: 6px; border: 1px solid var(--rule, #eee);
+  border-radius: 6px; border: 1px solid var(--rule);
 }
 .preview-actions { margin-top: 12px; display: flex; justify-content: flex-end }
-.load-state { padding: 40px 16px; text-align: center; color: var(--ink-3, #999) }
+.load-state { padding: 40px 16px; text-align: center; color: var(--ink-3) }
 </style>

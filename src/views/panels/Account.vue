@@ -170,7 +170,7 @@ onUnmounted(() => { identity.realName = ''; identity.idNumber = ''; Object.assig
 .feedback-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .feedback-help { position: relative; flex: none; font-size: 13px; color: var(--ink-2); }
 .feedback-help button { cursor: pointer; padding: 0; border: 0; background: none; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
-.feedback-popover { display: none; position: absolute; z-index: 5; top: 100%; right: 0; width: min(320px, 80vw); padding: 12px 16px; background: var(--paper-2); border: 1px solid var(--rule); box-shadow: 0 8px 24px #0002; line-height: 1.6; }
+.feedback-popover { display: none; position: absolute; z-index: 5; top: 100%; right: 0; width: min(320px, 80vw); padding: 12px 16px; background: var(--paper-2); border: 1px solid var(--rule); box-shadow: 0 8px 24px rgb(23 30 38 / 8%); line-height: 1.6; }
 .feedback-popover p { margin: 6px 0; }
 .feedback-help:hover .feedback-popover, .feedback-help.open .feedback-popover, .feedback-help:focus-within .feedback-popover { display: block; }
 </style>

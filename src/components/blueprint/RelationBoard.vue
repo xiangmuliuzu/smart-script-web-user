@@ -64,7 +64,7 @@ const nodes = computed(() => {
     key: character.key,
     name: character.name || `人物${index + 1}`,
     role: character.role || '',
-    color: character.color || '#4a7c75',
+    color: character.color || '#244e6b',
     portraitUrl: character.portraitUrl || '',
     x: positions[index].x,
     y: positions[index].y
@@ -83,7 +83,7 @@ const drawableEdges = computed(() => {
       to,
       label: edge.label || '关系',
       dash: edge.dash === true,
-      color: edge.color || '#4a6c74',
+      color: edge.color || '#52758d',
       labelX: (from.x + to.x) / 2,
       labelY: (from.y + to.y) / 2
     }

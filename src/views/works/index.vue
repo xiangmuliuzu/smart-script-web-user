@@ -201,7 +201,7 @@ defineExpose({ loadTodo })
   border: 1px solid var(--rule);
   border-radius: var(--card-radius);
   background: var(--paper-2);
-  box-shadow: 0 8px 20px rgb(45 37 21 / 12%);
+  box-shadow: 0 8px 20px rgb(31 58 81 / 12%);
 }
 .work-shelf-head .field { min-width: 0; font-size: 13px; }
 .work-shelf-head .field :is(input, select) { width: 100%; height: 36px; padding: 5px 8px; }
@@ -236,7 +236,7 @@ defineExpose({ loadTodo })
   padding: 12px;
   border-radius: 12px;
 }
-.workitem[data-reviewing="false"] { background: color-mix(in srgb, var(--paper-2) 60%, var(--ochre-w)); }
+.workitem[data-reviewing="false"] { background: var(--paper-2); }
 .workspace-main .workitem .work-cover { min-height: 0; aspect-ratio: 3 / 4; border: 0; border-radius: 8px; }
 .workspace-main .workitem .work-cover .stamp { width: 42px; height: 42px; font-size: 11px; }
 .cover-spinner {
@@ -246,7 +246,7 @@ defineExpose({ loadTodo })
   bottom: 8px;
   width: 21px;
   height: 21px;
-  border: 2px solid rgb(44 74 82 / 24%);
+  border: 2px solid rgb(36 78 107 / 24%);
   border-top-color: var(--indigo);
   border-radius: 50%;
   animation: cover-spin 1s linear infinite;
@@ -277,10 +277,11 @@ defineExpose({ loadTodo })
 .workspace-switch h2 { margin: 0; }
 .workspace-switch button { position: relative; border: 0; padding: 0 0 4px; background: none; color: var(--ink-3); font: inherit; cursor: pointer; }
 .workspace-switch button[aria-pressed="true"] { color: var(--ink); }
-.workspace-switch button[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--cinnabar); }
+.workspace-switch button[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--indigo); }
 .workspace-switch button:focus-visible { outline: 2px solid var(--indigo); outline-offset: 3px; }
-.desk-workspace > .aside-block { padding: 12px 14px; border: 1px solid var(--rule); border-radius: 12px; background: color-mix(in srgb, var(--paper-2) 60%, var(--ochre-w)); }
+.desk-workspace > .aside-block { padding: 12px 14px; border: 1px solid var(--rule); border-radius: 12px; background: #fff; }
 .desk-workspace .todo-item { border-radius: 8px; }
+.desk-workspace .todo-item:hover { background: var(--indigo-wash); border-color: var(--indigo-dim); }
 .todo-list { max-height: min(320px, 35vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--rule-2) transparent; }
 .todo-list:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
 .activity-list summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; }
@@ -299,9 +300,9 @@ defineExpose({ loadTodo })
 }
 @media (hover: hover) {
   .activity-list .aside-log > li:hover {
-    background: var(--ochre-w);
-    border-color: color-mix(in srgb, var(--rule), #aa8448 35%);
-    box-shadow: 0 3px 9px rgb(86 62 32 / 12%);
+    background: #f0f6fb;
+    border-color: #bbd1e0;
+    box-shadow: 0 3px 9px rgb(31 58 81 / 6%);
     transform: translateY(-2px);
   }
 }
@@ -311,14 +312,14 @@ defineExpose({ loadTodo })
 }
 .order-todo .todo-order-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin: 0; }
 .order-todo .todo-order-head b { min-width: 0; overflow-wrap: anywhere; }
-.order-todo .todo-order-head em { flex: none; border-radius: 999px; padding: 2px 9px; background: var(--indigo-wash); color: var(--indigo); border: 1px solid rgba(44, 74, 82, .25); font-size: 12px; font-style: normal; }
-.order-todo[data-tone="cinnabar"] .todo-order-head em { background: var(--cinnabar-w); color: var(--cinnabar); border-color: rgba(176, 58, 46, .25); }
-.order-todo[data-tone="ochre"] .todo-order-head em { background: var(--ochre-w); color: var(--ochre); border-color: rgba(168, 119, 41, .28); }
+.order-todo .todo-order-head em { flex: none; border-radius: 999px; padding: 2px 9px; background: var(--indigo-wash); color: var(--indigo); border: 1px solid var(--rule-2); font-size: 12px; font-style: normal; font-weight: 700; }
+.order-todo[data-tone="cinnabar"] .todo-order-head em { background: var(--cinnabar-w); color: var(--cinnabar); border-color: #eccdc4; }
+.order-todo[data-tone="ochre"] .todo-order-head em { background: var(--bamboo-w); color: var(--bamboo); border-color: #c5d9e8; }
 .order-todo .todo-progress { display: flex; gap: 3px; margin-top: 10px; }
 .order-todo .todo-progress span { flex: 1; margin: 0; border-top-color: var(--rule); text-align: center; font-size: 10px; color: var(--ink-3); }
 .order-todo .todo-progress span::before { content: ""; display: block; margin-bottom: 4px; border-top: 3px solid; border-top-color: inherit; border-radius: 999px; }
 .order-todo .todo-progress span.done { border-top-color: var(--indigo-dim); color: var(--indigo); }
 .order-todo .todo-progress span.current { border-top-color: var(--cinnabar); color: var(--cinnabar); font-weight: 600; }
-.order-todo[data-tone="ochre"] .todo-progress span.current { border-top-color: var(--ochre); color: var(--ochre); }
+.order-todo[data-tone="ochre"] .todo-progress span.current { border-top-color: var(--bamboo); color: var(--bamboo); }
 .order-todo[data-tone="indigo"] .todo-progress span.current { border-top-color: var(--indigo); color: var(--indigo); }
 </style>

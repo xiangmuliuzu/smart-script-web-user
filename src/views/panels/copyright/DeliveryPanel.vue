@@ -338,19 +338,19 @@ onMounted(load)
 
 .delivery-panel .tbl table { width: 100%; border-collapse: collapse }
 .delivery-panel .tbl th, .delivery-panel .tbl td {
-  padding: 12px 10px; border-bottom: 1px solid var(--rule, #eee);
+  padding: 12px 10px; border-bottom: 1px solid var(--rule);
   text-align: left; vertical-align: top;
 }
-.delivery-panel .tbl th { font-size: 12px; color: var(--ink-3, #999); font-weight: 500 }
-.delivery-panel .tbl .num { font-variant-numeric: tabular-nums; color: var(--ink-2, #666); font-size: 13px }
+.delivery-panel .tbl th { font-size: 12px; color: var(--ink-3); font-weight: 500 }
+.delivery-panel .tbl .num { font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 13px }
 .delivery-panel .tbl .ops { white-space: nowrap }
-.delivery-panel .cost { margin: 4px 0 0; color: var(--ink-3, #999); font-size: 12px }
-.delivery-panel .status-desc { margin: 6px 0 0; color: var(--ink-3, #999); font-size: 12px; line-height: 1.45 }
+.delivery-panel .cost { margin: 4px 0 0; color: var(--ink-3); font-size: 12px }
+.delivery-panel .status-desc { margin: 6px 0 0; color: var(--ink-3); font-size: 12px; line-height: 1.45 }
 
 .status-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500 }
-.tone-ok { background: #f0f9eb; color: #67c23a }
+.tone-ok { background: var(--bamboo-w); color: var(--bamboo) }
 .tone-wait { background: var(--ochre-w); color: var(--ochre) }
-.tone-warn { background: #fdf6ec; color: #e6a23c }
+.tone-warn { background: var(--ochre-w); color: var(--ochre) }
 .tone-off { background: var(--paper-3); color: var(--ink-3) }
 
 :global(.portal-modal.delivery-detail-dialog) {
@@ -380,27 +380,27 @@ onMounted(load)
 .block { margin-top: 12px; }
 .block h4 { margin: 0 0 8px; font-size: 14px; color: var(--ink); font-weight: 600; }
 @media (max-width: 620px) { .detail-rows { grid-template-columns: minmax(0, 1fr); } }
-.hint { margin: 0 0 10px; font-size: 12.5px; color: var(--ink-3, #999); line-height: 1.5 }
+.hint { margin: 0 0 10px; font-size: 12.5px; color: var(--ink-3); line-height: 1.5 }
 .upload-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px }
 .hidden-input { display: none }
 .file-list { list-style: none; margin: 0; padding: 0 }
 .file-list li {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 10px 0; border-bottom: 1px solid var(--rule, #eee);
+  padding: 10px 0; border-bottom: 1px solid var(--rule);
 }
 .file-list li:last-child { border-bottom: 0 }
 .remark {
   width: 100%; box-sizing: border-box; margin-top: 10px; padding: 8px 10px;
-  font: inherit; font-size: 13px; border: 1px solid var(--rule-2, #d9d9d9);
+  font: inherit; font-size: 13px; border: 1px solid var(--rule-2);
   border-radius: var(--radius, 4px); resize: vertical;
 }
 .timeline { margin: 0; padding-left: 18px }
-.timeline li { margin: 6px 0; font-size: 13px; color: var(--ink-2, #666) }
-.timeline .time { display: inline-block; min-width: 140px; color: var(--ink-3, #999); margin-right: 8px }
+.timeline li { margin: 6px 0; font-size: 13px; color: var(--ink-2) }
+.timeline .time { display: inline-block; min-width: 140px; color: var(--ink-3); margin-right: 8px }
 .action-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px }
 .pager {
   display: flex; align-items: center; justify-content: flex-end; gap: 10px;
   margin-top: 14px;
 }
-.pager-info { font-size: 12.5px; color: var(--ink-3, #999) }
+.pager-info { font-size: 12.5px; color: var(--ink-3) }
 </style>

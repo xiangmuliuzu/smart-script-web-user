@@ -350,30 +350,30 @@ onMounted(async () => {
 
 <style scoped>
 .finance-stats { margin: 4px 0 18px }
-.sub-tabs { display: flex; gap: 16px; margin-bottom: 14px; border-bottom: 1px solid var(--rule, #eee) }
+.sub-tabs { display: flex; gap: 16px; margin-bottom: 14px; border-bottom: 1px solid var(--rule) }
 .sub-tabs button {
   background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 0;
-  color: var(--ink-2, #666); cursor: pointer; font: inherit; font-size: 14px;
+  color: var(--ink-2); cursor: pointer; font: inherit; font-size: 14px;
 }
-.sub-tabs button[aria-selected='true'] { border-bottom-color: var(--indigo, #2c4a52); color: var(--ink, #333); font-weight: 500 }
-.period-stats { display: flex; flex-wrap: wrap; gap: 16px; margin: -4px 0 14px; font-size: 13px; color: var(--ink-2, #666) }
+.sub-tabs button[aria-selected='true'] { border-bottom-color: var(--indigo); color: var(--ink); font-weight: 500 }
+.period-stats { display: flex; flex-wrap: wrap; gap: 16px; margin: -4px 0 14px; font-size: 13px; color: var(--ink-2) }
 .settle-panel .tbl table { width: 100%; border-collapse: collapse }
-.settle-panel .tbl th, .settle-panel .tbl td { padding: 12px 10px; border-bottom: 1px solid var(--rule, #eee); text-align: left; vertical-align: top }
-.settle-panel .tbl th { font-size: 12px; color: var(--ink-3, #999); font-weight: 500 }
-.settle-panel .tbl .num { font-variant-numeric: tabular-nums; color: var(--ink-2, #666); font-size: 13px }
+.settle-panel .tbl th, .settle-panel .tbl td { padding: 12px 10px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top }
+.settle-panel .tbl th { font-size: 12px; color: var(--ink-3); font-weight: 500 }
+.settle-panel .tbl .num { font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 13px }
 .settle-panel .tbl .ops { white-space: nowrap }
-.settle-panel .cost { margin: 4px 0 0; color: var(--ink-3, #999); font-size: 12px }
+.settle-panel .cost { margin: 4px 0 0; color: var(--ink-3); font-size: 12px }
 .explain { margin: 12px 0 0; line-height: 1.6 }
 .status-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500 }
-.tone-wait { background: #fdf6ec; color: #e6a23c }
-.tone-ok { background: #f0f9eb; color: #67c23a }
-.tone-bad { background: #fef0f0; color: #f56c6c }
+.tone-wait { background: var(--ochre-w); color: var(--ochre) }
+.tone-ok { background: var(--bamboo-w); color: var(--bamboo) }
+.tone-bad { background: var(--cinnabar-w); color: var(--cinnabar) }
 .tone-off { background: var(--paper-3); color: var(--ink-3) }
 .detail-hero { margin-bottom: 12px }
 .detail-hero h3 { margin: 0 0 4px; font-size: 26px }
 .detail-rows { margin-top: 8px }
-.block-title { margin: 18px 0 8px; font-size: 13px; color: var(--ink-2, #666); font-weight: 500 }
+.block-title { margin: 18px 0 8px; font-size: 13px; color: var(--ink-2); font-weight: 500 }
 .action-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px }
 .pager { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 14px }
-.pager-info { font-size: 12.5px; color: var(--ink-3, #999) }
+.pager-info { font-size: 12.5px; color: var(--ink-3) }
 </style>

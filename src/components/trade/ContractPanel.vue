@@ -353,33 +353,33 @@ function openSignById(contract) {
 </script>
 
 <style scoped>
-.contract-card { display: flex; gap: 12px; border: 1px solid #ebeef5; border-radius: 6px; padding: 12px; margin-bottom: 10px; background: #fff; transition: box-shadow .15s }
-.contract-card:hover { box-shadow: 0 1px 4px rgba(0,0,0,.06) }
-.contract-cover { width: 108px; height: 146px; flex-shrink: 0; align-self: flex-start; border-radius: 4px; overflow: hidden; background: linear-gradient(160deg, #E9E5DA 0%, #DAD5C7 100%); display: grid; place-items: center; border: 1px solid #ebeef5 }
+.contract-card { display: flex; gap: 12px; border: 1px solid var(--rule); border-radius: 6px; padding: 12px; margin-bottom: 10px; background: #fff; transition: box-shadow .15s }
+.contract-card:hover { box-shadow: 0 1px 4px rgb(23 30 38 / 6%) }
+.contract-cover { width: 108px; height: 146px; flex-shrink: 0; align-self: flex-start; border-radius: 4px; overflow: hidden; background: linear-gradient(160deg, #e8eef3 0%, #dbe5ed 100%); display: grid; place-items: center; border: 1px solid var(--rule) }
 .contract-cover img { width: 100%; height: 100%; object-fit: cover }
-.contract-cover .glyph { font-size: 32px; color: rgba(27,26,24,.18); font-weight: 600 }
+.contract-cover .glyph { font-size: 32px; color: rgb(23 30 38 / .18); font-weight: 600 }
 .contract-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px }
 .contract-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
 .contract-top b { font-size: 14px }
 .mine-role { font-size: 12px }
-.role-note { font-size: 13px; color: #303133; font-weight: 500 }
+.role-note { font-size: 13px; color: var(--ink); font-weight: 500 }
 .contract-meta { font-size: 12.5px; color: var(--ink-2); margin: 0 }
 .sign-line { display: flex; gap: 12px }
-.sign-done { color: #67c23a; font-weight: 500 }
-.sign-todo { color: #e6a23c }
+.sign-done { color: var(--bamboo); font-weight: 500 }
+.sign-todo { color: var(--ochre) }
 .contract-foot { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 6px; gap: 8px }
 .contract-foot .cost { font-size: 12px; color: var(--ink-3) }
 .foot-actions { display: flex; gap: 8px; align-items: center }
 .foot-actions a { text-decoration: none }
 .preview-wrap { min-height: 200px }
-.preview-warning { margin: 0 0 8px; font-size: 12px; color: #b45309 }
+.preview-warning { margin: 0 0 8px; font-size: 12px; color: var(--ochre) }
 .contract-frame { width: 100%; height: min(68vh, 720px); border: 0; display: block; background: #fff }
 .preview-pages { display: flex; flex-direction: column; gap: 8px; max-height: min(68vh, 720px); overflow-y: auto }
-.preview-page { width: 100%; display: block; border: 1px solid #ebeef5; border-radius: 4px }
+.preview-page { width: 100%; display: block; border: 1px solid var(--rule); border-radius: 4px }
 .hidden-file { display: none }
 .filter-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap }
-.filter-select { padding: 4px 8px; border: 1px solid #dcdfe6; border-radius: 4px; font-size: 13px; background: #fff }
-.filter-input { padding: 4px 8px; border: 1px solid #dcdfe6; border-radius: 4px; font-size: 13px; background: #fff; width: 200px }
+.filter-select { padding: 4px 8px; border: 1px solid var(--rule-2); border-radius: 4px; font-size: 13px; background: #fff }
+.filter-input { padding: 4px 8px; border: 1px solid var(--rule-2); border-radius: 4px; font-size: 13px; background: #fff; width: 200px }
 .pagination-bar { display: flex; gap: 8px; align-items: center; justify-content: center; padding: 8px 0; margin-top: 4px }
 .edit-wrap { display: flex; flex-direction: column; gap: 12px; min-height: 200px }
 .edit-row { display: flex; flex-direction: column; gap: 6px }
@@ -387,7 +387,7 @@ function openSignById(contract) {
 .edit-note { font-size: 12px; margin: 0 }
 .edit-actions { display: flex; justify-content: flex-end; gap: 8px }
 .status-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500 }
-.tag-pending { background: #fdf6ec; color: #e6a23c }
+.tag-pending { background: var(--ochre-w); color: var(--ochre) }
 .tag-partial_signed { background: var(--cinnabar-w); color: var(--cinnabar) }
-.tag-completed { background: #f0f9eb; color: #67c23a }
+.tag-completed { background: var(--bamboo-w); color: var(--bamboo) }
 </style>

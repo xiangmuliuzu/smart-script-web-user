@@ -854,44 +854,44 @@ onUnmounted(() => { realtimeOff.forEach(off => off()); realtimeOff = []; stopCha
 </script>
 <style scoped>
 /* ── 询盘手风琴 ── */
-.inquiry-card { border: 1px solid #ebeef5; border-radius: 6px; margin-bottom: 8px; overflow: hidden; transition: box-shadow .15s }
-.inquiry-card:hover { box-shadow: 0 1px 4px rgba(0,0,0,.06) }
+.inquiry-card { border: 1px solid var(--rule); border-radius: 6px; margin-bottom: 8px; overflow: hidden; transition: box-shadow .15s }
+.inquiry-card:hover { box-shadow: 0 1px 4px rgb(23 30 38 / 6%) }
 .inquiry-card.expanded { border-color: var(--indigo) }
 .inquiry-header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; transition: background .12s }
-.inquiry-header:hover { background: #f5f7fa }
+.inquiry-header:hover { background: var(--paper-3) }
 .expand-icon { font-size: 12px; color: var(--ink-3); width: 14px; flex-shrink: 0 }
 .inq-title { display: flex; align-items: center; gap: 6px; flex-shrink: 0 }
 .inq-summary { flex: 1; font-size: 13px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.inquiry-body { padding: 12px 16px; border-top: 1px solid #ebeef5; background: #fafbfc }
+.inquiry-body { padding: 12px 16px; border-top: 1px solid var(--rule); background: var(--paper-3) }
 
 /* ── 会话列表 ── */
-.session-layout { display: flex; gap: 0; flex: 1; min-height: 0; height: auto; border: 1px solid #ebeef5; border-radius: 6px; overflow: hidden }
-.session-list-panel { width: 220px; flex-shrink: 0; border-right: 1px solid #ebeef5; overflow-y: auto; background: #fafafa }
-.session-search { position: sticky; top: 0; z-index: 1; padding: 8px; background: #fafafa; border-bottom: 1px solid #ebeef5 }
+.session-layout { display: flex; gap: 0; flex: 1; min-height: 0; height: auto; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden }
+.session-list-panel { width: 220px; flex-shrink: 0; border-right: 1px solid var(--rule); overflow-y: auto; background: var(--paper-3) }
+.session-search { position: sticky; top: 0; z-index: 1; padding: 8px; background: var(--paper-3); border-bottom: 1px solid var(--rule) }
 .session-search-input { width: 100%; box-sizing: border-box }
-.session-item { padding: 10px 12px; cursor: pointer; border-bottom: 1px solid #f0f0f0; transition: background .12s }
-.session-item:hover { background: #f0f2f5 }
+.session-item { padding: 10px 12px; cursor: pointer; border-bottom: 1px solid var(--paper-3); transition: background .12s }
+.session-item:hover { background: var(--paper-3) }
 .session-item.active { background: var(--indigo-wash); border-left: 3px solid var(--indigo) }
 .session-top { display: flex; align-items: center; justify-content: space-between; gap: 4px }
 .session-top b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.unread-badge { background: #f56c6c; color: #fff; font-size: 10px; padding: 1px 5px; border-radius: 8px; min-width: 16px; text-align: center }
+.unread-badge { background: var(--cinnabar); color: #fff; font-size: 10px; padding: 1px 5px; border-radius: 8px; min-width: 16px; text-align: center }
 .session-peer { font-size: 12px; margin: 2px 0 }
 .session-last { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 2px 0 0 }
 .session-chat-panel { flex: 1; display: flex; flex-direction: column; padding: 0; overflow: hidden }
 .session-chat-panel .chat-messages { flex: 1; margin: 0; border: none; border-radius: 0; height: auto }
-.session-chat-panel .chat-input-row { margin: 0; padding: 8px; border-top: 1px solid #ebeef5 }
+.session-chat-panel .chat-input-row { margin: 0; padding: 8px; border-top: 1px solid var(--rule) }
 
 /* ── 原有样式 ── */
 .msg { cursor: pointer; transition: background .15s }
-.msg:hover { background: #f5f7fa }
+.msg:hover { background: var(--paper-3) }
 .msg.active { background: var(--indigo-wash); border-left: 3px solid var(--indigo) }
 
 /* ── 订单平铺卡片：左封面右信息，常态展示全部内容 ── */
-.order-card { display: flex; gap: 12px; border: 1px solid #ebeef5; border-radius: 6px; padding: 12px; margin-bottom: 10px; background: #fff; transition: box-shadow .15s }
-.order-card:hover { box-shadow: 0 1px 4px rgba(0,0,0,.06) }
-.order-cover { width: 108px; height: 146px; flex-shrink: 0; align-self: flex-start; border-radius: 4px; overflow: hidden; background: linear-gradient(160deg, #E9E5DA 0%, #DAD5C7 100%); display: grid; place-items: center; border: 1px solid #ebeef5 }
+.order-card { display: flex; gap: 12px; border: 1px solid var(--rule); border-radius: 6px; padding: 12px; margin-bottom: 10px; background: #fff; transition: box-shadow .15s }
+.order-card:hover { box-shadow: 0 1px 4px rgb(23 30 38 / 6%) }
+.order-cover { width: 108px; height: 146px; flex-shrink: 0; align-self: flex-start; border-radius: 4px; overflow: hidden; background: linear-gradient(160deg, #e8eef3 0%, #dbe5ed 100%); display: grid; place-items: center; border: 1px solid var(--rule) }
 .order-cover img { width: 100%; height: 100%; object-fit: cover }
-.order-cover .glyph { font-size: 32px; color: rgba(27,26,24,.18); font-weight: 600 }
+.order-cover .glyph { font-size: 32px; color: rgb(23 30 38 / .18); font-weight: 600 }
 .order-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px }
 .order-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
 .order-top b { font-size: 14px }
@@ -923,66 +923,66 @@ onUnmounted(() => { realtimeOff.forEach(off => off()); realtimeOff = []; stopCha
 .progress-step.active .progress-label { color: var(--indigo); font-weight: 500 }
 
 .filter-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap }
-.filter-bar .btn.active { border-color: var(--indigo); color: var(--indigo); background: rgba(44, 74, 82, .08) }
-.role-note { font-size: 13px; color: #303133; font-weight: 500 }
-.filter-select { padding: 4px 8px; border: 1px solid #dcdfe6; border-radius: 4px; font-size: 13px; background: #fff }
-.filter-input { padding: 4px 8px; border: 1px solid #dcdfe6; border-radius: 4px; font-size: 13px; background: #fff; width: 140px }
+.filter-bar .btn.active { border-color: var(--indigo); color: var(--indigo); background: rgb(36 78 107 / .08) }
+.role-note { font-size: 13px; color: var(--ink); font-weight: 500 }
+.filter-select { padding: 4px 8px; border: 1px solid var(--rule-2); border-radius: 4px; font-size: 13px; background: #fff }
+.filter-input { padding: 4px 8px; border: 1px solid var(--rule-2); border-radius: 4px; font-size: 13px; background: #fff; width: 140px }
 .pagination-bar { display: flex; gap: 8px; align-items: center; justify-content: center; padding: 8px 0; margin-top: 4px }
 
 .detail-info { margin-bottom: 16px }
 .detail-info p { margin: 4px 0; font-size: 14px; line-height: 1.6 }
 .action-bar { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap }
-.section-title { font-size: 14px; font-weight: 600; margin: 16px 0 8px; color: #303133 }
+.section-title { font-size: 14px; font-weight: 600; margin: 16px 0 8px; color: var(--ink) }
 
-.terminal-bar { background: #fef0f0; color: #f56c6c; border-radius: 4px; padding: 8px 12px; font-size: 13px; margin-top: 8px }
+.terminal-bar { background: var(--cinnabar-w); color: var(--cinnabar); border-radius: 4px; padding: 8px 12px; font-size: 13px; margin-top: 8px }
 .progress-step.terminated .progress-dot { background: var(--rule) }
 .progress-step.terminated .progress-label { color: var(--ink-3); text-decoration: line-through }
-.negotiation-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #f0f9eb; border-radius: 6px; margin: 8px 0 }
-.neg-amount { font-size: 18px; font-weight: 700; color: #303133 }
+.negotiation-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--bamboo-w); border-radius: 6px; margin: 8px 0 }
+.neg-amount { font-size: 18px; font-weight: 700; color: var(--ink) }
 .neg-source { flex: 1 }
 /* 议价栏色调与报价气泡四态同色：卖方报价蓝 / 买方议价橙 / 成交绿 / 拒绝红，无报价（预算）灰 */
-.neg-bar-seller { background: #ecf5ff }
-.neg-bar-seller .neg-amount, .neg-bar-seller .neg-source { color: #409eff }
-.neg-bar-buyer { background: #fdf6ec }
-.neg-bar-buyer .neg-amount, .neg-bar-buyer .neg-source { color: #e6a23c }
-.neg-bar-accepted { background: #e1f3d8; box-shadow: 0 0 0 1px #b3e19d inset }
-.neg-bar-accepted .neg-amount { color: #67c23a }
-.neg-bar-rejected { background: #fef0f0 }
-.neg-bar-rejected .neg-amount, .neg-bar-rejected .neg-source { color: #f56c6c }
-.neg-deal { font-size: 12px; font-weight: 500; color: #67c23a }
-.chat-messages { overflow-y: auto; border: 1px solid #ebeef5; border-radius: 6px; padding: 12px; margin: 8px 0; background: #fafafa; flex: 1 }
+.neg-bar-seller { background: var(--indigo-wash) }
+.neg-bar-seller .neg-amount, .neg-bar-seller .neg-source { color: var(--indigo) }
+.neg-bar-buyer { background: var(--ochre-w) }
+.neg-bar-buyer .neg-amount, .neg-bar-buyer .neg-source { color: var(--ochre) }
+.neg-bar-accepted { background: var(--bamboo-w); box-shadow: 0 0 0 1px #b5cddc inset }
+.neg-bar-accepted .neg-amount { color: var(--bamboo) }
+.neg-bar-rejected { background: var(--cinnabar-w) }
+.neg-bar-rejected .neg-amount, .neg-bar-rejected .neg-source { color: var(--cinnabar) }
+.neg-deal { font-size: 12px; font-weight: 500; color: var(--bamboo) }
+.chat-messages { overflow-y: auto; border: 1px solid var(--rule); border-radius: 6px; padding: 12px; margin: 8px 0; background: var(--paper-3); flex: 1 }
 .chat-bubble { display: flex; flex-direction: column; margin-bottom: 10px; max-width: 75% }
 .chat-bubble.me { margin-left: auto; align-items: flex-end }
 .chat-bubble.them { margin-right: auto; align-items: flex-start }
 .bubble-name { font-size: 11px; color: var(--ink-3); margin-bottom: 2px }
 .bubble-body { display: inline-block; padding: 8px 12px; border-radius: 10px; font-size: 13px; line-height: 1.5; word-break: break-word }
 .chat-bubble.me .bubble-body { background: var(--indigo); color: #fff; border-bottom-right-radius: 2px }
-.chat-bubble.them .bubble-body { background: #fff; color: #303133; border: 1px solid #ebeef5; border-bottom-left-radius: 2px }
+.chat-bubble.them .bubble-body { background: #fff; color: var(--ink); border: 1px solid var(--rule); border-bottom-left-radius: 2px }
 .bubble-body time { display: block; font-size: 10px; opacity: .5; margin-top: 4px }
-.chat-bubble.me .bubble-body time { color: rgba(255,255,255,.7) }
+.chat-bubble.me .bubble-body time { color: rgb(255 255 255 / .7) }
 .quote-sys-msg { text-align: center; padding: 6px 16px; margin: 6px auto; border-radius: 10px; font-size: 12px; max-width: 80%; line-height: 1.5 }
 /* 成交订单系统消息卡片：与报价气泡同款居中样式，可点击跳订单 */
-.order-sys-msg { text-align: center; cursor: pointer; padding: 6px 16px; margin: 6px auto; border-radius: 10px; font-size: 12px; max-width: 80%; line-height: 1.5; background: #f0f9eb; border: 1px solid #b3e19d; color: #67c23a }
-.order-sys-msg:hover { box-shadow: 0 1px 4px rgba(103, 194, 58, .35) }
+.order-sys-msg { text-align: center; cursor: pointer; padding: 6px 16px; margin: 6px auto; border-radius: 10px; font-size: 12px; max-width: 80%; line-height: 1.5; background: var(--bamboo-w); border: 1px solid #b5cddc; color: var(--bamboo) }
+.order-sys-msg:hover { box-shadow: 0 1px 4px rgb(40 92 126 / .3) }
 .neg-order-btn { flex: none }
 .order-card.focus-flash { animation: order-focus 1.6s ease }
-@keyframes order-focus { 0%, 60% { border-color: #67c23a; box-shadow: 0 0 0 2px rgba(103, 194, 58, .45) } 100% { box-shadow: none } }
-.recalled-msg { text-align: center; margin: 6px auto; font-size: 11px; color: #909399 }
+@keyframes order-focus { 0%, 60% { border-color: var(--bamboo); box-shadow: 0 0 0 2px rgb(40 92 126 / .4) } 100% { box-shadow: none } }
+.recalled-msg { text-align: center; margin: 6px auto; font-size: 11px; color: var(--ink-3) }
 .chat-bubble .bubble-actions { display: none; flex-direction: row; justify-content: flex-end; gap: 4px; margin-top: 2px }
 .chat-bubble:hover .bubble-actions { display: flex }
-.chat-bubble .quote-btn, .chat-bubble .recall-btn { border: 1px solid #ebeef5; background: #fff; color: #909399; border-radius: 2px; font-size: 11px; padding: 1px 8px; cursor: pointer }
-.chat-bubble .quote-btn:hover, .chat-bubble .recall-btn:hover { color: #409eff; border-color: #409eff }
-.bubble-quote { border-left: 2px solid #c0c4cc; background: #f4f4f5; border-radius: 2px; padding: 2px 8px; margin: 2px 0 4px; font-size: 11px; color: #909399; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.chat-bubble.me .bubble-quote { border-left-color: rgba(255, 255, 255, .7); background: rgba(255, 255, 255, .15); color: rgba(255, 255, 255, .85) }
-.chat-quote-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 8px 0; padding: 4px 10px; border-left: 2px solid var(--indigo); background: #f4f4f5; border-radius: 2px; font-size: 12px; color: #606266 }
+.chat-bubble .quote-btn, .chat-bubble .recall-btn { border: 1px solid var(--rule); background: #fff; color: var(--ink-3); border-radius: 2px; font-size: 11px; padding: 1px 8px; cursor: pointer }
+.chat-bubble .quote-btn:hover, .chat-bubble .recall-btn:hover { color: var(--indigo); border-color: var(--indigo) }
+.bubble-quote { border-left: 2px solid var(--el-text-color-placeholder); background: var(--paper-3); border-radius: 2px; padding: 2px 8px; margin: 2px 0 4px; font-size: 11px; color: var(--ink-3); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.chat-bubble.me .bubble-quote { border-left-color: rgb(255 255 255 / .7); background: rgb(255 255 255 / .15); color: rgb(255 255 255 / .85) }
+.chat-quote-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 8px 0; padding: 4px 10px; border-left: 2px solid var(--indigo); background: var(--paper-3); border-radius: 2px; font-size: 12px; color: var(--ink-2) }
 .chat-quote-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.chat-quote-bar button { border: 0; background: transparent; color: #909399; font-size: 14px; line-height: 1; cursor: pointer }
-.chat-quote-bar button:hover { color: #f56c6c }
+.chat-quote-bar button { border: 0; background: transparent; color: var(--ink-3); font-size: 14px; line-height: 1; cursor: pointer }
+.chat-quote-bar button:hover { color: var(--cinnabar) }
 .qsys-报价 { background: var(--ochre-w); color: var(--ochre) }
-.qsys-议价 { background: #fdf6ec; color: #e6a23c }
-.qsys-接受 { background: #f0f9eb; color: #67c23a }
-.qsys-拒绝 { background: #fef0f0; color: #f56c6c }
-.quote-input-card { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 8px 12px; background: #fff; border: 1px solid #ebeef5; border-radius: 6px; margin: 8px 0 }
+.qsys-议价 { background: var(--ochre-w); color: var(--ochre) }
+.qsys-接受 { background: var(--bamboo-w); color: var(--bamboo) }
+.qsys-拒绝 { background: var(--cinnabar-w); color: var(--cinnabar) }
+.quote-input-card { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 8px 12px; background: #fff; border: 1px solid var(--rule); border-radius: 6px; margin: 8px 0 }
 .yen-sign { font-size: 16px; font-weight: 600; color: var(--ink-2) }
 .amount-input { border: none; text-align: center; font-size: 16px; font-weight: 600; width: 120px; outline: none; background: transparent }
 .amount-input::placeholder { color: var(--ink-3) }
@@ -990,35 +990,35 @@ onUnmounted(() => { realtimeOff.forEach(off => off()); realtimeOff = []; stopCha
 /* ── 全局细滚动条 ── */
 ::-webkit-scrollbar { width: 4px; height: 4px }
 ::-webkit-scrollbar-track { background: transparent }
-::-webkit-scrollbar-thumb { background: #d0d0d0; border-radius: 2px }
-::-webkit-scrollbar-thumb:hover { background: #b0b0b0 }
+::-webkit-scrollbar-thumb { background: var(--rule-2); border-radius: 2px }
+::-webkit-scrollbar-thumb:hover { background: var(--rule-2) }
 .chat-input-row { display: flex; gap: 8px; align-items: center; margin-top: 4px }
 /* 左下角圆角"定型文"开关按钮 + 自由文本输入 + 圆角发送按钮 */
-.template-toggle-btn { flex: none; align-self: flex-end; min-width: 84px; height: 38px; padding: 0 16px; border: 1px solid #dcdfe6; border-radius: 999px; background: #fff; color: var(--ink-2); font-size: 13px; cursor: pointer; transition: border-color .15s, color .15s, background .15s; user-select: none }
+.template-toggle-btn { flex: none; align-self: flex-end; min-width: 84px; height: 38px; padding: 0 16px; border: 1px solid var(--rule-2); border-radius: 999px; background: #fff; color: var(--ink-2); font-size: 13px; cursor: pointer; transition: border-color .15s, color .15s, background .15s; user-select: none }
 .template-toggle-btn:hover { border-color: var(--ink-3) }
-.template-toggle-btn.active { border-color: var(--indigo); color: var(--indigo); background: rgba(44, 74, 82, .08) }
-.chat-textarea { flex: 1; min-height: 38px; max-height: 120px; padding: 8px 12px; border: 1px solid #dcdfe6; border-radius: 8px; font-size: 13px; font-family: inherit; line-height: 1.5; resize: none; outline: none; transition: border-color .15s, box-shadow .15s }
-.chat-textarea:focus { border-color: var(--indigo); box-shadow: 0 0 0 2px rgba(44, 74, 82, .12) }
+.template-toggle-btn.active { border-color: var(--indigo); color: var(--indigo); background: rgb(36 78 107 / .08) }
+.chat-textarea { flex: 1; min-height: 38px; max-height: 120px; padding: 8px 12px; border: 1px solid var(--rule-2); border-radius: 8px; font-size: 13px; font-family: inherit; line-height: 1.5; resize: none; outline: none; transition: border-color .15s, box-shadow .15s }
+.chat-textarea:focus { border-color: var(--indigo); box-shadow: 0 0 0 2px rgb(36 78 107 / .12) }
 .send-btn { flex: none; align-self: flex-end; height: 38px; padding: 0 18px; border: none; border-radius: 999px; background: var(--indigo); color: #fff; font-size: 13px; cursor: pointer; transition: background .15s, opacity .15s }
 .send-btn:hover { background: var(--indigo-dim) }
 .send-btn:disabled { background: var(--rule-2); cursor: not-allowed }
-.quote-amount-box { flex: none; align-self: flex-end; display: flex; align-items: center; gap: 2px; height: 38px; padding: 0 8px; border: 1px solid #dcdfe6; border-radius: 8px; background: #fff; transition: border-color .15s, box-shadow .15s }
-.quote-amount-box:focus-within { border-color: var(--indigo); box-shadow: 0 0 0 2px rgba(44, 74, 82, .12) }
+.quote-amount-box { flex: none; align-self: flex-end; display: flex; align-items: center; gap: 2px; height: 38px; padding: 0 8px; border: 1px solid var(--rule-2); border-radius: 8px; background: #fff; transition: border-color .15s, box-shadow .15s }
+.quote-amount-box:focus-within { border-color: var(--indigo); box-shadow: 0 0 0 2px rgb(36 78 107 / .12) }
 .quote-yen { font-size: 12px; font-weight: 600; color: var(--ochre) }
-.quote-amount-input { width: 84px; border: 0; outline: none; background: transparent; font-size: 13px; font-family: inherit; color: #303133 }
+.quote-amount-input { width: 84px; border: 0; outline: none; background: transparent; font-size: 13px; font-family: inherit; color: var(--ink) }
 .quote-amount-input::-webkit-outer-spin-button, .quote-amount-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0 }
 .status-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500 }
-.tag-pending { background: #fdf6ec; color: #e6a23c }
+.tag-pending { background: var(--ochre-w); color: var(--ochre) }
 .tag-pending_seller { background: var(--cinnabar-w); color: var(--cinnabar) }
-.tag-accepted, .tag-completed { background: #f0f9eb; color: #67c23a }
-.tag-rejected, .tag-cancelled { background: #fef0f0; color: #f56c6c }
+.tag-accepted, .tag-completed { background: var(--bamboo-w); color: var(--bamboo) }
+.tag-rejected, .tag-cancelled { background: var(--cinnabar-w); color: var(--cinnabar) }
 .tag-closed { background: var(--paper-3); color: var(--ink-3) }
 .tag-confirmed { background: var(--cinnabar-w); color: var(--cinnabar) }
 .tag-deal { background: var(--indigo-wash); color: var(--indigo) }
-.tag-escrow_pending { background: #fdf6ec; color: #e6a23c }
-.tag-quoted { background: #fdf6ec; color: #e6a23c }
+.tag-escrow_pending { background: var(--ochre-w); color: var(--ochre) }
+.tag-quoted { background: var(--ochre-w); color: var(--ochre) }
 .tag-delivering { background: var(--ochre-w); color: var(--ochre) }
-.tag-refunded { background: #fef0f0; color: #f56c6c }
+.tag-refunded { background: var(--cinnabar-w); color: var(--cinnabar) }
 .tag-expired { background: var(--paper-3); color: var(--ink-3) }
 </style>
 

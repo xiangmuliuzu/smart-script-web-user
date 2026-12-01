@@ -320,9 +320,9 @@ function regenerate() { emit('regenerate', instruction.value.trim()) }
 
 <style scoped>
 .gen-bar { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-.gen-error { font-size: 12px; color: #c45656; }
-.gen-hint { font-size: 12px; color: #909399; margin: 4px 0 0; }
-.item-image { max-width: 100%; border-radius: 8px; border: 1px solid var(--el-border-color-lighter, #e4e7ed); }
+.gen-error { font-size: 12px; color: var(--cinnabar); }
+.gen-hint { font-size: 12px; color: var(--ink-3); margin: 4px 0 0; }
+.item-image { max-width: 100%; border-radius: 8px; border: 1px solid var(--el-border-color-lighter, var(--rule)); }
 .id-photo { margin-top: 10px; }
 .id-photo .id-image { width: 148px; }
 .id-photo .tv-cap { text-align: center; }

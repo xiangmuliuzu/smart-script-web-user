@@ -265,25 +265,25 @@ onMounted(async () => {
 .finance-stats { margin: 4px 0 18px }
 .withdraw-panel .sub-head {
   display: flex; align-items: center; gap: 10px;
-  padding-bottom: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--rule, #eee);
+  padding-bottom: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--rule);
 }
 .withdraw-panel .sub-head h3 { margin: 0; flex: 1; font-size: 15px }
 .withdraw-panel .sub-head.sub { margin-top: 22px }
-.withdraw-panel .count { color: var(--ink-3, #999); font-size: 12.5px }
+.withdraw-panel .count { color: var(--ink-3); font-size: 12.5px }
 .apply-form { display: grid; gap: 14px; max-width: 480px }
-.bind-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--paper, #fafafa); border: 1px solid var(--rule, #eee); border-radius: 8px }
-.bind-text { margin: 0; font-size: 13px; color: var(--ink-2, #666) }
-.withdraw-panel .cost { margin: 0; color: var(--ink-3, #999); font-size: 12px }
+.bind-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--paper, var(--paper-3)); border: 1px solid var(--rule); border-radius: 8px }
+.bind-text { margin: 0; font-size: 13px; color: var(--ink-2) }
+.withdraw-panel .cost { margin: 0; color: var(--ink-3); font-size: 12px }
 .withdraw-panel .tbl table { width: 100%; border-collapse: collapse }
-.withdraw-panel .tbl th, .withdraw-panel .tbl td { padding: 12px 10px; border-bottom: 1px solid var(--rule, #eee); text-align: left; vertical-align: top }
-.withdraw-panel .tbl th { font-size: 12px; color: var(--ink-3, #999); font-weight: 500 }
-.withdraw-panel .tbl .num { font-variant-numeric: tabular-nums; color: var(--ink-2, #666); font-size: 13px }
-.reject-tip { margin: 4px 0 0; color: #f56c6c }
+.withdraw-panel .tbl th, .withdraw-panel .tbl td { padding: 12px 10px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top }
+.withdraw-panel .tbl th { font-size: 12px; color: var(--ink-3); font-weight: 500 }
+.withdraw-panel .tbl .num { font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 13px }
+.reject-tip { margin: 4px 0 0; color: var(--cinnabar) }
 .status-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500 }
-.tone-wait { background: #fdf6ec; color: #e6a23c }
-.tone-ok { background: #f0f9eb; color: #67c23a }
-.tone-bad { background: #fef0f0; color: #f56c6c }
+.tone-wait { background: var(--ochre-w); color: var(--ochre) }
+.tone-ok { background: var(--bamboo-w); color: var(--bamboo) }
+.tone-bad { background: var(--cinnabar-w); color: var(--cinnabar) }
 .tone-off { background: var(--paper-3); color: var(--ink-3) }
 .pager { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 14px }
-.pager-info { font-size: 12.5px; color: var(--ink-3, #999) }
+.pager-info { font-size: 12.5px; color: var(--ink-3) }
 </style>

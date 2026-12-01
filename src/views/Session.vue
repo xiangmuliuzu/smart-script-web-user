@@ -45,9 +45,9 @@ async function leave() {
 onMounted(load)
 </script>
 <style scoped>
-.session-page { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #f5f6f8; }
-.session-card { width: 100%; max-width: 480px; padding: 40px; background: white; border: 1px solid #e8e8e8; border-radius: 16px; }
-.brand { font-size: 13px; color: #767d87; letter-spacing: 2px; }
+.session-page { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--paper-3); }
+.session-card { width: 100%; max-width: 480px; padding: 40px; background: var(--paper); border: 1px solid var(--rule); border-radius: 16px; }
+.brand { font-size: 13px; color: var(--ink-3); letter-spacing: 2px; }
 h1 { margin: 24px 0 16px; font-size: 26px; }
 p { line-height: 1.7; overflow-wrap: anywhere; }
 .el-button { margin-top: 16px; }

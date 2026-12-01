@@ -104,6 +104,6 @@ onMounted(load)
 <style scoped>
 /* div.msg 沿用全局 .msg 样式，补上可点击观感；跳转链按钮与企业端 notice-link 同构 */
 .msg { cursor: pointer }
-.msg-link { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--link, #409eff); font-size: 12.5px; cursor: pointer }
+.msg-link { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--link, var(--indigo)); font-size: 12.5px; cursor: pointer }
 .msg-link:hover { text-decoration: underline }
 </style>

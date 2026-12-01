@@ -322,7 +322,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .progress-stage { display: flex; align-items: center; gap: 6px; }
 .progress-mark { flex: 0 0 12px; text-align: center; }
-.progress-stage .spinner { flex: none; border-color: #ffffff45; border-top-color: currentColor; }
+.progress-stage .spinner { flex: none; border-color: rgb(255 255 255 / .27); border-top-color: currentColor; }
 @media (prefers-reduced-motion: reduce) {
   .progress-stage .spinner { animation: none; }
 }

@@ -206,24 +206,24 @@ onBeforeUnmount(stopCountdown)
 <style scoped>
 .account-panel { width: 100%; }
 .account-form :deep(.el-form-item) { margin-bottom: 16px; }
-.account-form :deep(.el-form-item__label) { font-size: 12px; color: var(--muted, #667); line-height: 1.6; margin-bottom: 6px; padding: 0; }
+.account-form :deep(.el-form-item__label) { font-size: 12px; color: var(--ink-3); line-height: 1.6; margin-bottom: 6px; padding: 0; }
 .code-row { display: flex; gap: 10px; width: 100%; }
 .code-row .el-input { flex: 1; }
-.code-button { flex: none; width: 116px; border: 1px solid var(--line, #d8dee3); border-radius: 5px; background: #f5f7f7; color: var(--brand, #1f6f5c); font-size: 12px; cursor: pointer; }
-.code-button:disabled { color: #9aa5ab; cursor: not-allowed; }
+.code-button { flex: none; width: 116px; border: 1px solid var(--rule); border-radius: 5px; background: var(--paper-3); color: var(--indigo); font-size: 12px; cursor: pointer; }
+.code-button:disabled { color: var(--ink-3); cursor: not-allowed; }
 .agreement-item :deep(.el-form-item__content) { flex-wrap: wrap; gap: 2px; line-height: 1.8; }
 .agreement-links { display: inline-flex; flex-wrap: wrap; }
-.agreement-link { border: 0; background: none; padding: 0; color: var(--brand, #1f6f5c); font: inherit; font-size: 12px; cursor: pointer; }
+.agreement-link { border: 0; background: none; padding: 0; color: var(--indigo); font: inherit; font-size: 12px; cursor: pointer; }
 .agreement-link:hover { text-decoration: underline; }
-.agreement-link:focus-visible { outline: 2px solid var(--brand, #1f6f5c); outline-offset: 2px; }
+.agreement-link:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
 .account-error { margin-top: 4px; }
 .account-submit { width: 100%; margin-top: 6px; }
-.account-switch { margin: 14px 0 0; font-size: 12px; color: var(--muted, #667); text-align: center; }
-.switch-divider { margin: 0 6px; color: var(--line, #d8dee3); }
-.switch-link { border: 0; background: none; padding: 0 2px; color: var(--brand, #1f6f5c); font-size: 12px; cursor: pointer; }
+.account-switch { margin: 14px 0 0; font-size: 12px; color: var(--ink-3); text-align: center; }
+.switch-divider { margin: 0 6px; color: var(--rule); }
+.switch-link { border: 0; background: none; padding: 0 2px; color: var(--indigo); font-size: 12px; cursor: pointer; }
 .switch-link:hover { text-decoration: underline; }
 .account-result { padding: 4px 0 0; }
-.result-title { margin: 0 0 10px; font-size: 16px; font-weight: 600; color: var(--ink, #1b2a32); }
-.result-desc { margin: 0 0 20px; font-size: 13px; line-height: 1.9; color: var(--muted, #667); }
+.result-title { margin: 0 0 10px; font-size: 16px; font-weight: 600; color: var(--ink); }
+.result-desc { margin: 0 0 20px; font-size: 13px; line-height: 1.9; color: var(--ink-3); }
 .result-back { width: 100%; }
 </style>

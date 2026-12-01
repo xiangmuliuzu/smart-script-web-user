@@ -494,12 +494,12 @@ watch(sessionId, load)
 onBeforeUnmount(() => window.removeEventListener('recharge-success', loadQuota))
 </script>
 <style scoped>
-.blue-empty-block { padding: 48px 24px; text-align: center; border: 1px dashed var(--rule-2); background: #fcfbf8; }
+.blue-empty-block { padding: 48px 24px; text-align: center; border: 1px dashed var(--rule-2); background: var(--paper-2); }
 .blue-empty-block h2 { font-size: 20px; margin-bottom: 8px; }
 .blue-empty-block p { margin: 0 0 18px; color: var(--ink-3); font-size: 13px; }
 .batch-field { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; font-size: 13px; color: var(--ink-2); }
 .batch-field input {
   width: 68px; padding: 6px 8px; border: 1px solid var(--rule-2); border-radius: 4px;
-  background: #fff; font-size: 13px; color: var(--ink-1);
+  background: #fff; font-size: 13px; color: var(--ink);
 }
 </style>

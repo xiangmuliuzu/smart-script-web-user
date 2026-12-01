@@ -894,15 +894,15 @@ onUnmounted(() => {
 .apply-panel .sub-head.sub h3 { margin: 0; flex: 1; font-size: 15px; }
 
 .apply-panel .tbl table { width: 100%; border-collapse: collapse }
-.apply-panel .tbl th, .apply-panel .tbl td { padding: 12px 10px; border-bottom: 1px solid var(--rule, #eee); text-align: left; vertical-align: top }
-.apply-panel .tbl th { font-size: 12px; color: var(--ink-3, #999); font-weight: 500 }
-.apply-panel .tbl .num { font-variant-numeric: tabular-nums; color: var(--ink-2, #666); font-size: 13px }
+.apply-panel .tbl th, .apply-panel .tbl td { padding: 12px 10px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top }
+.apply-panel .tbl th { font-size: 12px; color: var(--ink-3); font-weight: 500 }
+.apply-panel .tbl .num { font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 13px }
 .apply-panel .tbl .ops { white-space: nowrap }
 .apply-panel .tbl .ops .btn + .btn { margin-left: 6px }
-.reject-tip { margin: 4px 0 0; color: #f56c6c }
-.fee-tip { margin: 4px 0 0; color: var(--indigo, #3d5a56); font-weight: 500 }
-.fee-card { padding: 12px 14px; border: 1px solid var(--rule-2, #d9d9d9); border-radius: 8px; background: #fafafa }
-.fee-amount { margin: 0; font-size: 24px; font-weight: 700; color: var(--indigo, #3d5a56) }
+.reject-tip { margin: 4px 0 0; color: var(--cinnabar) }
+.fee-tip { margin: 4px 0 0; color: var(--indigo); font-weight: 500 }
+.fee-card { padding: 12px 14px; border: 1px solid var(--rule-2); border-radius: 8px; background: var(--paper-3) }
+.fee-amount { margin: 0; font-size: 24px; font-weight: 700; color: var(--indigo) }
 .pay-panel { display: grid; gap: 12px; justify-items: center; text-align: center; padding: 8px 4px 4px }
 .pay-amount { font-size: 32px }
 .pay-tip { max-width: 360px; line-height: 1.5 }
@@ -910,45 +910,45 @@ onUnmounted(() => {
 .pay-panel .btn { width: 100%; max-width: 320px }
 
 .status-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500 }
-.tone-wait { background: #fdf6ec; color: #e6a23c }
-.tone-warn { background: #fff2e8; color: #fa541c }
-.tone-ok { background: #f0f9eb; color: #67c23a }
-.tone-bad { background: #fef0f0; color: #f56c6c }
+.tone-wait { background: var(--ochre-w); color: var(--ochre) }
+.tone-warn { background: var(--ochre-w); color: var(--ochre) }
+.tone-ok { background: var(--bamboo-w); color: var(--bamboo) }
+.tone-bad { background: var(--cinnabar-w); color: var(--cinnabar) }
 .tone-off { background: var(--paper-3); color: var(--ink-3) }
 
 .supplement-card {
   margin: 16px 0;
   padding: 14px 16px;
-  border: 1px solid #ffd8bf;
+  border: 1px solid var(--rule-2);
   border-radius: 8px;
-  background: #fff7f0;
+  background: var(--paper-3);
   display: grid;
   gap: 12px;
 }
 .supplement-card .sub-head { margin-top: 0; margin-bottom: 0; padding-bottom: 0; border-bottom: 0 }
 .supplement-card .field { display: flex; flex-direction: column; gap: 8px; margin: 0 }
-.supplement-card .field-label { font-size: 13px; color: var(--ink-2, #666) }
+.supplement-card .field-label { font-size: 13px; color: var(--ink-2) }
 .supplement-card textarea { display: block; width: 100%; box-sizing: border-box }
 
 .apply-form { display: grid; gap: 18px; width: 100%; max-width: 640px; margin: 0 auto }
 .apply-form > button[type='submit'] { justify-content: center }
 .apply-form .field { display: flex; flex-direction: column; gap: 8px; margin: 0 }
-.apply-form .field-label { font-size: 13px; color: var(--ink-2, #666) }
+.apply-form .field-label { font-size: 13px; color: var(--ink-2) }
 .apply-form .field > input:not([type='file']),
 .apply-form .field > select,
 .apply-form .field > textarea { display: block; width: 100%; box-sizing: border-box }
 .type-chips { display: flex; flex-wrap: wrap; gap: 8px }
-.type-chips .chip { border: 1px solid var(--rule-2, #d9d9d9); background: #fff; border-radius: 16px; padding: 4px 14px; cursor: pointer; font-size: 13px }
-.type-chips .chip.on { border-color: var(--bamboo, #67c23a); background: var(--bamboo-w, #f0f9eb); color: #2c4a36 }
+.type-chips .chip { border: 1px solid var(--rule-2); background: #fff; border-radius: 16px; padding: 4px 14px; cursor: pointer; font-size: 13px }
+.type-chips .chip.on { border-color: var(--bamboo); background: var(--bamboo-w); color: #1f4258 }
 .apply-drop {
   display: block; width: 100%; box-sizing: border-box; min-height: 72px; padding: 18px 16px;
-  text-align: center; background: var(--paper, #fafafa); border: 1px dashed var(--rule-2, #d9d9d9);
-  border-radius: 8px; color: var(--ink-2, #666); line-height: 1.5;
+  text-align: center; background: var(--paper, var(--paper-3)); border: 1px dashed var(--rule-2);
+  border-radius: 8px; color: var(--ink-2); line-height: 1.5;
 }
 
 .material-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
-.material-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; background: #fafafa; border-radius: 8px }
-.material-name { color: var(--ink, #333); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left }
+.material-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; background: var(--paper-3); border-radius: 8px }
+.material-name { color: var(--ink); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left }
 .material-actions { display: flex; gap: 12px; align-items: center }
 
 .detail-hero { margin-bottom: 12px }
@@ -957,9 +957,9 @@ onUnmounted(() => {
 .action-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px }
 
 .preview-body { min-height: 240px }
-.preview-frame { display: grid; place-items: center; min-height: 360px; background: #f7f7f7; border-radius: 8px; padding: 12px }
+.preview-frame { display: grid; place-items: center; min-height: 360px; background: var(--paper-3); border-radius: 8px; padding: 12px }
 .preview-frame img { max-width: 100%; max-height: 70vh; object-fit: contain }
 .preview-frame.pdf { width: 100%; height: 70vh; border: 0; background: #fff; padding: 0 }
-.preview-text { max-height: 70vh; overflow: auto; padding: 16px; background: #fafafa; border-radius: 8px; white-space: pre-wrap; word-break: break-word }
+.preview-text { max-height: 70vh; overflow: auto; padding: 16px; background: var(--paper-3); border-radius: 8px; white-space: pre-wrap; word-break: break-word }
 .preview-fallback { display: grid; gap: 12px; justify-items: start; padding: 24px 8px }
 </style>

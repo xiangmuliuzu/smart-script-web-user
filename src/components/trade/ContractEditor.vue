@@ -198,7 +198,7 @@ onBeforeUnmount(() => quill?.off('text-change', change))
 
 <style scoped>
 .contract-editor { display: flex; flex-direction: column; width: 100%; }
-.editor-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 6px 8px; background: #faf9f5; border: 1px solid #dcdfe6; border-bottom: 0; border-radius: 6px 6px 0 0; }
+.editor-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 6px 8px; background: var(--paper-3); border: 1px solid var(--rule-2); border-bottom: 0; border-radius: 6px 6px 0 0; }
 .editor-toolbar :deep(.ql-formats) { margin: 0; display: inline-flex; align-items: center; }
 .editor-toolbar :deep(button) { width: 28px; height: 26px; padding: 3px 4px; }
 .editor-toolbar :deep(.ql-picker.ql-header) { width: 78px; }
@@ -214,14 +214,14 @@ onBeforeUnmount(() => quill?.off('text-change', change))
 .editor-toolbar :deep(.ql-picker.ql-lineheight [data-value]::before) { content: attr(data-value) ' 倍'; }
 .editor-toolbar :deep(.ql-picker-options) { z-index: 1200; max-height: 240px; overflow-y: auto; }
 .editor-toolbar.is-locked :deep(.ql-picker) { pointer-events: none; opacity: .45; }
-.tool-divider { width: 1px; height: 18px; background: #e4e7ed; margin: 0 3px; }
-.editor-body { flex: 1; min-height: 0; background: #fff; border: 1px solid #dcdfe6; border-radius: 0 0 6px 6px; box-sizing: border-box; }
+.tool-divider { width: 1px; height: 18px; background: var(--rule); margin: 0 3px; }
+.editor-body { flex: 1; min-height: 0; background: #fff; border: 1px solid var(--rule-2); border-radius: 0 0 6px 6px; box-sizing: border-box; }
 .editor-body :deep(.ql-container) { border: 0; }
 /* 编辑区排版与后端合同文档同一口径（ContractHtmlSupport 的 body 与 .clause-rich 规则），
    ContractCjk 是 PDF 内嵌字体，浏览器侧用同族宋体近似，编辑器里看到的就是签约时看到的。
    字号字体必须写在 .ql-editor 上，Quill 自带样式在该元素上有同名声明，只放容器会被盖掉。 */
-.editor-body :deep(.ql-editor) { min-height: 300px; max-height: 46vh; overflow-y: auto; padding: 12px 14px; font-family: SimSun, 'Songti SC', serif; font-size: 14px; line-height: 1.8; color: #000; text-align: justify; box-sizing: border-box; }
-.editor-body :deep(.ql-editor.ql-blank::before) { left: 14px; right: 14px; font-style: normal; color: #a8abb2; }
+.editor-body :deep(.ql-editor) { min-height: 300px; max-height: 46vh; overflow-y: auto; padding: 12px 14px; font-family: SimSun, 'Songti SC', serif; font-size: 14px; line-height: 1.8; color: var(--ink); text-align: justify; box-sizing: border-box; }
+.editor-body :deep(.ql-editor.ql-blank::before) { left: 14px; right: 14px; font-style: normal; color: var(--ink-3); }
 .editor-body :deep(.ql-editor p) { margin: 15px 0; text-indent: 28px; }
 .editor-body :deep(.ql-editor h1), .editor-body :deep(.ql-editor h2), .editor-body :deep(.ql-editor h3) { font-weight: bold; margin: 20px 0 10px; }
 .editor-body :deep(.ql-editor h1) { font-size: 20px; }
@@ -233,6 +233,6 @@ onBeforeUnmount(() => quill?.off('text-change', change))
 .editor-body :deep(.ql-editor li) { list-style-type: disc; list-style-position: outside; padding-left: 0; margin-bottom: 4px; }
 .editor-body :deep(.ql-editor ol > li) { list-style-type: decimal; }
 .editor-body :deep(.ql-editor li > .ql-ui) { display: none; }
-.editor-body :deep(.ql-editor blockquote) { margin: 15px 0 15px 16px; padding-left: 12px; border-left: 3px solid #999; color: #444; }
-.editor-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; font-size: 12px; color: #909399; }
+.editor-body :deep(.ql-editor blockquote) { margin: 15px 0 15px 16px; padding-left: 12px; border-left: 3px solid var(--ink-3); color: var(--ink-2); }
+.editor-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; font-size: 12px; color: var(--ink-3); }
 </style>

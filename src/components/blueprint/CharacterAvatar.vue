@@ -9,10 +9,10 @@ import { mediaUrl } from '../../utils/avatarUrl.js'
 // 人物头像：有 portraitUrl 用图，没有就用首字 + 底色（与原型 avatar() 等价的占位）。
 const props = defineProps({
   name: { type: String, default: '人物' },
-  color: { type: String, default: '#4a7c75' },
+  color: { type: String, default: '#244e6b' },
   src: { type: String, default: '' }
 })
 const initial = computed(() => String(props.name || '人').trim().slice(0, 1))
-const glyphStyle = computed(() => ({ background: props.color || '#4a7c75' }))
+const glyphStyle = computed(() => ({ background: props.color || '#244e6b' }))
 const photo = computed(() => (props.src ? mediaUrl(props.src) : ''))
 </script>

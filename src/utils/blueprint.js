@@ -28,7 +28,7 @@ export function nameKey(prefix, name) {
   return `${prefix}-${hash.toString(36)}`
 }
 
-const PALETTE = ['#4a7c75', '#526a87', '#9b7048', '#7a5c78', '#6b7f4a', '#8a5a44']
+const PALETTE = ['#244e6b', '#52758d', '#485e70', '#7f9cb0', '#93473a', '#5c6b78']
 
 export const emptyBlueprint = () => ({
   status: 'draft',
@@ -850,7 +850,7 @@ export function normalizeChapterMeta(raw, chapterNo = 1) {
       b: cleanText(edge?.b),
       label: cleanText(edge?.label) || '关系待补充',
       dash: edge?.dash === true,
-      color: cleanText(edge?.color) || '#4a6c74'
+      color: cleanText(edge?.color) || '#52758d'
     })).filter(edge => edge.a && edge.b && edge.a !== edge.b),
     generatedAt: cleanText(source.generatedAt),
     aiSummary: cleanText(source.aiSummary),

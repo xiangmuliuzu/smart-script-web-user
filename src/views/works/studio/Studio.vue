@@ -1115,16 +1115,16 @@ onBeforeUnmount(() => {
 })
 </script>
 <style scoped>
-.gen-panel { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--rule-2); background: #fbfaf7; }
+.gen-panel { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--rule-2); background: var(--paper-2); }
 .gen-head { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 .gen-head b { font-family: var(--serif); font-size: 14px; }
 .gen-count { color: var(--ink-2); }
 .gen-pct { color: var(--ink-3); }
 .gen-head .spacer { flex: 1; }
-.gen-bar { margin-top: 8px; height: 5px; border-radius: 3px; background: #e9e6df; overflow: hidden; }
-.gen-bar span { display: block; height: 100%; background: var(--accent, #8a6a3c); transition: width .3s ease; }
+.gen-bar { margin-top: 8px; height: 5px; border-radius: 3px; background: var(--rule); overflow: hidden; }
+.gen-bar span { display: block; height: 100%; background: var(--accent, var(--indigo)); transition: width .3s ease; }
 .gen-note { margin: 8px 0 0; font-size: 12px; color: var(--ink-2); }
-.gen-note.bad { color: #a23b32; }
+.gen-note.bad { color: var(--cinnabar); }
 .version-list { list-style: none; margin: 0; padding: 0; }
 .version-list li { padding: 12px 0; border-bottom: 1px solid var(--rule); font-size: 13px; }
 .version-list time { color: var(--ink-3); font-size: 12px; }

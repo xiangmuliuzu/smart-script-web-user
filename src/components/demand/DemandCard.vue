@@ -52,7 +52,7 @@ const roundCountdown = computed(() => countdown(props.demand.dueAt))
 /* 纸感任务单：细线外框 + 左侧书脊高亮，hover 不发光只收边框 */
 .demand-card { position: relative; margin-bottom: 10px; padding: 16px 18px 14px; background: var(--paper-2); border: 1px solid var(--rule); border-radius: var(--card-radius); cursor: pointer; transition: border-color .15s, background .15s }
 .demand-card::before { content: ""; position: absolute; left: -1px; top: -1px; bottom: -1px; width: 2px; background: transparent; transition: background .15s }
-.demand-card:hover { border-color: var(--indigo-dim); background: #FCFBF8 }
+.demand-card:hover { border-color: var(--indigo-dim); background: var(--paper-2) }
 .demand-card:hover::before { background: var(--indigo) }
 .demand-card:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px }
 .dc-head { display: flex; align-items: baseline; gap: 12px }

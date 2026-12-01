@@ -51,6 +51,10 @@ function hidePrevious(element) {
 .work-page-stage { display: grid; min-width: 0; overflow: clip; overflow-clip-margin: 5px; }
 .work-page-content { grid-area: 1 / 1; min-width: 0; }
 .work-page-numbers { justify-content: center; margin-top: 14px; --el-pagination-button-bg-color: transparent; --el-pagination-hover-color: var(--indigo, var(--brand)); }
+.work-page-numbers :deep(.el-pager li) { color: var(--ink-2, var(--muted)); }
+.work-page-numbers :deep(.el-pager li.is-active) { background: var(--indigo, var(--brand)); color: #fff; border-radius: 7px; font-weight: 700; }
+.work-page-numbers :deep(.btn-prev), .work-page-numbers :deep(.btn-next) { color: var(--ink-2, var(--muted)); }
+.work-page-numbers :deep(.btn-prev:disabled), .work-page-numbers :deep(.btn-next:disabled) { color: var(--el-text-color-placeholder); }
 .page-forward-enter-active, .page-forward-leave-active,
 .page-back-enter-active, .page-back-leave-active { transition: opacity .18s ease, transform .22s ease-out; }
 .page-forward-leave-active, .page-back-leave-active { pointer-events: none; }

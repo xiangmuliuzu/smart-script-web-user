@@ -256,7 +256,7 @@ async function submit() {
 .start-form .field input, .start-form .field textarea { width: 100%; box-sizing: border-box; padding: 9px 11px; border: 1px solid var(--rule-2); background: #fff; color: var(--ink); font: inherit; font-size: 13px; resize: vertical; }
 .start-form .field input:focus, .start-form .field textarea:focus { outline: 2px solid var(--indigo); outline-offset: -1px; }
 
-.start-upload .drop { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 14px; border: 1px dashed var(--rule-2); background: var(--paper, #faf7f2); color: var(--ink-2); text-align: center; cursor: pointer; transition: border-color .18s ease, background .18s ease; }
+.start-upload .drop { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 14px; border: 1px dashed var(--rule-2); background: var(--paper, var(--paper-3)); color: var(--ink-2); text-align: center; cursor: pointer; transition: border-color .18s ease, background .18s ease; }
 .start-upload .drop:hover, .start-upload .drop.over { border-color: var(--indigo); background: var(--indigo-wash); }
 .start-upload .drop.done { border-style: solid; border-color: var(--bamboo); }
 .start-upload .drop:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
