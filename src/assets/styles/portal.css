@@ -10,7 +10,7 @@
   --el-color-warning: #a87729;
   --el-color-success: #4a7c59;
   --el-font-family: var(--sans);
-  --el-border-radius-base: 2px;
+  --el-border-radius-base: var(--radius);
   --el-border-color: #c9c4b8;
   --el-text-color-primary: #1b1a18;
   --el-bg-color: #f6f4ef;
@@ -63,8 +63,8 @@ button.workitem { text-align: left; padding: 0; width: 100%; font: inherit; colo
 .portal-drawer .dtabs button[aria-selected='true'] { border-bottom-color: var(--indigo); color: var(--ink); font-weight: 500; }
 .tab-count { margin-left: 6px; min-width: 16px; padding: 0 5px; background: var(--cinnabar); color: white; font-size: 10.5px; border-radius: 10px; }
 .drawer-tools { padding: 12px 20px; text-align: right; background: var(--paper-2); border-bottom: 1px solid var(--rule); }
-.portal-modal { padding: 0; border: 1px solid var(--rule-2); max-height: 88vh; display: flex; flex-direction: column; }
-.portal-modal .el-dialog__header { flex: none; margin: 0; padding: 17px 54px 17px 22px; background: var(--paper-2); border-bottom: 1px solid var(--rule); }
+.portal-modal { padding: 0; border: 1px solid var(--rule-2); border-radius: var(--card-radius); max-height: 88vh; display: flex; flex-direction: column; }
+.portal-modal .el-dialog__header { flex: none; margin: 0; padding: 17px 54px 17px 22px; background: var(--paper-2); border-bottom: 1px solid var(--rule); border-start-start-radius: inherit; border-start-end-radius: inherit; }
 .portal-modal .el-dialog__headerbtn { height: 56px; top: 0; }
 .portal-modal .el-dialog__body { padding: 22px; overflow-y: auto; min-height: 0; color: var(--ink-2); font-size: 13.5px; }
 .portal-modal-big { height: min(780px, 88vh); }
@@ -93,7 +93,7 @@ button.workitem { text-align: left; padding: 0; width: 100%; font: inherit; colo
 .shelf-primary:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
 .section-actions { margin: 16px 0; }
 .creator-catalogs { display: grid; gap: 14px; margin-top: 14px; }
-.creator-catalog { border: 1px solid var(--rule); background: var(--paper, #fffef9); }
+.creator-catalog { border: 1px solid var(--rule); border-radius: var(--card-radius); background: var(--paper, #fffef9); }
 .creator-catalog summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 15px 18px; cursor: pointer; list-style: none; }
 .creator-catalog summary::-webkit-details-marker { display: none; }
 .creator-catalog summary > span { display: flex; align-items: center; gap: 12px; }

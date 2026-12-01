@@ -205,7 +205,7 @@ defineExpose({ reload })
 .round-banner[data-urgent="true"] { background: #fef0f0; color: #f56c6c }
 .round-banner.wait { background: #fdf6ec; color: #e6a23c }
 .round-banner.done { background: #f0f9eb; color: #67c23a }
-.stage-card { border: 1px solid var(--rule, #ebeef5); border-left-width: 3px; border-radius: 6px; padding: 12px 14px; margin-bottom: 10px; background: #fff }
+.stage-card { border: 1px solid var(--rule, #ebeef5); border-left-width: 3px; border-radius: var(--card-radius); padding: 12px 14px; margin-bottom: 10px; background: #fff }
 .stage-card[data-tone="ok"] { border-left-color: #67c23a }
 .stage-card[data-tone="warn"] { border-left-color: #e6a23c }
 .stage-card[data-tone="danger"] { border-left-color: #f56c6c }

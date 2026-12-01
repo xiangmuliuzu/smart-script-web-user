@@ -184,7 +184,7 @@ onMounted(load)
 .dd-money { text-align: right }
 .dd-money b { display: block; font-size: 22px; color: var(--cinnabar, #f56c6c) }
 .dd-money span { font-size: 12px; color: var(--ink-3, #909399) }
-.dd-info { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 18px; margin: 16px 0; padding: 14px 16px; border: 1px solid var(--rule, #ebeef5); border-radius: 8px; background: #fcfbf8 }
+.dd-info { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 18px; margin: 16px 0; padding: 14px 16px; border: 1px solid var(--rule, #ebeef5); border-radius: var(--card-radius); background: #fcfbf8 }
 .dd-info > div { display: flex; gap: 8px; font-size: 13px; min-width: 0 }
 .dd-info .dd-wide { grid-column: 1 / -1 }
 .dd-info dt { color: var(--ink-3, #909399); flex: none }
@@ -203,7 +203,7 @@ onMounted(load)
 .src-title { margin: 0; font-size: 17px }
 .src-summary { margin: 0; font-size: 13px; line-height: 1.7; color: var(--ink-2, #606266) }
 .src-chapters { list-style: none; margin: 6px 0 0; padding: 0 }
-.src-chapter { border: 1px solid var(--rule, #ebeef5); border-radius: 6px; margin-bottom: 8px; background: #fff }
+.src-chapter { border: 1px solid var(--rule, #ebeef5); border-radius: var(--radius); margin-bottom: 8px; background: #fff }
 .src-chapter-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 12px; font-size: 13px }
 .src-toggle { border: 0; background: none; padding: 0; font-size: 12px; color: var(--indigo, #409eff); cursor: pointer }
 .src-content { padding: 4px 14px 12px; border-top: 1px dashed var(--rule, #ebeef5); font-size: 14px; line-height: 1.9; color: var(--ink-2, #5c5850) }

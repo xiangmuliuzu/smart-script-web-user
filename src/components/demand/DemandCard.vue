@@ -50,15 +50,15 @@ const roundCountdown = computed(() => countdown(props.demand.dueAt))
 </script>
 <style scoped>
 /* 纸感任务单：细线外框 + 左侧书脊高亮，hover 不发光只收边框 */
-.demand-card { position: relative; margin-bottom: 10px; padding: 16px 18px 14px; background: var(--paper-2); border: 1px solid var(--rule); border-radius: var(--radius); cursor: pointer; transition: border-color .15s, background .15s }
+.demand-card { position: relative; margin-bottom: 10px; padding: 16px 18px 14px; background: var(--paper-2); border: 1px solid var(--rule); border-radius: var(--card-radius); cursor: pointer; transition: border-color .15s, background .15s }
 .demand-card::before { content: ""; position: absolute; left: -1px; top: -1px; bottom: -1px; width: 2px; background: transparent; transition: background .15s }
 .demand-card:hover { border-color: var(--indigo-dim); background: #FCFBF8 }
 .demand-card:hover::before { background: var(--indigo) }
 .demand-card:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px }
 .dc-head { display: flex; align-items: baseline; gap: 12px }
 .dc-title { margin: 0; min-width: 0; font-family: var(--serif); font-size: 16px; font-weight: 600; letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.dc-status { flex: none; padding: 1px 7px; border: 1px solid currentColor; border-radius: var(--radius); font-size: 11.5px; font-weight: 500; color: var(--ink-3); background: none }
-.dc-type { flex: none; padding: 1px 7px; border-radius: var(--radius); font-size: 11.5px; font-weight: 500; white-space: nowrap; color: var(--indigo); background: var(--indigo-wash) }
+.dc-status { flex: none; padding: 1px 7px; border: 1px solid currentColor; border-radius: 999px; font-size: 11.5px; font-weight: 500; color: var(--ink-3); background: none }
+.dc-type { flex: none; padding: 1px 7px; border-radius: 999px; font-size: 11.5px; font-weight: 500; white-space: nowrap; color: var(--indigo); background: var(--indigo-wash) }
 .dc-type[data-type="script_storyboard"] { color: var(--ochre); background: var(--ochre-w) }
 .dc-type[data-type="storyboard"] { color: var(--bamboo); background: var(--bamboo-w) }
 .dc-status[data-tone="warn"] { color: var(--ochre) }
