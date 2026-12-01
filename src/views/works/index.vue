@@ -23,11 +23,11 @@
           </span>
           <span class="work-copy"><span class="work-title"><h3>{{ work.title }}</h3><span class="work-kind">{{ work.blueprintSessionId ? 'AI 起稿' : workType(work.workType) }} · {{ work.genreName || '未分类' }}</span></span><span class="work-synopsis">{{ work.summary || (work.blueprintSessionId ? cardState(work).label : '故事还在酝酿中，继续写下你的下一章。') }}</span><span class="work-foot"><span class="work-meta">{{ work.episodeCount != null ? work.episodeCount + ' 章 · ' : '' }}{{ work.blueprintSessionId ? '' : words(work.wordCount) + ' · ' }}更新于 {{ dateText(workEditedAt(work)).slice(5) }}</span><span class="btn sm" :class="{ quiet: !['revision', 'rejected', 'failed'].includes(work.status) }">{{ cardState(work).action }}</span></span></span>
         </button>
+        <LoadState v-if="!filtered.length" class="grid-empty" empty :empty-text="shelfWorks.length ? '没有找到符合当前筛选的作品' : '你的故事，从第一部作品开始。'">
+          <button v-if="shelfWorks.length && recency" class="btn sm quiet" type="button" @click="recency = 0">查看全部时间</button>
+        </LoadState>
         </div>
       </WorkPager>
-      <LoadState v-if="!pending && !error" :empty="!filtered.length" :empty-text="shelfWorks.length ? '没有找到符合当前筛选的作品' : '你的故事，从第一部作品开始。'">
-        <button v-if="shelfWorks.length && recency" class="btn sm quiet" type="button" @click="recency = 0">查看全部时间</button>
-      </LoadState>
       </template>
       <RightsPanel v-else embedded :works="works" />
     </section>
@@ -54,6 +54,7 @@ import { defaultWorkRecency, workRecencyFilter, workRecencyOptions } from '../..
 import { loadTodoOrders, orderStatusLabel, orderSteps, orderStepIndex } from '../../utils/orderTodo.js'
 import LoadState from '../../components/LoadState.vue'
 import WorkPager from '../../components/WorkPager.vue'
+import { useWorkPageSize } from '../../utils/workPageSize.js'
 import RightsPanel from '../panels/Rights.vue'
 import StartCreateDialog from './StartCreateDialog.vue'
 const { api, canCreate, goWork, openPanel, handleError } = usePortal()
@@ -82,7 +83,7 @@ const keyword = ref('')
 const status = ref('')
 const recency = ref(defaultWorkRecency)
 const periodLabel = computed(() => workRecencyOptions.find(option => option.value === recency.value)?.label)
-const pageSize = 9
+const pageSize = useWorkPageSize()
 const page = ref(1)
 const workType = value => ({ short_drama: '短剧', novel: '小说', script: '剧本' })[value] || '短剧'
 const hasCover = work => Boolean(avatarUrl(work.cover) && failedCovers.value[work.workId] !== work.cover)
@@ -112,12 +113,13 @@ const filtered = computed(() => {
   )
 })
 // 首页的「创作与上传」占一个位置。
-const pageCount = computed(() => Math.ceil((filtered.value.length + 1) / pageSize))
+const pageCount = computed(() => Math.ceil((filtered.value.length + 1) / pageSize.value))
 const pageWorks = computed(() => {
-  const start = Math.max(0, (page.value - 1) * pageSize - 1)
-  return filtered.value.slice(start, page.value === 1 ? pageSize - 1 : start + pageSize)
+  const size = pageSize.value
+  const start = Math.max(0, (page.value - 1) * size - 1)
+  return filtered.value.slice(start, page.value === 1 ? size - 1 : start + size)
 })
-watch([keyword, status, recency], () => { page.value = 1 })
+watch([keyword, status, recency, pageSize], () => { page.value = 1 })
 watch(pageCount, count => { page.value = Math.min(page.value, count) })
 const todos = ref([])
 const orderPending = ref(true)
@@ -173,18 +175,15 @@ onBeforeUnmount(() => {
 defineExpose({ loadTodo })
 </script>
 <style scoped>
-:global(body:has(.creator-portal .workspace-layout)) {
-  min-height: 100vh;
-  background: linear-gradient(145deg, var(--ochre-w) 0%, var(--paper) 52%, var(--paper-2) 100%) fixed;
-}
-
 .work-pager { margin-top: 18px; }
 .worklist {
   --work-card-height: clamp(154px, calc((100dvh - 294px) / 3), 192px);
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(3, var(--work-card-height));
   gap: 12px;
   margin: 0;
 }
+.grid-empty { grid-column: 1 / -1; align-self: start; }
 .workspace-main .workitem {
   grid-template-columns: min(34%, calc((var(--work-card-height) - 26px) * .75)) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);

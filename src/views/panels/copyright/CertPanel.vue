@@ -26,17 +26,20 @@
       >购买获得</button>
     </div>
 
-    <div class="toolbar">
-      <input
-        v-model.trim="keyword"
-        class="toolbar-control search"
-        type="search"
-        :placeholder="source === 'purchased' ? '搜索作品名 / 卖家 / 材料名' : '按作品名搜索'"
-        :disabled="pending"
-        @keydown.enter.prevent="load"
-      />
-      <button class="btn quiet sm toolbar-btn" type="button" :disabled="pending" @click="load">查询</button>
-    </div>
+    <details class="list-filters">
+      <summary>筛选 / 搜索</summary>
+      <div class="toolbar">
+        <input
+          v-model.trim="keyword"
+          class="toolbar-control search"
+          type="search"
+          :placeholder="source === 'purchased' ? '搜索作品名 / 卖家 / 材料名' : '按作品名搜索'"
+          :disabled="pending"
+          @keydown.enter.prevent="load"
+        />
+        <button class="btn quiet sm toolbar-btn" type="button" :disabled="pending" @click="load">查询</button>
+      </div>
+    </details>
 
     <LoadState
       :pending="pending"

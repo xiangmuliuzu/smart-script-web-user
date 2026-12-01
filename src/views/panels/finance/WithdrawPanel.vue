@@ -27,13 +27,16 @@
     </form>
 
     <div class="sub-head sub"><h3>提现记录</h3><span class="count">{{ total }} 条</span></div>
-    <div class="toolbar">
-      <select v-model="statusFilter" class="toolbar-control" :disabled="listPending" @change="reloadList">
-        <option value="">全部状态</option>
-        <option v-for="(label, key) in WITHDRAW_STATUS" :key="key" :value="key">{{ label }}</option>
-      </select>
-      <button class="btn quiet sm toolbar-btn" type="button" :disabled="listPending" @click="loadList">刷新</button>
-    </div>
+    <details class="list-filters">
+      <summary>筛选 / 搜索</summary>
+      <div class="toolbar">
+        <select v-model="statusFilter" class="toolbar-control" :disabled="listPending" @change="reloadList">
+          <option value="">全部状态</option>
+          <option v-for="(label, key) in WITHDRAW_STATUS" :key="key" :value="key">{{ label }}</option>
+        </select>
+        <button class="btn quiet sm toolbar-btn" type="button" :disabled="listPending" @click="loadList">刷新</button>
+      </div>
+    </details>
     <LoadState :pending="listPending" :error="listError" :retry="loadList" :empty="!listPending && !listError && !list.length" empty-text="暂无提现记录" />
     <div v-if="!listPending && !listError && list.length" class="tbl">
       <table>

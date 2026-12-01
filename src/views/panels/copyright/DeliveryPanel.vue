@@ -4,21 +4,24 @@
       <h3>版权交割</h3>
       <span class="count">{{ total }} 单</span>
     </div>
-    <div class="toolbar">
-      <select v-model="roleFilter" class="toolbar-control" :disabled="pending" @change="reload">
-        <option value="">全部角色</option>
-        <option value="seller">我转出的</option>
-        <option value="buyer">我获得的</option>
-      </select>
-      <select v-model="statusFilter" class="toolbar-control status-filter" :disabled="pending" @change="reload">
-        <option value="">全部状态</option>
-        <option value="pending_upload">待卖方上传</option>
-        <option value="pending_confirm">等待买家收货</option>
-        <option value="completed">已完成</option>
-        <option value="cancelled">已取消</option>
-      </select>
-      <button class="btn quiet sm toolbar-btn" type="button" :disabled="pending" @click="reload">查询</button>
-    </div>
+    <details class="list-filters">
+      <summary>筛选 / 搜索</summary>
+      <div class="toolbar">
+        <select v-model="roleFilter" class="toolbar-control" :disabled="pending" @change="reload">
+          <option value="">全部角色</option>
+          <option value="seller">我转出的</option>
+          <option value="buyer">我获得的</option>
+        </select>
+        <select v-model="statusFilter" class="toolbar-control status-filter" :disabled="pending" @change="reload">
+          <option value="">全部状态</option>
+          <option value="pending_upload">待卖方上传</option>
+          <option value="pending_confirm">等待买家收货</option>
+          <option value="completed">已完成</option>
+          <option value="cancelled">已取消</option>
+        </select>
+        <button class="btn quiet sm toolbar-btn" type="button" :disabled="pending" @click="reload">查询</button>
+      </div>
+    </details>
 
     <LoadState
       :pending="pending"

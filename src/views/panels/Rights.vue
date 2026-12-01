@@ -1,5 +1,5 @@
 <template>
-  <component :is="embedded ? 'div' : PortalLayer" v-model="visible" title="版权与收益" :wide="!embedded">
+  <component :is="embedded ? 'div' : PortalLayer" v-model="visible" class="rights-panel" title="版权与收益" :wide="!embedded">
     <PortalTabs v-model="tab" :items="tabs" :drawer="!embedded" label="版权与收益分类" />
     <div class="panel-content">
       <ApplyPanel v-if="tab === 'apply'" ref="applyPanelRef" :works-for-covers="works" @open-cert="openCert" />

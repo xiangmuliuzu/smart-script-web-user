@@ -4,22 +4,25 @@
       <h3>版权资产</h3>
       <span class="count">{{ total }} 部</span>
     </div>
-    <div class="toolbar">
-      <select v-model="statusFilter" class="toolbar-control" :disabled="pending" @change="reload">
-        <option value="">全部上架状态</option>
-        <option value="on_shelf">已上架</option>
-        <option value="off_shelf">已下架</option>
-      </select>
-      <input
-        v-model.trim="keyword"
-        class="toolbar-control search"
-        type="search"
-        placeholder="按作品名搜索"
-        :disabled="pending"
-        @keydown.enter.prevent="reload"
-      />
-      <button class="btn quiet sm toolbar-btn" type="button" :disabled="pending" @click="reload">查询</button>
-    </div>
+    <details class="list-filters">
+      <summary>筛选 / 搜索</summary>
+      <div class="toolbar">
+        <select v-model="statusFilter" class="toolbar-control" :disabled="pending" @change="reload">
+          <option value="">全部上架状态</option>
+          <option value="on_shelf">已上架</option>
+          <option value="off_shelf">已下架</option>
+        </select>
+        <input
+          v-model.trim="keyword"
+          class="toolbar-control search"
+          type="search"
+          placeholder="按作品名搜索"
+          :disabled="pending"
+          @keydown.enter.prevent="reload"
+        />
+        <button class="btn quiet sm toolbar-btn" type="button" :disabled="pending" @click="reload">查询</button>
+      </div>
+    </details>
 
     <LoadState
       :pending="pending"

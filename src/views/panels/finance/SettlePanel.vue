@@ -14,14 +14,17 @@
     </div>
 
     <template v-if="view === 'settle'">
-      <div class="toolbar">
-        <select v-model="settleStatus" class="toolbar-control" :disabled="listPending" @change="reloadList">
-          <option value="pending">待确认</option>
-          <option value="confirmed">已入账</option>
-          <option value="">全部</option>
-        </select>
-        <button class="btn quiet sm toolbar-btn" type="button" :disabled="listPending" @click="loadList">刷新</button>
-      </div>
+      <details class="list-filters">
+        <summary>筛选 / 搜索</summary>
+        <div class="toolbar">
+          <select v-model="settleStatus" class="toolbar-control" :disabled="listPending" @change="reloadList">
+            <option value="pending">待确认</option>
+            <option value="confirmed">已入账</option>
+            <option value="">全部</option>
+          </select>
+          <button class="btn quiet sm toolbar-btn" type="button" :disabled="listPending" @click="loadList">刷新</button>
+        </div>
+      </details>
       <LoadState :pending="listPending" :error="listError" :retry="loadList" :empty="!listPending && !listError && !list.length" empty-text="暂无结算记录" />
       <div v-if="!listPending && !listError && list.length" class="tbl">
         <table>
@@ -59,19 +62,22 @@
     </template>
 
     <template v-else>
-      <div class="toolbar">
-        <select v-model="billType" class="toolbar-control" :disabled="listPending" @change="reloadList">
-          <option value="">全部</option>
-          <option value="income">收入</option>
-          <option value="withdraw">提现</option>
-        </select>
-        <select v-model="period" class="toolbar-control" :disabled="statsPending" @change="loadStats">
-          <option value="week">本周</option>
-          <option value="month">本月</option>
-          <option value="year">本年</option>
-        </select>
-        <button class="btn quiet sm toolbar-btn" type="button" :disabled="listPending" @click="loadList">刷新</button>
-      </div>
+      <details class="list-filters">
+        <summary>筛选 / 搜索</summary>
+        <div class="toolbar">
+          <select v-model="billType" class="toolbar-control" :disabled="listPending" @change="reloadList">
+            <option value="">全部</option>
+            <option value="income">收入</option>
+            <option value="withdraw">提现</option>
+          </select>
+          <select v-model="period" class="toolbar-control" :disabled="statsPending" @change="loadStats">
+            <option value="week">本周</option>
+            <option value="month">本月</option>
+            <option value="year">本年</option>
+          </select>
+          <button class="btn quiet sm toolbar-btn" type="button" :disabled="listPending" @click="loadList">刷新</button>
+        </div>
+      </details>
       <div v-if="stats" class="period-stats">
         <span>收入合计 {{ yuanText(stats.incomeAmount) }}</span>
         <span>提现合计 {{ yuanText(stats.withdrawAmount) }}</span>

@@ -5,13 +5,16 @@
       <span class="count">{{ total }} 条</span>
       <button class="btn sm" :disabled="busy" @click="openCreate">发起申请</button>
     </div>
-    <div class="toolbar">
-      <select v-model="statusFilter" class="toolbar-control" :disabled="pending" @change="load">
-        <option v-for="item in APPLY_STATUS_FILTERS" :key="item.value || 'all'" :value="item.value">{{ item.label }}</option>
-      </select>
-      <input v-model.trim="workName" class="toolbar-control search" type="search" placeholder="按作品名搜索" :disabled="pending" @keydown.enter.prevent="load" />
-      <button class="btn quiet sm toolbar-btn" type="button" :disabled="pending" @click="load">查询</button>
-    </div>
+    <details class="list-filters">
+      <summary>筛选 / 搜索</summary>
+      <div class="toolbar">
+        <select v-model="statusFilter" class="toolbar-control" :disabled="pending" @change="load">
+          <option v-for="item in APPLY_STATUS_FILTERS" :key="item.value || 'all'" :value="item.value">{{ item.label }}</option>
+        </select>
+        <input v-model.trim="workName" class="toolbar-control search" type="search" placeholder="按作品名搜索" :disabled="pending" @keydown.enter.prevent="load" />
+        <button class="btn quiet sm toolbar-btn" type="button" :disabled="pending" @click="load">查询</button>
+      </div>
+    </details>
 
     <LoadState :pending="pending" :error="loadError" :retry="load" :empty="!pending && !loadError && !list.length" empty-text="暂无版权申请记录">
       <button class="btn sm" :disabled="busy" @click="openCreate">立即申请</button>
