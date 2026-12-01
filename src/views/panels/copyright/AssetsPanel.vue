@@ -1,56 +1,46 @@
 <template>
   <div class="assets-panel">
-    <div class="sub-head">
-      <h3>版权资产</h3>
-      <span class="count">{{ total }} 部</span>
-    </div>
-    <details class="list-filters">
-      <summary>筛选 / 搜索</summary>
-      <div class="toolbar">
-        <select v-model="statusFilter" class="toolbar-control" :disabled="pending" @change="reload">
-          <option value="">全部上架状态</option>
-          <option value="on_shelf">已上架</option>
-          <option value="off_shelf">已下架</option>
-        </select>
-        <input
-          v-model.trim="keyword"
-          class="toolbar-control search"
-          type="search"
-          placeholder="按作品名搜索"
-          :disabled="pending"
-          @keydown.enter.prevent="reload"
-        />
-        <button class="btn quiet sm toolbar-btn" type="button" :disabled="pending" @click="reload">查询</button>
-      </div>
-    </details>
+    <RightsFilters>
+      <select v-model="statusFilter" class="toolbar-control" aria-label="上架状态" :disabled="pending" @change="reload">
+        <option value="">全部上架状态</option>
+        <option value="on_shelf">已上架</option>
+        <option value="off_shelf">已下架</option>
+      </select>
+      <input
+        v-model.trim="keyword"
+        class="toolbar-control"
+        type="search"
+        aria-label="搜索版权资产"
+        placeholder="按作品名搜索"
+        :disabled="pending"
+        @keydown.enter.prevent="reload"
+      />
+      <button class="btn quiet sm toolbar-btn" type="button" :disabled="pending" @click="reload">查询</button>
+    </RightsFilters>
 
     <LoadState
-      :pending="pending"
+      :pending="pending && !list.length"
       :error="loadError"
       :retry="load"
       :empty="!pending && !loadError && !list.length"
       empty-text="暂无版权资产。审核通过并已进入书城的作品会出现在这里。"
     />
 
-    <div v-if="!pending && !loadError && list.length" class="worklist">
-      <CopyrightWorkCard v-for="item in list" :key="item.workId" :title="item.title || ('作品#' + item.workId)" :cover="worksForCovers.find(w => w.workId === item.workId)?.cover" :status="shelfStatusLabel(item.status)">
-        <p class="cost">作品类型：{{ workTypeLabel(item.workType) }}</p>
-        <p class="cost">题材：{{ item.genreName || '未分类' }}</p>
-        <p class="cost">作品编号：{{ item.workId }}</p>
-        <p class="cost">创建时间：{{ dateText(item.createTime) }}</p>
-        <template #actions>
-          <button class="btn quiet sm" type="button" @click="openDetail(item.workId)">详情</button>
-          <button class="btn quiet sm" type="button" @click="openHistory(item)">授权历史</button>
-          <button v-if="canToggleShelf(item)" class="btn sm" type="button" :disabled="busyWorkId !== null" @click="toggleShelf(item)">{{ item.status === 'on_shelf' ? '下架' : '上架' }}</button>
-        </template>
-      </CopyrightWorkCard>
-    </div>
-
-    <div v-if="!pending && !loadError && total > pageSize" class="pager">
-      <button class="btn quiet sm" type="button" :disabled="pageNum <= 1 || pending" @click="prevPage">上一页</button>
-      <span class="pager-info">第 {{ pageNum }} 页</span>
-      <button class="btn quiet sm" type="button" :disabled="pageNum * pageSize >= total || pending" @click="nextPage">下一页</button>
-    </div>
+    <WorkPager v-if="!loadError && list.length" :page="pageNum" :page-count="pageCount" :disabled="pending" label="版权资产" @update:page="loadPage">
+      <div class="worklist">
+        <CopyrightWorkCard v-for="item in list" :key="item.workId" :title="item.title || ('作品#' + item.workId)" :cover="worksForCovers.find(w => w.workId === item.workId)?.cover" :status="shelfStatusLabel(item.status)">
+          <p class="cost">作品类型：{{ workTypeLabel(item.workType) }}</p>
+          <p class="cost">题材：{{ item.genreName || '未分类' }}</p>
+          <p class="cost">作品编号：{{ item.workId }}</p>
+          <p class="cost">创建时间：{{ dateText(item.createTime) }}</p>
+          <template #actions>
+            <button class="btn quiet sm" type="button" @click="openDetail(item.workId)">详情</button>
+            <button class="btn quiet sm" type="button" @click="openHistory(item)">授权历史</button>
+            <button v-if="canToggleShelf(item)" class="btn sm" type="button" :disabled="busyWorkId !== null" @click="toggleShelf(item)">{{ item.status === 'on_shelf' ? '下架' : '上架' }}</button>
+          </template>
+        </CopyrightWorkCard>
+      </div>
+    </WorkPager>
 
     <PortalLayer v-model="detailVisible" title="版权资产详情" modal big>
       <LoadState :pending="detailPending" :error="detailError" :retry="() => openDetail(detail?.workId)" />
@@ -133,7 +123,10 @@ import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PortalLayer from '../../../components/PortalLayer.vue'
 import LoadState from '../../../components/LoadState.vue'
+import RightsFilters from '../RightsFilters.vue'
+import WorkPager from '../../../components/WorkPager.vue'
 import CopyrightWorkCard from './CopyrightWorkCard.vue'
+import { useCopyrightPage } from './useCopyrightPage.js'
 import { usePortal } from '../../../utils/portal.js'
 import { dateText } from '../../../utils/creator.js'
 import {
@@ -146,14 +139,13 @@ import {
 const { api, handleError } = usePortal()
 defineProps({ worksForCovers: { type: Array, default: () => [] } })
 
-const list = ref([])
-const total = ref(0)
-const pending = ref(false)
-const loadError = ref('')
 const statusFilter = ref('')
 const keyword = ref('')
-const pageNum = ref(1)
-const pageSize = 20
+const { list, pending, loadError, pageNum, pageCount, loadPage, load, reload } = useCopyrightPage(
+  params => api.value.listCopyrightAssets(params),
+  () => ({ status: statusFilter.value || undefined, keyword: keyword.value || undefined }),
+  handleError
+)
 const busyWorkId = ref(null)
 
 const detailVisible = ref(false)
@@ -181,45 +173,6 @@ function amountText(value) {
   const num = Number(value)
   if (!Number.isFinite(num)) return String(value)
   return num.toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
-}
-
-async function load() {
-  pending.value = true
-  loadError.value = ''
-  try {
-    const result = await api.value.listCopyrightAssets({
-      status: statusFilter.value || undefined,
-      keyword: keyword.value || undefined,
-      pageNum: pageNum.value,
-      pageSize
-    })
-    list.value = Array.isArray(result) ? result : (result?.list || result?.rows || [])
-    total.value = Number(result?.total ?? list.value.length) || 0
-  } catch (failure) {
-    list.value = []
-    total.value = 0
-    loadError.value = failure.message
-    await handleError(failure)
-  } finally {
-    pending.value = false
-  }
-}
-
-function reload() {
-  pageNum.value = 1
-  return load()
-}
-
-function prevPage() {
-  if (pageNum.value <= 1) return
-  pageNum.value -= 1
-  load()
-}
-
-function nextPage() {
-  if (pageNum.value * pageSize >= total.value) return
-  pageNum.value += 1
-  load()
 }
 
 async function openDetail(workId) {
@@ -303,6 +256,7 @@ async function toggleShelf(item) {
     if (detail.value?.workId === item.workId) detail.value.status = nextStatus
     const row = list.value.find(entry => entry.workId === item.workId)
     if (row) row.status = nextStatus
+    if (statusFilter.value) await load()
   } catch (failure) {
     await handleError(failure)
   } finally {
@@ -314,35 +268,7 @@ onMounted(load)
 </script>
 
 <style scoped>
-.assets-panel .sub-head {
-  display: flex; align-items: center; gap: 10px;
-  padding-bottom: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--rule, #eee);
-}
-.assets-panel .sub-head h3 { margin: 0; flex: 1; font-size: 15px }
-.assets-panel .count { color: var(--ink-3, #999); font-size: 12.5px }
 
-.assets-panel .toolbar {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
-  margin-bottom: 14px;
-}
-.assets-panel .toolbar-control {
-  box-sizing: border-box; height: 32px; margin: 0; padding: 0 10px;
-  font: inherit; font-size: 13px; line-height: 30px;
-  color: var(--ink, #333); background: var(--paper-2, #fff);
-  border: 1px solid var(--rule-2, #d9d9d9); border-radius: var(--radius, 4px);
-  vertical-align: middle;
-}
-.assets-panel .toolbar-control:focus {
-  outline: none; border-color: var(--indigo, #3d5a56);
-  box-shadow: 0 0 0 3px var(--indigo-wash, rgba(61, 90, 86, 0.12));
-}
-.assets-panel .toolbar-control:disabled { opacity: 0.6; cursor: not-allowed }
-.assets-panel select.toolbar-control { width: 148px; appearance: auto }
-.assets-panel input.toolbar-control.search { width: 200px; flex: 1; min-width: 140px; max-width: 260px }
-.assets-panel .toolbar-btn {
-  box-sizing: border-box; height: 32px; padding: 0 12px !important;
-  display: inline-flex; align-items: center; justify-content: center;
-}
 
 .assets-panel .tbl table { width: 100%; border-collapse: collapse }
 .assets-panel .tbl th, .assets-panel .tbl td {

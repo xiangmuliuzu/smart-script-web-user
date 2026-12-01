@@ -1,56 +1,45 @@
 <template>
   <div class="delivery-panel">
-    <div class="sub-head">
-      <h3>版权交割</h3>
-      <span class="count">{{ total }} 单</span>
-    </div>
-    <details class="list-filters">
-      <summary>筛选 / 搜索</summary>
-      <div class="toolbar">
-        <select v-model="roleFilter" class="toolbar-control" :disabled="pending" @change="reload">
-          <option value="">全部角色</option>
-          <option value="seller">我转出的</option>
-          <option value="buyer">我获得的</option>
-        </select>
-        <select v-model="statusFilter" class="toolbar-control status-filter" :disabled="pending" @change="reload">
-          <option value="">全部状态</option>
-          <option value="pending_upload">待卖方上传</option>
-          <option value="pending_confirm">等待买家收货</option>
-          <option value="completed">已完成</option>
-          <option value="cancelled">已取消</option>
-        </select>
-        <button class="btn quiet sm toolbar-btn" type="button" :disabled="pending" @click="reload">查询</button>
-      </div>
-    </details>
+    <RightsFilters>
+      <select v-model="roleFilter" class="toolbar-control" aria-label="交割角色" :disabled="pending" @change="reload">
+        <option value="">全部角色</option>
+        <option value="seller">我转出的</option>
+        <option value="buyer">我获得的</option>
+      </select>
+      <select v-model="statusFilter" class="toolbar-control" aria-label="交割状态" :disabled="pending" @change="reload">
+        <option value="">全部状态</option>
+        <option value="pending_upload">待卖方上传</option>
+        <option value="pending_confirm">等待买家收货</option>
+        <option value="completed">已完成</option>
+        <option value="cancelled">已取消</option>
+      </select>
+      <button class="btn quiet sm toolbar-btn" type="button" :disabled="pending" @click="reload">查询</button>
+    </RightsFilters>
 
     <LoadState
-      :pending="pending"
+      :pending="pending && !list.length"
       :error="loadError"
       :retry="load"
       :empty="!pending && !loadError && !list.length"
       empty-text="暂无交割记录。需走完交易流程并完成付款后，才会在此生成交割单。"
     />
 
-    <div v-if="!pending && !loadError && list.length" class="worklist">
-      <CopyrightWorkCard v-for="item in list" :key="item.deliveryId" :title="item.workTitle || ('作品#' + item.workId)" :cover="worksForCovers.find(w => w.workId === item.workId)?.cover" :status="deliveryStatusLabel(item.status)">
-        <p class="cost">交割单号：{{ item.deliveryNo || ('#' + item.deliveryId) }}</p>
-        <p class="cost">授权类型：{{ deliveryLicenseLabel(item.licenseType) }}</p>
-        <p class="cost">金额：{{ moneyYuan(item.amount) }}</p>
-        <p class="cost">买方：{{ item.buyerName || item.buyerId || '—' }}</p>
-        <p class="cost">卖方：{{ item.sellerName || item.sellerId || '—' }}</p>
-        <p class="cost">创建时间：{{ dateText(item.createTime) }}</p>
-        <p v-if="deliveryStatusDescription(item.status)" class="status-desc">{{ deliveryStatusDescription(item.status) }}</p>
-        <template #actions>
-          <button class="btn sm" :class="actionOf(item).primary ? '' : 'quiet'" type="button" @click="openDetail(item.deliveryId)">{{ actionOf(item).label }}</button>
-        </template>
-      </CopyrightWorkCard>
-    </div>
-
-    <div v-if="!pending && !loadError && total > pageSize" class="pager">
-      <button class="btn quiet sm" type="button" :disabled="pageNum <= 1 || pending" @click="prevPage">上一页</button>
-      <span class="pager-info">第 {{ pageNum }} 页</span>
-      <button class="btn quiet sm" type="button" :disabled="pageNum * pageSize >= total || pending" @click="nextPage">下一页</button>
-    </div>
+    <WorkPager v-if="!loadError && list.length" :page="pageNum" :page-count="pageCount" :disabled="pending" label="版权交割" @update:page="loadPage">
+      <div class="worklist">
+        <CopyrightWorkCard v-for="item in list" :key="item.deliveryId" :title="item.workTitle || ('作品#' + item.workId)" :cover="worksForCovers.find(w => w.workId === item.workId)?.cover" :status="deliveryStatusLabel(item.status)">
+          <p class="cost">交割单号：{{ item.deliveryNo || ('#' + item.deliveryId) }}</p>
+          <p class="cost">授权类型：{{ deliveryLicenseLabel(item.licenseType) }}</p>
+          <p class="cost">金额：{{ moneyYuan(item.amount) }}</p>
+          <p class="cost">买方：{{ item.buyerName || item.buyerId || '—' }}</p>
+          <p class="cost">卖方：{{ item.sellerName || item.sellerId || '—' }}</p>
+          <p class="cost">创建时间：{{ dateText(item.createTime) }}</p>
+          <p v-if="deliveryStatusDescription(item.status)" class="status-desc">{{ deliveryStatusDescription(item.status) }}</p>
+          <template #actions>
+            <button class="btn sm" :class="actionOf(item).primary ? '' : 'quiet'" type="button" @click="openDetail(item.deliveryId)">{{ actionOf(item).label }}</button>
+          </template>
+        </CopyrightWorkCard>
+      </div>
+    </WorkPager>
 
     <PortalLayer v-model="detailVisible" title="交割详情" modal big>
       <LoadState :pending="detailPending" :error="detailError" :retry="() => openDetail(detail?.deliveryId)" />
@@ -149,7 +138,10 @@ import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PortalLayer from '../../../components/PortalLayer.vue'
 import LoadState from '../../../components/LoadState.vue'
+import RightsFilters from '../RightsFilters.vue'
+import WorkPager from '../../../components/WorkPager.vue'
 import CopyrightWorkCard from './CopyrightWorkCard.vue'
+import { useCopyrightPage } from './useCopyrightPage.js'
 import { usePortal } from '../../../utils/portal.js'
 import { dateText, money } from '../../../utils/creator.js'
 import { avatarUrl } from '../../../utils/avatarUrl.js'
@@ -166,14 +158,13 @@ import {
 const { api, user, handleError } = usePortal()
 defineProps({ worksForCovers: { type: Array, default: () => [] } })
 
-const list = ref([])
-const total = ref(0)
-const pending = ref(false)
-const loadError = ref('')
-const pageNum = ref(1)
-const pageSize = 10
 const roleFilter = ref('')
 const statusFilter = ref('')
+const { list, pending, loadError, pageNum, pageCount, loadPage, load, reload } = useCopyrightPage(
+  params => api.value.listDeliveries(params),
+  () => ({ role: roleFilter.value || undefined, status: statusFilter.value || undefined }),
+  handleError
+)
 
 const detailVisible = ref(false)
 const detail = ref(null)
@@ -217,45 +208,6 @@ const fileSizeText = size => {
   if (n < 1024) return n + ' B'
   if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB'
   return (n / (1024 * 1024)).toFixed(1) + ' MB'
-}
-
-async function load() {
-  pending.value = true
-  loadError.value = ''
-  try {
-    const result = await api.value.listDeliveries({
-      role: roleFilter.value || undefined,
-      status: statusFilter.value || undefined,
-      pageNum: pageNum.value,
-      pageSize
-    })
-    list.value = Array.isArray(result) ? result : (result?.list || result?.rows || [])
-    total.value = Number(result?.total ?? list.value.length) || 0
-  } catch (failure) {
-    list.value = []
-    total.value = 0
-    loadError.value = failure.message
-    await handleError(failure)
-  } finally {
-    pending.value = false
-  }
-}
-
-function reload() {
-  pageNum.value = 1
-  return load()
-}
-
-function prevPage() {
-  if (pageNum.value <= 1) return
-  pageNum.value -= 1
-  load()
-}
-
-function nextPage() {
-  if (pageNum.value * pageSize >= total.value) return
-  pageNum.value += 1
-  load()
 }
 
 async function openDetail(deliveryId) {
@@ -384,34 +336,7 @@ onMounted(load)
 </script>
 
 <style scoped>
-.delivery-panel .sub-head {
-  display: flex; align-items: center; gap: 10px;
-  padding-bottom: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--rule, #eee);
-}
-.delivery-panel .sub-head h3 { margin: 0; flex: 1; font-size: 15px }
-.delivery-panel .count { color: var(--ink-3, #999); font-size: 12.5px }
 
-.delivery-panel .toolbar {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
-  margin-bottom: 14px;
-}
-.delivery-panel .toolbar-control {
-  box-sizing: border-box; height: 32px; margin: 0; padding: 0 10px;
-  font: inherit; font-size: 13px; line-height: 30px;
-  color: var(--ink, #333); background: var(--paper-2, #fff);
-  border: 1px solid var(--rule-2, #d9d9d9); border-radius: var(--radius, 4px);
-}
-.delivery-panel .toolbar-control:focus {
-  outline: none; border-color: var(--indigo, #3d5a56);
-  box-shadow: 0 0 0 3px var(--indigo-wash, rgba(61, 90, 86, 0.12));
-}
-.delivery-panel .toolbar-control:disabled { opacity: 0.6; cursor: not-allowed }
-.delivery-panel select.toolbar-control { width: 148px; appearance: auto }
-.delivery-panel select.toolbar-control.status-filter { width: 160px }
-.delivery-panel .toolbar-btn {
-  box-sizing: border-box; height: 32px; padding: 0 12px !important;
-  display: inline-flex; align-items: center; justify-content: center;
-}
 
 .delivery-panel .tbl table { width: 100%; border-collapse: collapse }
 .delivery-panel .tbl th, .delivery-panel .tbl td {

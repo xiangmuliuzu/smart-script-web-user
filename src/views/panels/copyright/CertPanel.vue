@@ -1,9 +1,5 @@
 <template>
   <div class="cert-panel">
-    <div class="sub-head">
-      <h3>电子证书</h3>
-      <span class="count">{{ total }} 份</span>
-    </div>
 
     <div class="source-tabs" role="tablist" aria-label="证书来源">
       <button
@@ -26,23 +22,21 @@
       >购买获得</button>
     </div>
 
-    <details class="list-filters">
-      <summary>筛选 / 搜索</summary>
-      <div class="toolbar">
-        <input
-          v-model.trim="keyword"
-          class="toolbar-control search"
-          type="search"
-          :placeholder="source === 'purchased' ? '搜索作品名 / 卖家 / 材料名' : '按作品名搜索'"
-          :disabled="pending"
-          @keydown.enter.prevent="load"
-        />
-        <button class="btn quiet sm toolbar-btn" type="button" :disabled="pending" @click="load">查询</button>
-      </div>
-    </details>
+    <RightsFilters>
+      <input
+        v-model.trim="keyword"
+        class="toolbar-control"
+        type="search"
+        aria-label="搜索电子证书"
+        :placeholder="source === 'purchased' ? '搜索作品名 / 卖家 / 材料名' : '按作品名搜索'"
+        :disabled="pending"
+        @keydown.enter.prevent="reload"
+      />
+      <button class="btn quiet sm toolbar-btn" type="button" :disabled="pending" @click="reload">查询</button>
+    </RightsFilters>
 
     <LoadState
-      :pending="pending"
+      :pending="pending && !list.length"
       :error="loadError"
       :retry="load"
       :empty="!pending && !loadError && !list.length"
@@ -51,51 +45,52 @@
         : '暂无电子证书，版权登记完成后会显示在这里'"
     />
 
-    <!-- 我申请的 -->
-    <div v-if="source === 'applied' && !pending && !loadError && list.length" class="worklist">
-      <CopyrightWorkCard
-        v-for="item in list"
-        :key="item.certId"
-        :title="item.workName || ('作品#' + item.workId)"
-        :cover="worksForCovers.find(w => w.workId === item.workId)?.cover"
-        :status="certStatusLabel(item.status)"
-      >
-        <p class="cost">证书编号：{{ item.certNo || '待生成' }}</p>
-        <p class="cost">著作权人：{{ item.userName || '—' }}</p>
-        <p class="cost">登记日期：{{ dateText(item.certTime || item.applyTime).slice(0, 10) }}</p>
-        <template #actions>
-          <button class="btn sm" type="button" @click="openDetail(item.certId)">查看证书</button>
-          <button v-if="isCertIssued(item)" class="btn quiet sm" type="button" :disabled="busy" @click="doDownload(item)">下载证书</button>
+    <WorkPager v-if="!loadError && list.length" :page="pageNum" :page-count="pageCount" :disabled="pending" label="电子证书" @update:page="loadPage">
+      <div class="worklist">
+        <template v-if="source === 'applied'">
+          <CopyrightWorkCard
+            v-for="item in list"
+            :key="item.certId"
+            :title="item.workName || ('作品#' + item.workId)"
+            :cover="worksForCovers.find(w => w.workId === item.workId)?.cover"
+            :status="certStatusLabel(item.status)"
+          >
+            <p class="cost">证书编号：{{ item.certNo || '待生成' }}</p>
+            <p class="cost">著作权人：{{ item.userName || '—' }}</p>
+            <p class="cost">登记日期：{{ dateText(item.certTime || item.applyTime).slice(0, 10) }}</p>
+            <template #actions>
+              <button class="btn sm" type="button" @click="openDetail(item.certId)">查看证书</button>
+              <button v-if="isCertIssued(item)" class="btn quiet sm" type="button" :disabled="busy" @click="doDownload(item)">下载证书</button>
+            </template>
+          </CopyrightWorkCard>
         </template>
-      </CopyrightWorkCard>
-    </div>
-
-    <!-- 购买获得 -->
-    <div v-if="source === 'purchased' && !pending && !loadError && list.length" class="worklist">
-      <CopyrightWorkCard
-        v-for="item in list"
-        :key="item.fileId"
-        :title="item.workTitle ? ('《' + item.workTitle + '》') : ('作品#' + (item.workId || ''))"
-        :cover="item.workCover || worksForCovers.find(w => w.workId === item.workId)?.cover"
-        status="购买获得"
-      >
-        <p class="cost">材料：{{ item.fileName || '未命名材料' }}</p>
-        <p class="cost">卖家：{{ item.sellerName || '—' }}</p>
-        <p class="cost">交割时间：{{ item.deliveryTime || '—' }}</p>
-        <p class="cost">订单号：{{ item.orderNo || (item.orderId ? ('#' + item.orderId) : '—') }}</p>
-        <template #actions>
-          <button class="btn sm" type="button" @click="openPurchasedPreview(item)">预览</button>
-          <a
-            class="btn quiet sm"
-            :href="resolveMedia(item.fileUrl)"
-            :download="item.fileName || 'copyright'"
-            target="_blank"
-            rel="noopener"
-            @click="onPurchasedDownloadClick(item, $event)"
-          >下载</a>
+        <template v-else>
+          <CopyrightWorkCard
+            v-for="item in list"
+            :key="item.fileId"
+            :title="item.workTitle ? ('《' + item.workTitle + '》') : ('作品#' + (item.workId || ''))"
+            :cover="item.workCover || worksForCovers.find(w => w.workId === item.workId)?.cover"
+            status="购买获得"
+          >
+            <p class="cost">材料：{{ item.fileName || '未命名材料' }}</p>
+            <p class="cost">卖家：{{ item.sellerName || '—' }}</p>
+            <p class="cost">交割时间：{{ item.deliveryTime || '—' }}</p>
+            <p class="cost">订单号：{{ item.orderNo || (item.orderId ? ('#' + item.orderId) : '—') }}</p>
+            <template #actions>
+              <button class="btn sm" type="button" @click="openPurchasedPreview(item)">预览</button>
+              <a
+                class="btn quiet sm"
+                :href="resolveMedia(item.fileUrl)"
+                :download="item.fileName || 'copyright'"
+                target="_blank"
+                rel="noopener"
+                @click="onPurchasedDownloadClick(item, $event)"
+              >下载</a>
+            </template>
+          </CopyrightWorkCard>
         </template>
-      </CopyrightWorkCard>
-    </div>
+      </div>
+    </WorkPager>
 
     <!-- 我申请的：证书详情 -->
     <PortalLayer v-model="detailVisible" title="电子证书详情" modal big>
@@ -155,7 +150,10 @@ import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import PortalLayer from '../../../components/PortalLayer.vue'
 import LoadState from '../../../components/LoadState.vue'
+import RightsFilters from '../RightsFilters.vue'
+import WorkPager from '../../../components/WorkPager.vue'
 import CopyrightWorkCard from './CopyrightWorkCard.vue'
+import { useCopyrightPage } from './useCopyrightPage.js'
 import { usePortal } from '../../../utils/portal.js'
 import { dateText } from '../../../utils/creator.js'
 import { mediaUrl } from '../../../utils/avatarUrl.js'
@@ -168,12 +166,15 @@ const { api, handleError } = usePortal()
 defineProps({ worksForCovers: { type: Array, default: () => [] } })
 
 const source = ref('applied') // applied | purchased
-const list = ref([])
-const total = ref(0)
-const pending = ref(false)
-const loadError = ref('')
 const busy = ref(false)
 const keyword = ref('')
+const { list, pending, loadError, pageNum, pageCount, loadPage, load, reload } = useCopyrightPage(
+  ({ source, keyword, ...params }) => source === 'purchased'
+    ? api.value.listBuyerCopyrights({ ...params, keyword })
+    : api.value.listCopyrightCerts({ ...params, workName: keyword }),
+  () => ({ source: source.value, keyword: keyword.value || undefined }),
+  handleError
+)
 
 const detailVisible = ref(false)
 const detail = ref(null)
@@ -193,43 +194,12 @@ function switchSource(next) {
   if (source.value === next) return
   source.value = next
   keyword.value = ''
-  load()
-}
-
-async function load() {
-  pending.value = true
-  loadError.value = ''
-  try {
-    if (source.value === 'purchased') {
-      const result = await api.value.listBuyerCopyrights({
-        keyword: keyword.value || undefined,
-        pageNum: 1,
-        pageSize: 50
-      })
-      list.value = Array.isArray(result) ? result : (result?.list || result?.rows || [])
-      total.value = Number(result?.total ?? list.value.length) || 0
-    } else {
-      const result = await api.value.listCopyrightCerts({
-        workName: keyword.value || undefined,
-        pageNum: 1,
-        pageSize: 50
-      })
-      list.value = Array.isArray(result) ? result : (result?.list || result?.rows || [])
-      total.value = Number(result?.total ?? list.value.length) || 0
-    }
-  } catch (failure) {
-    loadError.value = failure.message
-    list.value = []
-    total.value = 0
-    await handleError(failure)
-  } finally {
-    pending.value = false
-  }
+  reload()
 }
 
 async function openDetail(certId) {
   if (!certId) return
-  source.value = 'applied'
+  switchSource('applied')
   detailVisible.value = true
   detailPending.value = true
   detailError.value = ''
@@ -339,7 +309,6 @@ function onPurchasedDownloadClick(item, event) {
 
 /** 供申请详情跳转证书时调用 */
 async function openById(certId) {
-  source.value = 'applied'
   await openDetail(certId)
 }
 
@@ -348,12 +317,6 @@ onMounted(load)
 </script>
 
 <style scoped>
-.cert-panel .sub-head {
-  display: flex; align-items: center; gap: 10px;
-  padding-bottom: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--rule, #eee);
-}
-.cert-panel .sub-head h3 { margin: 0; flex: 1; font-size: 15px }
-.cert-panel .count { color: var(--ink-3, #999); font-size: 12.5px }
 
 .cert-panel .source-tabs {
   display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;
@@ -370,27 +333,6 @@ onMounted(load)
 }
 .cert-panel .source-tab:disabled { opacity: 0.6; cursor: not-allowed }
 
-.cert-panel .toolbar {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
-  margin-bottom: 14px;
-}
-.cert-panel .toolbar-control {
-  box-sizing: border-box; height: 32px; margin: 0; padding: 0 10px;
-  font: inherit; font-size: 13px; line-height: 30px;
-  color: var(--ink, #333); background: var(--paper-2, #fff);
-  border: 1px solid var(--rule-2, #d9d9d9); border-radius: var(--radius, 4px);
-  vertical-align: middle;
-}
-.cert-panel .toolbar-control:focus {
-  outline: none; border-color: var(--indigo, #3d5a56);
-  box-shadow: 0 0 0 3px var(--indigo-wash, rgba(61, 90, 86, 0.12));
-}
-.cert-panel .toolbar-control:disabled { opacity: 0.6; cursor: not-allowed }
-.cert-panel input.toolbar-control.search { width: 240px; flex: 1; min-width: 160px; max-width: 320px }
-.cert-panel .toolbar-btn {
-  box-sizing: border-box; height: 32px; padding: 0 12px !important;
-  display: inline-flex; align-items: center; justify-content: center;
-}
 
 .status-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500 }
 .tone-wait { background: #fdf6ec; color: #e6a23c }

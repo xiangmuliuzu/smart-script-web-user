@@ -26,17 +26,14 @@
       <button class="btn sm" :disabled="submitting">{{ submitting ? '提交中…' : '申请提现' }}</button>
     </form>
 
-    <div class="sub-head sub"><h3>提现记录</h3><span class="count">{{ total }} 条</span></div>
-    <details class="list-filters">
-      <summary>筛选 / 搜索</summary>
-      <div class="toolbar">
-        <select v-model="statusFilter" class="toolbar-control" :disabled="listPending" @change="reloadList">
-          <option value="">全部状态</option>
-          <option v-for="(label, key) in WITHDRAW_STATUS" :key="key" :value="key">{{ label }}</option>
-        </select>
-        <button class="btn quiet sm toolbar-btn" type="button" :disabled="listPending" @click="loadList">刷新</button>
-      </div>
-    </details>
+    <div class="sub-head sub"><h3>提现记录</h3></div>
+    <RightsFilters>
+      <select v-model="statusFilter" class="toolbar-control" aria-label="提现状态" :disabled="listPending" @change="reloadList">
+        <option value="">全部状态</option>
+        <option v-for="(label, key) in WITHDRAW_STATUS" :key="key" :value="key">{{ label }}</option>
+      </select>
+      <button class="btn quiet sm toolbar-btn" type="button" :disabled="listPending" @click="loadList">刷新</button>
+    </RightsFilters>
     <LoadState :pending="listPending" :error="listError" :retry="loadList" :empty="!listPending && !listError && !list.length" empty-text="暂无提现记录" />
     <div v-if="!listPending && !listError && list.length" class="tbl">
       <table>
@@ -86,6 +83,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import PortalLayer from '../../../components/PortalLayer.vue'
 import LoadState from '../../../components/LoadState.vue'
+import RightsFilters from '../RightsFilters.vue'
 import { usePortal } from '../../../utils/portal.js'
 import { dateText } from '../../../utils/creator.js'
 import {
@@ -276,15 +274,6 @@ onMounted(async () => {
 .bind-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--paper, #fafafa); border: 1px solid var(--rule, #eee); border-radius: 8px }
 .bind-text { margin: 0; font-size: 13px; color: var(--ink-2, #666) }
 .withdraw-panel .cost { margin: 0; color: var(--ink-3, #999); font-size: 12px }
-.withdraw-panel .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px }
-.withdraw-panel .toolbar-control {
-  box-sizing: border-box; height: 32px; margin: 0; padding: 0 10px;
-  font: inherit; font-size: 13px; line-height: 30px;
-  color: var(--ink, #333); background: var(--paper-2, #fff);
-  border: 1px solid var(--rule-2, #d9d9d9); border-radius: var(--radius, 4px);
-}
-.withdraw-panel select.toolbar-control { width: 128px; appearance: auto }
-.withdraw-panel .toolbar-btn { box-sizing: border-box; height: 32px; padding: 0 12px !important; display: inline-flex; align-items: center }
 .withdraw-panel .tbl table { width: 100%; border-collapse: collapse }
 .withdraw-panel .tbl th, .withdraw-panel .tbl td { padding: 12px 10px; border-bottom: 1px solid var(--rule, #eee); text-align: left; vertical-align: top }
 .withdraw-panel .tbl th { font-size: 12px; color: var(--ink-3, #999); font-weight: 500 }

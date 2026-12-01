@@ -30,12 +30,12 @@ function closeOnAction(event) {
 </script>
 
 <style scoped>
-.copyright-card { display: grid; grid-template-columns: clamp(62px, 32%, 108px) minmax(0, 1fr); gap: 12px; min-height: 164px; padding: 12px; background: color-mix(in srgb, var(--paper-2) 60%, var(--ochre-w)); border: 1px solid var(--rule); border-radius: var(--card-radius); }
+.copyright-card { display: grid; grid-template-columns: clamp(62px, 32%, 108px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 12px; min-width: 0; padding: 12px; background: color-mix(in srgb, var(--paper-2) 60%, var(--ochre-w)); border: 1px solid var(--rule); border-radius: var(--card-radius); }
 .copyright-card:hover, .copyright-card:focus-within { border-color: var(--rule-2); }
 .cover { position: relative; display: grid; place-items: center; align-self: start; width: 100%; aspect-ratio: 3 / 4; border-radius: var(--radius); overflow: hidden; background: #e9e5da; color: rgba(27, 26, 24, .18); font: 32px var(--serif); }
 .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.content { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; column-gap: 8px; }
-.card-info { overflow-wrap: anywhere; }
+.content { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); column-gap: 8px; }
+.card-info { overflow-wrap: anywhere; overflow: auto; scrollbar-width: thin; }
 .content :deep(p) { margin: 4px 0 0; line-height: 1.45; }
 .title-row { grid-column: 1 / -1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
 .title-row h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }

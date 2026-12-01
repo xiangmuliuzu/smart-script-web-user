@@ -14,17 +14,14 @@
     </div>
 
     <template v-if="view === 'settle'">
-      <details class="list-filters">
-        <summary>筛选 / 搜索</summary>
-        <div class="toolbar">
-          <select v-model="settleStatus" class="toolbar-control" :disabled="listPending" @change="reloadList">
-            <option value="pending">待确认</option>
-            <option value="confirmed">已入账</option>
-            <option value="">全部</option>
-          </select>
-          <button class="btn quiet sm toolbar-btn" type="button" :disabled="listPending" @click="loadList">刷新</button>
-        </div>
-      </details>
+      <RightsFilters>
+        <select v-model="settleStatus" class="toolbar-control" aria-label="结算状态" :disabled="listPending" @change="reloadList">
+          <option value="pending">待确认</option>
+          <option value="confirmed">已入账</option>
+          <option value="">全部</option>
+        </select>
+        <button class="btn quiet sm toolbar-btn" type="button" :disabled="listPending" @click="loadList">刷新</button>
+      </RightsFilters>
       <LoadState :pending="listPending" :error="listError" :retry="loadList" :empty="!listPending && !listError && !list.length" empty-text="暂无结算记录" />
       <div v-if="!listPending && !listError && list.length" class="tbl">
         <table>
@@ -62,22 +59,19 @@
     </template>
 
     <template v-else>
-      <details class="list-filters">
-        <summary>筛选 / 搜索</summary>
-        <div class="toolbar">
-          <select v-model="billType" class="toolbar-control" :disabled="listPending" @change="reloadList">
-            <option value="">全部</option>
-            <option value="income">收入</option>
-            <option value="withdraw">提现</option>
-          </select>
-          <select v-model="period" class="toolbar-control" :disabled="statsPending" @change="loadStats">
-            <option value="week">本周</option>
-            <option value="month">本月</option>
-            <option value="year">本年</option>
-          </select>
-          <button class="btn quiet sm toolbar-btn" type="button" :disabled="listPending" @click="loadList">刷新</button>
-        </div>
-      </details>
+      <RightsFilters>
+        <select v-model="billType" class="toolbar-control" aria-label="账单类型" :disabled="listPending" @change="reloadList">
+          <option value="">全部</option>
+          <option value="income">收入</option>
+          <option value="withdraw">提现</option>
+        </select>
+        <select v-model="period" class="toolbar-control" aria-label="统计周期" :disabled="statsPending" @change="loadStats">
+          <option value="week">本周</option>
+          <option value="month">本月</option>
+          <option value="year">本年</option>
+        </select>
+        <button class="btn quiet sm toolbar-btn" type="button" :disabled="listPending" @click="loadList">刷新</button>
+      </RightsFilters>
       <div v-if="stats" class="period-stats">
         <span>收入合计 {{ yuanText(stats.incomeAmount) }}</span>
         <span>提现合计 {{ yuanText(stats.withdrawAmount) }}</span>
@@ -189,6 +183,7 @@ import { onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PortalLayer from '../../../components/PortalLayer.vue'
 import LoadState from '../../../components/LoadState.vue'
+import RightsFilters from '../RightsFilters.vue'
 import { usePortal } from '../../../utils/portal.js'
 import { dateText } from '../../../utils/creator.js'
 import {
@@ -361,15 +356,6 @@ onMounted(async () => {
   color: var(--ink-2, #666); cursor: pointer; font: inherit; font-size: 14px;
 }
 .sub-tabs button[aria-selected='true'] { border-bottom-color: var(--indigo, #2c4a52); color: var(--ink, #333); font-weight: 500 }
-.settle-panel .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px }
-.settle-panel .toolbar-control {
-  box-sizing: border-box; height: 32px; margin: 0; padding: 0 10px;
-  font: inherit; font-size: 13px; line-height: 30px;
-  color: var(--ink, #333); background: var(--paper-2, #fff);
-  border: 1px solid var(--rule-2, #d9d9d9); border-radius: var(--radius, 4px);
-}
-.settle-panel select.toolbar-control { width: 128px; appearance: auto }
-.settle-panel .toolbar-btn { box-sizing: border-box; height: 32px; padding: 0 12px !important; display: inline-flex; align-items: center }
 .period-stats { display: flex; flex-wrap: wrap; gap: 16px; margin: -4px 0 14px; font-size: 13px; color: var(--ink-2, #666) }
 .settle-panel .tbl table { width: 100%; border-collapse: collapse }
 .settle-panel .tbl th, .settle-panel .tbl td { padding: 12px 10px; border-bottom: 1px solid var(--rule, #eee); text-align: left; vertical-align: top }

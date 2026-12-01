@@ -1,15 +1,15 @@
 <template>
   <div class="work-pager">
-    <div ref="frame" class="work-pager-frame">
-      <button type="button" class="page-arrow" aria-label="上一页作品" :disabled="page <= 1" @click="go(page - 1)"><el-icon><ArrowLeft /></el-icon></button>
+    <div ref="frame" class="work-pager-frame" :aria-busy="disabled">
+      <button type="button" class="page-arrow" :aria-label="'上一页' + label" :disabled="disabled || page <= 1" @click="go(page - 1)"><el-icon><ArrowLeft /></el-icon></button>
       <div class="work-page-stage">
         <Transition :name="direction" @before-leave="hidePrevious">
           <div :key="page" class="work-page-content"><slot /></div>
         </Transition>
       </div>
-      <button type="button" class="page-arrow" aria-label="下一页作品" :disabled="page >= pageCount" @click="go(page + 1)"><el-icon><ArrowRight /></el-icon></button>
+      <button type="button" class="page-arrow" :aria-label="'下一页' + label" :disabled="disabled || page >= pageCount" @click="go(page + 1)"><el-icon><ArrowRight /></el-icon></button>
     </div>
-    <el-pagination class="work-page-numbers" aria-label="作品分页" :current-page="page" :page-count="pageCount" :pager-count="5" layout="prev, pager, next" @update:current-page="go" />
+    <el-pagination class="work-page-numbers" :aria-label="label + '分页'" :current-page="page" :page-count="pageCount" :disabled="disabled" :pager-count="5" layout="prev, pager, next" @update:current-page="go" />
   </div>
 </template>
 
@@ -17,13 +17,18 @@
 import { nextTick, ref } from 'vue'
 import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
 
-const props = defineProps({ page: { type: Number, required: true }, pageCount: { type: Number, required: true } })
+const props = defineProps({
+  page: { type: Number, required: true },
+  pageCount: { type: Number, required: true },
+  label: { type: String, default: '作品' },
+  disabled: Boolean
+})
 const emit = defineEmits(['update:page'])
 const direction = ref('page-forward')
 const frame = ref(null)
 
 async function go(target) {
-  if (target < 1 || target > props.pageCount || target === props.page) return
+  if (props.disabled || target < 1 || target > props.pageCount || target === props.page) return
   direction.value = target > props.page ? 'page-forward' : 'page-back'
   emit('update:page', target)
   await nextTick()

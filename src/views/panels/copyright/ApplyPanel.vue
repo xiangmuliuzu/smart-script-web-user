@@ -1,44 +1,41 @@
 <template>
   <div class="apply-panel">
-    <div class="sub-head">
-      <h3>我的申请</h3>
-      <span class="count">{{ total }} 条</span>
-      <button class="btn sm" :disabled="busy" @click="openCreate">发起申请</button>
-    </div>
-    <details class="list-filters">
-      <summary>筛选 / 搜索</summary>
-      <div class="toolbar">
-        <select v-model="statusFilter" class="toolbar-control" :disabled="pending" @change="load">
-          <option v-for="item in APPLY_STATUS_FILTERS" :key="item.value || 'all'" :value="item.value">{{ item.label }}</option>
-        </select>
-        <input v-model.trim="workName" class="toolbar-control search" type="search" placeholder="按作品名搜索" :disabled="pending" @keydown.enter.prevent="load" />
-        <button class="btn quiet sm toolbar-btn" type="button" :disabled="pending" @click="load">查询</button>
-      </div>
-    </details>
+    <RightsFilters>
+      <select v-model="statusFilter" class="toolbar-control" aria-label="申请状态" :disabled="pending" @change="reload">
+        <option v-for="item in APPLY_STATUS_FILTERS" :key="item.value || 'all'" :value="item.value">{{ item.label }}</option>
+      </select>
+      <input v-model.trim="workName" class="toolbar-control" type="search" aria-label="搜索版权申请" placeholder="按作品名搜索" :disabled="pending" @keydown.enter.prevent="reload" />
+      <button class="btn quiet sm toolbar-btn" type="button" :disabled="pending" @click="reload">查询</button>
+      <template #actions>
+        <button class="btn sm" type="button" :disabled="busy" @click="openCreate">发起申请</button>
+      </template>
+    </RightsFilters>
 
-    <LoadState :pending="pending" :error="loadError" :retry="load" :empty="!pending && !loadError && !list.length" empty-text="暂无版权申请记录">
+    <LoadState :pending="pending && !list.length" :error="loadError" :retry="load" :empty="!pending && !loadError && !list.length" empty-text="暂无版权申请记录">
       <button class="btn sm" :disabled="busy" @click="openCreate">立即申请</button>
     </LoadState>
 
-    <div v-if="!pending && !loadError && list.length" class="worklist">
-      <CopyrightWorkCard v-for="item in list" :key="listItemKey(item)" :title="item.workName || ('作品#' + item.workId)" :cover="item.workCoverUrl || worksForCovers.find(w => w.workId === item.workId)?.cover" :status="applyStatusLabelOf(item)">
-        <p class="cost">作品类型：{{ workTypeLabel(item.workType) }}</p>
-        <p v-if="item.centerName" class="cost">版权中心：{{ item.centerName }}</p>
-        <p class="cost">{{ canPay(item) ? '支付单号' : '申请编号' }}：{{ item.applyNo || '—' }}</p>
-        <p v-if="item.feeAmount != null" class="cost fee-tip">应付登记费：{{ formatFeeAmount(item.feeAmount) }}</p>
-        <p class="cost">提交时间：{{ dateText(item.submitTime || item.createTime) }}</p>
-        <p v-if="supplementDeadlineText(item)" class="cost">补正截止：{{ dateText(supplementDeadlineText(item)) }}</p>
-        <p v-if="canSupplement(item)" class="cost reject-tip">{{ applyStatusDescription(item) }}</p>
-        <p v-else-if="canPay(item)" class="cost reject-tip">{{ applyStatusDescription(item) }}</p>
-        <p v-else-if="resolveApplyStatus(item) === 'rejected' && item.rejectReason" class="cost reject-tip">{{ item.rejectReason }}</p>
-        <template #actions>
-          <button v-if="canPay(item)" class="btn sm" type="button" @click="openPay(item)">去付款 {{ formatFeeAmount(item.feeAmount) }}</button>
-          <button v-else class="btn quiet sm" type="button" @click="openDetail(item.applyId)">查看申请</button>
-          <button v-if="canSupplement(item)" class="btn sm" type="button" @click="openDetail(item.applyId)">去补正</button>
-          <button v-if="canResubmit(item)" class="btn sm" type="button" @click="openResubmit(item)">重新提交</button>
-        </template>
-      </CopyrightWorkCard>
-    </div>
+    <WorkPager v-if="!loadError && list.length" :page="pageNum" :page-count="pageCount" :disabled="pending" label="版权申请" @update:page="loadPage">
+      <div class="worklist">
+        <CopyrightWorkCard v-for="item in list" :key="listItemKey(item)" :title="item.workName || ('作品#' + item.workId)" :cover="item.workCoverUrl || worksForCovers.find(w => w.workId === item.workId)?.cover" :status="applyStatusLabelOf(item)">
+          <p class="cost">作品类型：{{ workTypeLabel(item.workType) }}</p>
+          <p v-if="item.centerName" class="cost">版权中心：{{ item.centerName }}</p>
+          <p class="cost">{{ canPay(item) ? '支付单号' : '申请编号' }}：{{ item.applyNo || '—' }}</p>
+          <p v-if="item.feeAmount != null" class="cost fee-tip">应付登记费：{{ formatFeeAmount(item.feeAmount) }}</p>
+          <p class="cost">提交时间：{{ dateText(item.submitTime || item.createTime) }}</p>
+          <p v-if="supplementDeadlineText(item)" class="cost">补正截止：{{ dateText(supplementDeadlineText(item)) }}</p>
+          <p v-if="canSupplement(item)" class="cost reject-tip">{{ applyStatusDescription(item) }}</p>
+          <p v-else-if="canPay(item)" class="cost reject-tip">{{ applyStatusDescription(item) }}</p>
+          <p v-else-if="resolveApplyStatus(item) === 'rejected' && item.rejectReason" class="cost reject-tip">{{ item.rejectReason }}</p>
+          <template #actions>
+            <button v-if="canPay(item)" class="btn sm" type="button" @click="openPay(item)">去付款 {{ formatFeeAmount(item.feeAmount) }}</button>
+            <button v-else class="btn quiet sm" type="button" @click="openDetail(item.applyId)">查看申请</button>
+            <button v-if="canSupplement(item)" class="btn sm" type="button" @click="openDetail(item.applyId)">去补正</button>
+            <button v-if="canResubmit(item)" class="btn sm" type="button" @click="openResubmit(item)">重新提交</button>
+          </template>
+        </CopyrightWorkCard>
+      </div>
+    </WorkPager>
 
     <!-- 发起 / 重新提交 -->
     <PortalLayer v-model="formVisible" :title="resubmitId ? '重新提交申请' : '发起版权申请'" modal big size="min(700px, 94vw)" :before-close="closeForm">
@@ -272,7 +269,10 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PortalLayer from '../../../components/PortalLayer.vue'
 import LoadState from '../../../components/LoadState.vue'
+import RightsFilters from '../RightsFilters.vue'
+import WorkPager from '../../../components/WorkPager.vue'
 import CopyrightWorkCard from './CopyrightWorkCard.vue'
+import { useCopyrightPage } from './useCopyrightPage.js'
 import { usePortal } from '../../../utils/portal.js'
 import { dateText, validateFile } from '../../../utils/creator.js'
 import { mediaUrl, decodeTextBuffer } from '../../../utils/avatarUrl.js'
@@ -290,13 +290,14 @@ const emit = defineEmits(['open-cert'])
 defineProps({ worksForCovers: { type: Array, default: () => [] } })
 const { api, handleError } = usePortal()
 
-const list = ref([])
-const total = ref(0)
-const pending = ref(false)
-const loadError = ref('')
 const busy = ref(false)
 const statusFilter = ref('')
 const workName = ref('')
+const { list, pending, loadError, pageNum, pageCount, loadPage, load, reload } = useCopyrightPage(
+  params => api.value.listCopyrightApplications(params),
+  () => ({ status: statusFilter.value || undefined, workName: workName.value || undefined }),
+  handleError
+)
 
 const works = ref([])
 const worksLoading = ref(false)
@@ -389,26 +390,6 @@ const previewLoading = ref(false)
 const previewError = ref('')
 const previewSrc = computed(() => mediaUrl(previewRaw.value))
 const previewKind = computed(() => materialKind(previewRaw.value))
-
-async function load() {
-  pending.value = true
-  loadError.value = ''
-  try {
-    const result = await api.value.listCopyrightApplications({
-      status: statusFilter.value || undefined,
-      workName: workName.value || undefined,
-      pageNum: 1,
-      pageSize: 50
-    })
-    list.value = Array.isArray(result) ? result : (result?.list || result?.rows || [])
-    total.value = Number(result?.total ?? list.value.length) || 0
-  } catch (failure) {
-    loadError.value = failure.message
-    await handleError(failure)
-  } finally {
-    pending.value = false
-  }
-}
 
 function copyrightPollInterval() {
   return isRealtimeConnected() ? POLL_CONNECTED_MS : POLL_DISCONNECTED_MS
@@ -909,36 +890,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.apply-panel .sub-head {
-  display: flex; align-items: center; gap: 10px;
-  padding-bottom: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--rule, #eee);
-}
-.apply-panel .sub-head h3 { margin: 0; flex: 1; font-size: 15px }
-.apply-panel .sub-head .count { color: var(--ink-3, #999); font-size: 12.5px }
-.apply-panel .sub-head.sub { margin-top: 18px; border-bottom: 0; padding-bottom: 0 }
-
-.apply-panel .toolbar {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
-  margin-bottom: 14px;
-}
-.apply-panel .toolbar-control {
-  box-sizing: border-box; height: 32px; margin: 0; padding: 0 10px;
-  font: inherit; font-size: 13px; line-height: 30px;
-  color: var(--ink, #333); background: var(--paper-2, #fff);
-  border: 1px solid var(--rule-2, #d9d9d9); border-radius: var(--radius, 4px);
-  vertical-align: middle;
-}
-.apply-panel .toolbar-control:focus {
-  outline: none; border-color: var(--indigo, #3d5a56);
-  box-shadow: 0 0 0 3px var(--indigo-wash, rgba(61, 90, 86, 0.12));
-}
-.apply-panel .toolbar-control:disabled { opacity: 0.6; cursor: not-allowed }
-.apply-panel select.toolbar-control { width: 128px; appearance: auto }
-.apply-panel input.toolbar-control.search { width: 200px; flex: 1; min-width: 140px; max-width: 260px }
-.apply-panel .toolbar-btn {
-  box-sizing: border-box; height: 32px; padding: 0 12px !important;
-  display: inline-flex; align-items: center; justify-content: center;
-}
+.apply-panel .sub-head.sub { align-items: center; margin: 18px 0 12px; border-bottom: 0; padding-bottom: 0; }
+.apply-panel .sub-head.sub h3 { margin: 0; flex: 1; font-size: 15px; }
 
 .apply-panel .tbl table { width: 100%; border-collapse: collapse }
 .apply-panel .tbl th, .apply-panel .tbl td { padding: 12px 10px; border-bottom: 1px solid var(--rule, #eee); text-align: left; vertical-align: top }
