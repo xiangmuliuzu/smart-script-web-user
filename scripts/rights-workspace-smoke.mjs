@@ -67,6 +67,14 @@ try {
     assert.ok(dialogBox.width <= 702 && dialogBox.width <= viewport.width * 0.95 + 2, JSON.stringify({ dialogBox, viewport }))
     assert.ok(bodyBox.width - formBox.width <= 60, JSON.stringify({ bodyBox, formBox }))
     assert.ok(Math.abs((formBox.x - bodyBox.x) - (bodyBox.x + bodyBox.width - formBox.x - formBox.width)) < 2)
+    const paymentLabelOffset = await application.getByRole('button', { name: '去支付', exact: true }).evaluate(button => {
+      const label = document.createRange()
+      label.selectNodeContents(button)
+      const bounds = label.getBoundingClientRect()
+      const box = button.getBoundingClientRect()
+      return bounds.left + bounds.width / 2 - (box.left + box.width / 2)
+    })
+    assert.ok(Math.abs(paymentLabelOffset) < 2, JSON.stringify({ viewport, paymentLabelOffset }))
     await application.locator('.el-dialog__headerbtn').click()
     const grid = page.locator('.rights-panel .work-page-content:not([inert]) .worklist')
     const cards = grid.locator('.copyright-card')
@@ -118,6 +126,19 @@ try {
       const details = page.getByRole('dialog', { name: detail, exact: true })
       await details.waitFor()
       await details.getByRole('heading', { name: '归途列车', exact: true }).waitFor()
+      if (tab === '版权交割') {
+        const style = await details.evaluate(el => {
+          const dialog = el.querySelector('.delivery-detail-dialog') || el
+          const header = getComputedStyle(dialog.querySelector('.el-dialog__header'))
+          const rows = getComputedStyle(dialog.querySelector('.detail-rows'))
+          const surface = getComputedStyle(dialog)
+          return { background: surface.backgroundImage, radius: parseFloat(surface.borderTopLeftRadius), headerBorder: header.borderBottomWidth, columns: rows.gridTemplateColumns.split(' ').length }
+        })
+        assert.ok(style.background.startsWith('linear-gradient(') && style.radius >= 12)
+        assert.equal(style.headerBorder, '0px')
+        assert.equal(style.columns, viewport.width > 620 ? 2 : 1)
+        assert.ok(await details.getByRole('button', { name: '提交交割材料' }).isVisible())
+      }
       await details.locator('.el-dialog__headerbtn').click()
     }
     await page.getByRole('tab', { name: '电子证书', exact: true }).click()

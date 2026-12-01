@@ -136,7 +136,7 @@
 
         <p v-if="realNameTip" class="note bad">{{ realNameTip }}</p>
         <p v-if="formError" class="note bad" role="alert">{{ formError }}</p>
-        <button class="btn" :disabled="formBusy || feeLoading || !feeQuote">
+        <button class="btn" type="submit" :disabled="formBusy || feeLoading || !feeQuote">
           {{ formBusy ? '提交中…' : submitButtonText }}
         </button>
       </form>
@@ -931,6 +931,7 @@ onUnmounted(() => {
 .supplement-card textarea { display: block; width: 100%; box-sizing: border-box }
 
 .apply-form { display: grid; gap: 18px; width: 100%; max-width: 640px; margin: 0 auto }
+.apply-form > button[type='submit'] { justify-content: center }
 .apply-form .field { display: flex; flex-direction: column; gap: 8px; margin: 0 }
 .apply-form .field-label { font-size: 13px; color: var(--ink-2, #666) }
 .apply-form .field > input:not([type='file']),

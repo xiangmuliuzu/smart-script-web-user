@@ -8,7 +8,9 @@
       <button type="button" class="btn quiet detail-icon-button" aria-label="删除作品" title="删除作品" :disabled="!canCreate" @click="deleteVisible = true">
         <el-icon aria-hidden="true"><Delete /></el-icon>
       </button>
-      <button class="btn settings-btn" :disabled="!editable" @click="settingsVisible = true"><el-icon><Setting /></el-icon>作品设置</button>
+      <button type="button" class="btn settings-btn detail-icon-button" aria-label="作品设置" title="作品设置" :disabled="!editable" @click="settingsVisible = true">
+        <el-icon aria-hidden="true"><Setting /></el-icon>
+      </button>
     </div>
   </div>
   <LoadState :pending="pending" :error="error" :retry="load" />

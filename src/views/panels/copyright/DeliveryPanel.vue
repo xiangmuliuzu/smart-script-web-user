@@ -41,21 +41,19 @@
       </div>
     </WorkPager>
 
-    <PortalLayer v-model="detailVisible" title="交割详情" modal big>
+    <PortalLayer v-model="detailVisible" title="交割详情" class="delivery-detail-dialog" modal>
       <LoadState :pending="detailPending" :error="detailError" :retry="() => openDetail(detail?.deliveryId)" />
       <template v-if="detail && !detailPending && !detailError">
         <div class="detail-hero">
-          <div>
+          <div class="detail-heading">
             <h3>{{ detail.workTitle || ('作品#' + detail.workId) }}</h3>
-            <p class="cost">{{ detail.deliveryNo || ('交割#' + detail.deliveryId) }}</p>
-            <p>
-              <span class="status-tag" :class="'tone-' + deliveryStatusTone(detail.status)">{{ deliveryStatusLabel(detail.status) }}</span>
-            </p>
-            <p v-if="deliveryStatusDescription(detail.status)" class="status-desc">{{ deliveryStatusDescription(detail.status) }}</p>
+            <span class="status-tag" :class="'tone-' + deliveryStatusTone(detail.status)">{{ deliveryStatusLabel(detail.status) }}</span>
           </div>
+          <p class="cost">{{ detail.deliveryNo || ('交割#' + detail.deliveryId) }}</p>
+          <p v-if="deliveryStatusDescription(detail.status)" class="status-desc">{{ deliveryStatusDescription(detail.status) }}</p>
         </div>
 
-        <ul class="rows detail-rows">
+        <ul class="detail-rows">
           <li><span class="k">订单号</span><span class="v muted">{{ detail.orderNo || detail.orderId || '—' }}</span></li>
           <li><span class="k">授权类型</span><span class="v muted">{{ deliveryLicenseLabel(detail.licenseType) }}</span></li>
           <li><span class="k">交易金额</span><span class="v muted">{{ moneyYuan(detail.amount) }}</span></li>
@@ -124,7 +122,7 @@
           </ol>
         </section>
 
-        <div class="action-bar">
+        <div v-if="canUpload || canConfirm" class="action-bar">
           <button v-if="canUpload" class="btn sm" type="button" :disabled="busy" @click="submitUpload">提交交割材料</button>
           <button v-if="canConfirm" class="btn sm" type="button" :disabled="busy" @click="doConfirm">确认收货</button>
         </div>
@@ -355,13 +353,33 @@ onMounted(load)
 .tone-warn { background: #fdf6ec; color: #e6a23c }
 .tone-off { background: var(--paper-3); color: var(--ink-3) }
 
-.detail-hero { margin-bottom: 12px }
-.detail-hero h3 { margin: 0 0 6px }
-.detail-rows { margin-top: 8px }
-.block {
-  margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rule, #eee);
+:global(.portal-modal.delivery-detail-dialog) {
+  background: linear-gradient(145deg, var(--ochre-w) 0%, var(--paper) 52%, var(--paper-2) 100%);
+  border-radius: var(--card-radius);
 }
-.block h4 { margin: 0 0 8px; font-size: 13px; color: var(--ink-2, #666); font-weight: 500 }
+:global(.portal-modal.delivery-detail-dialog .el-dialog__header) { background: transparent; border-bottom: 0; }
+:global(.portal-modal.delivery-detail-dialog .el-dialog__body) { padding: 0 clamp(14px, 3vw, 22px) 22px; }
+.detail-hero, .detail-rows, .block {
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--card-radius);
+  background: rgb(255 255 255 / 72%);
+}
+.detail-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.detail-heading h3 { margin: 0; font-size: 18px; color: var(--ink); overflow-wrap: anywhere; }
+.detail-rows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 20px;
+  margin: 12px 0 0;
+  list-style: none;
+}
+.detail-rows li { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; }
+.detail-rows .k { color: var(--ink-3); }
+.detail-rows .v { min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.block { margin-top: 12px; }
+.block h4 { margin: 0 0 8px; font-size: 14px; color: var(--ink); font-weight: 600; }
+@media (max-width: 620px) { .detail-rows { grid-template-columns: minmax(0, 1fr); } }
 .hint { margin: 0 0 10px; font-size: 12.5px; color: var(--ink-3, #999); line-height: 1.5 }
 .upload-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px }
 .hidden-input { display: none }
