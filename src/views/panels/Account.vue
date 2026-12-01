@@ -4,7 +4,7 @@
       <div class="sub-head"><h3>个人资料</h3><button v-if="!editing" type="button" class="btn quiet sm" :disabled="busy" @click="editing = true">修改</button></div>
       <div class="panel attached">
         <div class="row profile-avatar-row"><label class="avatar-picker" title="点击更换头像"><input type="file" accept="image/png,image/jpeg" aria-label="更换头像" :disabled="busy" @change="uploadAvatar($event.target.files[0]); $event.target.value = ''" /><el-avatar class="avatar profile-avatar" :size="48" :src="avatarUrl(profile.avatar)" alt="个人头像">{{ profile.nickname?.slice(0, 1) || '用' }}</el-avatar></label><b>{{ savedProfile.nickname || '未设置昵称' }}</b></div>
-        <form v-if="editing" @submit.prevent="save"><label class="field">笔名 / 昵称<input v-model="profile.nickname" maxlength="30" required /></label><label class="field">个人简介<input v-model="profile.bio" maxlength="500" /></label><p v-if="error" class="note bad" role="alert">{{ error }}</p><div class="profile-actions"><button class="btn sm" :disabled="busy">{{ busy ? '处理中…' : '保存修改' }}</button><button type="button" class="btn quiet sm" :disabled="busy" @click="cancelEdit">取消</button></div></form>
+        <form v-if="editing" @submit.prevent="save"><label class="field">笔名 / 昵称<input v-model="profile.nickname" maxlength="30" required /></label><label class="field">个人简介<textarea v-model="profile.bio" maxlength="200" rows="2"></textarea></label><p v-if="error" class="note bad" role="alert">{{ error }}</p><div class="profile-actions"><button class="btn sm" :disabled="busy">{{ busy ? '处理中…' : '保存修改' }}</button><button type="button" class="btn quiet sm" :disabled="busy" @click="cancelEdit">取消</button></div></form>
         <template v-else><p class="cost">{{ savedProfile.bio || '暂无个人简介' }}</p><p v-if="specialties" class="cost">擅长题材：{{ specialties }}</p><p v-if="error" class="note bad" role="alert">{{ error }}</p></template>
       </div>
       <div class="sub-head sub"><h3>实名认证</h3><span class="count">{{ realNameLabels[realName?.status] || '待确认' }}</span></div><div class="panel attached"><LoadState :pending="realNameLoading" :error="realNameError" :retry="loadRealName" /><template v-if="realName && !realNameError"><div class="note" :class="realName.status === 'APPROVED' ? 'good' : 'bad'">{{ realName.status === 'APPROVED' ? '实名认证已通过。' : realName.status === 'PENDING' ? '实名认证处理中，请耐心等待。' : realName.rejectReason || '未完成实名，无法申请版权、签署合同与提现。' }}</div><form v-if="['NOT_SUBMITTED', 'REJECTED'].includes(realName.status)" class="top-gap" @submit.prevent="verify"><label class="field">真实姓名<input v-model="identity.realName" autocomplete="off" maxlength="30" required /></label><label class="field">身份证号<input v-model="identity.idNumber" autocomplete="off" maxlength="18" required /></label><label class="field">身份证正面（人像面）<input type="file" accept="image/jpeg,image/png,image/gif,image/bmp" required @change="identity.front = $event.target.files[0]" /></label><label class="field">身份证反面（国徽面）<input type="file" accept="image/jpeg,image/png,image/gif,image/bmp" required @change="identity.back = $event.target.files[0]" /></label><p v-if="identityError" class="note bad" role="alert">{{ identityError }}</p><button class="btn sm" :disabled="verifying">{{ verifying ? '提交中…' : '提交认证' }}</button></form></template></div>
@@ -85,15 +85,21 @@ async function load() {
 async function loadRealName() { realNameLoading.value = true; realNameError.value = ''; try { realName.value = await api.value.getRealName() } catch (failure) { realNameError.value = failure.message; await handleError(failure) } finally { realNameLoading.value = false } }
 async function beforeClose(done) {
   if (busy.value || verifying.value || feedbackSending.value) return
-  if ((originalProfile.value && JSON.stringify(profile) !== originalProfile.value) || feedbackForm.content.trim() || feedbackForm.contact.trim() || identity.realName || identity.idNumber) { try { await ElMessageBox.confirm('还有未保存的资料或表单，确定离开？', '未保存的内容', { confirmButtonText: '离开', cancelButtonText: '继续编辑' }) } catch { return } }
-  identity.realName = ''; identity.idNumber = ''; done()
+  const profileDirty = editing.value && (profile.nickname !== (savedProfile.value.nickname || '') || profile.bio !== (savedProfile.value.bio || ''))
+  if (profileDirty || feedbackForm.content.trim() || feedbackForm.contact.trim() || identity.realName || identity.idNumber || identity.front || identity.back) { try { await ElMessageBox.confirm('还有未保存的资料或表单，确定离开？', '未保存的内容', { confirmButtonText: '离开', cancelButtonText: '继续编辑' }) } catch { return } }
+  cancelEdit()
+  Object.assign(identity, { realName: '', idNumber: '', front: null, back: null })
+  identityError.value = ''
+  Object.assign(feedbackForm, { category: 'BUG', content: '', contact: '' })
+  feedbackError.value = ''
+  done()
 }
 async function uploadAvatar(file) {
   if (!file || busy.value) return
   error.value = validateFile(file, ['png', 'jpg', 'jpeg'], 5)
   if (error.value) return
   busy.value = true
-  try { const result = await api.value.upload(file, 'avatar'); if (!result.url) throw new Error('头像上传响应缺少图片地址，请重试'); const saved = { ...savedProfile.value, avatar: result.url }; await api.value.saveProfile(saved); profile.avatar = result.url; originalProfile.value = JSON.stringify(saved); Object.assign(user.value, { avatar: result.url }); ElMessage.success('头像已更新') }
+  try { const result = await api.value.upload(file, 'avatar'); if (!result.url) throw new Error('头像上传响应缺少图片地址，请重试'); const saved = await api.value.saveProfile({ avatar: result.url }); profile.avatar = saved.avatar; originalProfile.value = JSON.stringify(saved); Object.assign(user.value, { avatar: saved.avatar }); ElMessage.success('头像已更新') }
   catch (failure) { error.value = failure.message; await handleError(failure) }
   finally { busy.value = false }
 }
@@ -101,9 +107,15 @@ function cancelEdit() { Object.assign(profile, savedProfile.value); error.value 
 async function save() {
   if (busy.value) return
   error.value = ''
-  if (!profile.nickname.trim()) { error.value = '请输入笔名 / 昵称'; return }
+  const name = profile.nickname.trim()
+  const description = profile.bio.trim()
+  const nickname = name === (savedProfile.value.nickname || '') ? undefined : name
+  const bio = description === (savedProfile.value.bio || '') ? undefined : description
+  if (nickname === '') { error.value = '请输入笔名 / 昵称'; return }
+  if (nickname && [...nickname].length > 15) { error.value = '笔名 / 昵称不能超过 15 个字符'; return }
+  if (nickname === undefined && bio === undefined) { cancelEdit(); return }
   busy.value = true
-  try { const result = await api.value.saveProfile(profile); Object.assign(profile, result); Object.assign(user.value, { nickname: profile.nickname, avatar: profile.avatar }); originalProfile.value = JSON.stringify(profile); editing.value = false; ElMessage.success('个人资料已保存') }
+  try { const result = await api.value.saveProfile({ nickname, bio }); Object.assign(profile, result); Object.assign(user.value, { nickname: profile.nickname, avatar: profile.avatar }); originalProfile.value = JSON.stringify(profile); editing.value = false; ElMessage.success('个人资料已保存') }
   catch (failure) { error.value = failure.message; await handleError(failure) }
   finally { busy.value = false }
 }
@@ -138,7 +150,13 @@ async function submitFeedback() {
   catch (failure) { feedbackError.value = failure.message; await handleError(failure) }
   finally { feedbackSending.value = false }
 }
-watch(tab, value => { if (value === 'feedback') loadFeedback() })
+watch([visible, tab], ([open, value]) => { if (open && value === 'feedback') loadFeedback() })
+watch(() => props.modelValue, open => {
+  if (!open) return
+  tab.value = props.initialTab || 'profile'
+  feedbackTab.value = 'submit'
+  helpOpen.value = false
+})
 watch(() => props.initialTab, value => { if (value) tab.value = value })
 onMounted(() => { load(); loadRealName(); if (tab.value === 'feedback') loadFeedback() })
 onUnmounted(() => { identity.realName = ''; identity.idNumber = ''; Object.assign(password, { oldPassword: '', newPassword: '', confirm: '' }) })

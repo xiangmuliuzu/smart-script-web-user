@@ -8,26 +8,30 @@
         <h1>任务广场</h1>
         <p class="head-desc">这里只展示平台已发布、等待接单的「征集中」任务，先到先得；你已接下的单在「我的任务」里看。</p>
       </div>
+      <button class="btn quiet search-toggle" type="button" aria-label="搜索与筛选" title="搜索与筛选" :aria-expanded="searchOpen" aria-controls="square-search" @click="searchOpen = !searchOpen">
+        <el-icon aria-hidden="true"><Search /></el-icon>
+      </button>
       <dl class="head-stats">
         <div><dt>可接单任务</dt><dd>{{ stats.availableCount ?? '—' }}</dd></div>
         <div><dt>今日新发布</dt><dd>{{ stats.todayNewCount ?? '—' }}</dd></div>
       </dl>
     </header>
 
-    <form class="square-filter" @submit.prevent="applyFilters">
+    <form v-show="searchOpen" id="square-search" class="square-filter" @submit.prevent="applyFilters">
       <div class="toolbar">
-        <label class="field search-field">搜索<input v-model="filters.keyword" type="search" placeholder="输入任务标题或任务编号" @keyup.enter="applyFilters"></label>
+        <label class="field search-field">搜索<input v-model="filters.keyword" type="search" placeholder="输入任务标题或任务编号"></label>
         <label class="field sort-field">排序
           <select v-model="filters.sort" @change="applyFilters">
             <option v-for="option in SORT_OPTIONS" :key="option.value" :value="option.value">{{ option.label }}</option>
           </select>
         </label>
-        <button class="filter-toggle" type="button" :aria-expanded="filterOpen" @click="filterOpen = !filterOpen">
+        <button class="btn sm search-submit" type="submit">搜索</button>
+        <button class="filter-toggle" type="button" :aria-expanded="filterOpen" aria-controls="square-advanced-filters" @click="filterOpen = !filterOpen">
           {{ filterOpen ? '收起筛选' : '筛选' }}<span v-if="filterCount" class="filter-tag">{{ filterCount }}</span>
         </button>
       </div>
 
-      <div v-if="filterOpen" class="filter-panel">
+      <div v-show="filterOpen" id="square-advanced-filters" class="filter-panel">
         <div class="filter-block genre-block">
           <p class="filter-label">题材</p>
           <div class="genre-pager">
@@ -90,6 +94,7 @@
 </template>
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { Search } from '@element-plus/icons-vue'
 import { usePortal } from '../../utils/portal.js'
 import LoadState from '../../components/LoadState.vue'
 import DemandTabs from '../../components/demand/DemandTabs.vue'
@@ -105,6 +110,7 @@ const pending = ref(false)
 const error = ref('')
 const stats = ref({})
 const filters = reactive({ keyword: '', genreId: null, taskType: null, budgetMinYuan: null, budgetMaxYuan: null, episodesMin: null, sort: 'created:desc' })
+const searchOpen = ref(false)
 const filterOpen = ref(false)
 const pageCount = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
 // 生效中的筛选条件数（题材/类型/预算/集数），供按钮角标与提示条
@@ -191,12 +197,14 @@ onMounted(async () => { await Promise.all([loadMeta(), load()]) })
 <style scoped>
 .demand-page { padding: 0 0 30px }
 
-/* 页头：左侧标题说明，右侧三项统计，用双线收口 */
-.square-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 36px; padding: 6px 0 18px; border-bottom: 2px solid var(--ink) }
+.square-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "copy search" "copy stats"; align-items: start; gap: 10px 24px; padding: 6px 0 18px; border-bottom: 2px solid var(--ink) }
+.head-copy { grid-area: copy }
+.search-toggle { grid-area: search; justify-self: end; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; font-size: 18px }
+.search-toggle[aria-expanded="true"] { background: var(--indigo-wash); color: var(--indigo) }
 .kicker { margin: 0 0 9px; font-size: 11.5px; letter-spacing: .22em; color: var(--ink-3) }
 .square-head h1 { font-size: 30px; line-height: 1.2; letter-spacing: .06em }
 .head-desc { margin: 9px 0 0; max-width: 56ch; font-size: 13.5px; line-height: 1.75; color: var(--ink-2) }
-.head-stats { display: flex; flex: none; margin: 0; padding-bottom: 2px }
+.head-stats { grid-area: stats; align-self: end; display: flex; margin: 0; padding-bottom: 2px }
 .head-stats > div { min-width: 118px; padding: 0 20px; border-left: 1px solid var(--rule) }
 .head-stats > div:first-child { padding-left: 0; border-left: 0 }
 .head-stats > div:last-child { padding-right: 0 }
@@ -204,12 +212,13 @@ onMounted(async () => { await Promise.all([loadMeta(), load()]) })
 .head-stats dd { margin: 5px 0 0; font-family: var(--serif); font-size: 23px; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap }
 
 /* 工具带：搜索 + 排序 + 筛选入口 */
-.toolbar { display: flex; align-items: flex-end; gap: 12px; margin-top: 18px; padding-bottom: 13px; border-bottom: 1px solid var(--rule) }
-.toolbar .field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--ink-3) }
+.toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-top: 18px; padding-bottom: 13px; border-bottom: 1px solid var(--rule) }
+.toolbar .field { display: flex; flex-direction: column; gap: 4px; margin: 0; font-size: 12.5px; color: var(--ink-3) }
 .toolbar .field.search-field { flex: 1 1 auto; min-width: 220px }
 .toolbar .field.sort-field { flex: 0 0 180px }
 .toolbar .field input, .toolbar .field select { width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--rule-2); border-radius: var(--radius); background: var(--paper-2); color: var(--ink); font-size: 13px }
 .toolbar .field input:focus, .toolbar .field select:focus { outline: none; border-color: var(--indigo); box-shadow: 0 0 0 3px var(--indigo-wash) }
+.search-submit { flex: none; height: 36px }
 .filter-toggle { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 36px; padding: 0 4px; border: 0; background: none; color: var(--indigo); font-size: 13px }
 .filter-toggle:hover { text-decoration: underline }
 .filter-tag { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--cinnabar); color: #fff; font-size: 10.5px; line-height: 16px; text-align: center }
@@ -248,10 +257,14 @@ onMounted(async () => { await Promise.all([loadMeta(), load()]) })
 .pager-text { font-size: 12.5px; color: var(--ink-3); font-variant-numeric: tabular-nums }
 
 @media (max-width: 900px) {
-  .square-head { flex-direction: column; align-items: stretch; gap: 16px }
+  .square-head { grid-template-areas: "copy search" "stats stats"; gap: 16px 12px }
   .head-stats { padding-top: 14px; border-top: 1px solid var(--rule) }
   .head-stats > div { flex: 1 1 0; min-width: 0; padding: 0 16px }
   .head-stats > div:first-child { padding-left: 0 }
   .square-head h1 { font-size: 26px }
+}
+@media (max-width: 540px) {
+  .toolbar .field.search-field { flex-basis: 100%; min-width: 0 }
+  .toolbar .field.sort-field { flex: 1 1 110px; min-width: 0 }
 }
 </style>

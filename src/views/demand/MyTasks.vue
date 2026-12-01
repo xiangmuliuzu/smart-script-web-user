@@ -1,8 +1,13 @@
 <template>
   <div class="demand-page">
     <DemandTabs />
-    <p class="note">这里是你接下的任务。每轮交付后由平台验收，验收通过即放出该轮款项并进入你的待结算余额。</p>
-    <form class="filters" @submit.prevent="applyFilters">
+    <div class="page-tools">
+      <p class="note">这里是你接下的任务。每轮交付后由平台验收，验收通过即放出该轮款项并进入你的待结算余额。</p>
+      <button class="btn quiet" type="button" :aria-expanded="filterOpen" aria-controls="my-task-filters" @click="filterOpen = !filterOpen">
+        <el-icon aria-hidden="true"><Search /></el-icon>筛选 / 搜索
+      </button>
+    </div>
+    <form v-show="filterOpen" id="my-task-filters" class="filters" @submit.prevent="applyFilters">
       <label class="field">状态
         <select v-model="filters.status">
           <option value="">全部状态</option>
@@ -15,7 +20,7 @@
           <option v-for="option in taskTypeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
         </select>
       </label>
-      <label class="field">搜索<input v-model="filters.keyword" type="search" placeholder="标题或任务编号" @keyup.enter="applyFilters"></label>
+      <label class="field">搜索<input v-model="filters.keyword" type="search" placeholder="标题或任务编号"></label>
       <label class="field">排序
         <select v-model="filters.sort">
           <option v-for="option in SORT_OPTIONS" :key="option.value" :value="option.value">{{ option.label }}</option>
@@ -41,6 +46,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { Search } from '@element-plus/icons-vue'
 import { usePortal } from '../../utils/portal.js'
 import LoadState from '../../components/LoadState.vue'
 import DemandTabs from '../../components/demand/DemandTabs.vue'
@@ -54,6 +60,7 @@ const total = ref(0)
 const pageNum = ref(1)
 const pending = ref(false)
 const error = ref('')
+const filterOpen = ref(false)
 const filters = reactive({ status: '', taskType: '', keyword: '', sort: 'created:desc' })
 const pageCount = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
 async function load() {
@@ -90,6 +97,11 @@ onMounted(load)
 </script>
 <style scoped>
 .demand-page { padding: 0 0 30px }
+.page-tools { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 10px 14px; margin-bottom: 12px }
+.page-tools .note { flex: 1 1 320px; margin: 0; border-radius: var(--radius) }
+.page-tools .btn { margin-left: auto }
+.page-tools .btn[aria-expanded="true"] { background: var(--indigo-wash); color: var(--indigo) }
+.filters { margin-bottom: 20px; padding-top: 0 }
 .pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 16px }
 .pager-text { font-size: 12.5px; color: var(--ink-3); font-variant-numeric: tabular-nums }
 .link { color: var(--indigo); cursor: pointer }

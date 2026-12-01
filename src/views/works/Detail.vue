@@ -1,5 +1,16 @@
 <template>
-  <div class="detail-top"><button class="back" @click="goWorks">← 返回我的作品</button><div v-if="work" class="row"><button class="btn studio-entry" @click="enterStudio">进入创作工作台</button><button class="btn quiet" :disabled="!canCreate" @click="deleteVisible = true">删除作品</button><button class="btn settings-btn" :disabled="!editable" @click="settingsVisible = true"><el-icon><Setting /></el-icon>作品设置</button></div></div>
+  <div class="detail-top">
+    <button type="button" class="back detail-icon-button" aria-label="返回我的作品" title="返回我的作品" @click="goWorks">
+      <el-icon aria-hidden="true"><Back /></el-icon>
+    </button>
+    <div v-if="work" class="row">
+      <button class="btn studio-entry" @click="enterStudio">进入创作工作台</button>
+      <button type="button" class="btn quiet detail-icon-button" aria-label="删除作品" title="删除作品" :disabled="!canCreate" @click="deleteVisible = true">
+        <el-icon aria-hidden="true"><Delete /></el-icon>
+      </button>
+      <button class="btn settings-btn" :disabled="!editable" @click="settingsVisible = true"><el-icon><Setting /></el-icon>作品设置</button>
+    </div>
+  </div>
   <LoadState :pending="pending" :error="error" :retry="load" />
   <div v-if="!pending && !error && work" class="work-detail-grid">
     <section class="work-detail-main">
@@ -59,7 +70,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Setting } from '@element-plus/icons-vue'
+import { Back, Delete, Setting } from '@element-plus/icons-vue'
 import { chapterReviewState, canSetChapterTrial } from '../../utils/chapterReview.js'
 import { usePortal } from '../../utils/portal.js'
 import { avatarUrl } from '../../utils/avatarUrl.js'
@@ -237,6 +248,17 @@ onMounted(load)
 </script>
 
 <style scoped>
+.detail-icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 36px;
+  padding: 0;
+  border-radius: var(--radius);
+}
+.detail-icon-button .el-icon { font-size: 18px; }
+.detail-icon-button.back:hover { background: var(--indigo-wash); }
 .detail-heading {
   display: flex;
   align-items: center;

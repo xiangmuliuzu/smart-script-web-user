@@ -35,8 +35,8 @@ function goLogin() {
   return router.push({ path:'/login', query:{ redirect:'/works' } })
 }
 
-async function listDemands({ status, genreId, keyword, mine, sortBy, order, budgetMin, budgetMax, episodesMin, pageNum = 1, pageSize = 20 } = {}) {
-  const params = { status, genreId, keyword, mine, sortBy, order, budgetMin, budgetMax, episodesMin, pageNum, pageSize }
+async function listDemands({ status, genreId, taskType, keyword, mine, sortBy, order, budgetMin, budgetMax, episodesMin, pageNum = 1, pageSize = 20 } = {}) {
+  const params = { status, genreId, taskType, keyword, mine, sortBy, order, budgetMin, budgetMax, episodesMin, pageNum, pageSize }
   const query = new URLSearchParams(Object.fromEntries(Object.entries(params).filter(([, value]) => value != null && value !== '')))
   const response = await request('/api/v1/trade/demand/list?' + query, { authenticated:false })
   const data = response?.data ?? response

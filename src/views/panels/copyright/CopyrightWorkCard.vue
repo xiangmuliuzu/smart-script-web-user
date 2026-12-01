@@ -5,16 +5,12 @@
       <span v-else>{{ title.slice(0, 1) }}</span>
     </div>
     <div class="content">
-      <div class="card-info">
-        <div class="title-row"><h3>{{ title }}</h3><span v-if="status" class="status">{{ status }}</span></div>
-        <slot />
-      </div>
-      <div class="card-footer">
-        <el-popover v-model:visible="open" trigger="click" placement="bottom-end" :width="160" :show-arrow="false" popper-class="copyright-actions-popover">
-          <template #reference><button type="button" class="more" :aria-label="title + '的操作'" :aria-expanded="open">···</button></template>
-          <div class="actions" @click="closeOnAction"><slot name="actions" /></div>
-        </el-popover>
-      </div>
+      <div class="title-row"><h3>{{ title }}</h3><span v-if="status" class="status">{{ status }}</span></div>
+      <div class="card-info"><slot /></div>
+      <el-popover v-model:visible="open" trigger="click" placement="bottom-end" :width="160" :show-arrow="false" popper-class="copyright-actions-popover">
+        <template #reference><button type="button" class="more" :aria-label="title + '的操作'" :aria-expanded="open">···</button></template>
+        <div class="actions" @click="closeOnAction"><slot name="actions" /></div>
+      </el-popover>
     </div>
   </article>
 </template>
@@ -38,14 +34,13 @@ function closeOnAction(event) {
 .copyright-card:hover, .copyright-card:focus-within { border-color: var(--rule-2); }
 .cover { position: relative; display: grid; place-items: center; align-self: start; width: 100%; aspect-ratio: 3 / 4; border-radius: var(--radius); overflow: hidden; background: #e9e5da; color: rgba(27, 26, 24, .18); font: 32px var(--serif); }
 .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.content { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.content { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; column-gap: 8px; }
 .card-info { overflow-wrap: anywhere; }
 .content :deep(p) { margin: 4px 0 0; line-height: 1.45; }
-.title-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.title-row { grid-column: 1 / -1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
 .title-row h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
 .status { padding: 1px 7px; border-radius: 999px; color: var(--indigo); background: var(--indigo-wash); font-size: 12px; }
-.card-footer { display: flex; justify-content: flex-end; margin-top: auto; }
-.more { width: 38px; height: 32px; border: 1px solid var(--rule); border-radius: var(--radius); background: transparent; color: var(--ink); font-size: 20px; line-height: 1; cursor: pointer; }
+.more { align-self: end; width: 38px; height: 32px; border: 1px solid var(--rule); border-radius: var(--radius); background: transparent; color: var(--ink); font-size: 20px; line-height: 1; cursor: pointer; }
 .more:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
 .actions { display: grid; gap: 6px; }
 .actions :deep(button) { justify-content: flex-start; width: 100%; padding: 9px 12px; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); text-align: left; }

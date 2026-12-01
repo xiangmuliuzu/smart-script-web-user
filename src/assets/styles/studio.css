@@ -7,10 +7,6 @@
   --v3-shadow: 0 14px 36px #1b1a1810;
   color: var(--ink);
   min-height: calc(100dvh - 56px);
-  background: var(--paper);
-  background-image: linear-gradient(to bottom, transparent 0, transparent 34px, var(--paper-3) 34px, var(--paper-3) 35px);
-  background-size: 100% 35px;
-  background-attachment: fixed;
 }
 .v3-scope *,
 .v3-scope *::before,
@@ -52,7 +48,6 @@
 .v3-scope .page { padding: 30px 34px 50px; }
 
 /* AI 起稿不沿用工作台的纸张纹理，改为创作者端常用的轻灰画布。 */
-.v3-scope.ai-create-scope { background: #f7f8fa; background-image: radial-gradient(circle at 88% 0%, #fff0e9 0, transparent 250px); }
 .v3-scope.ai-create-scope .page { padding-top: 20px; }
 
 /* ── Screen 1：AI 起稿 ── */
@@ -240,7 +235,7 @@
 /* ── Screen 3：工作台骨架 ── */
 .v3-scope .workbench {
   height: calc(100dvh - 56px); min-height: 640px; display: grid;
-  grid-template-columns: 248px minmax(0, 1fr); background: var(--paper-3); overflow: hidden; position: relative;
+  grid-template-columns: 248px minmax(0, 1fr); overflow: hidden; position: relative;
 }
 .v3-scope .workbench.has-subdir { grid-template-columns: 248px 236px minmax(0, 1fr); }
 .v3-scope .sidebar { min-width: 0; overflow: auto; padding: 22px 16px; background: var(--paper); border-right: 1px solid var(--rule); display: flex; flex-direction: column; }
@@ -640,10 +635,6 @@
 }
 
 /* ── AI 起稿页：对齐用户端书卷主题与信息层级 ── */
-.v3-scope.ai-create-scope {
-  background-color: var(--paper);
-  background-image: linear-gradient(to bottom, transparent 0, transparent 34px, var(--paper-3) 34px, var(--paper-3) 35px);
-}
 .v3-scope.ai-create-scope .page { padding-top: 30px; }
 .v3-scope .ai-page { max-width: 1240px; }
 .v3-scope .ai-head {

@@ -1,15 +1,21 @@
 <template>
   <div class="workspace-layout">
     <section class="workspace-main" :aria-label="section === 'works' ? '我的作品' : '版权与收益'">
-      <div class="sec-head sec-head-lg"><div><div class="workspace-switch"><h2><button type="button" :aria-pressed="section === 'works'" @click="section = 'works'">我的作品</button></h2><h2><button type="button" :aria-pressed="section === 'rights'" @click="section = 'rights'">版权与收益</button></h2></div><span v-if="section === 'works'" class="count" aria-live="polite">{{ summary }}</span></div><button v-if="section === 'works'" class="more" :aria-expanded="filterOpen" @click="filterOpen = !filterOpen">筛选 / 搜索</button></div>
+      <div class="sec-head sec-head-lg work-shelf-head">
+        <div>
+          <div class="workspace-switch"><h2><button type="button" :aria-pressed="section === 'works'" @click="section = 'works'">我的作品</button></h2><h2><button type="button" :aria-pressed="section === 'rights'" @click="section = 'rights'">版权与收益</button></h2></div>
+          <span v-if="section === 'works'" class="count" aria-live="polite">{{ summary }}</span>
+        </div>
+        <button v-if="section === 'works'" ref="filterButton" type="button" class="more" :aria-expanded="filterOpen" aria-controls="work-shelf-filters" @click="filterOpen = !filterOpen">筛选 / 搜索</button>
+        <form v-show="section === 'works' && filterOpen" id="work-shelf-filters" class="filters" @submit.prevent @keydown.esc.stop.prevent="closeFilters">
+          <label class="field">搜索作品<input v-model="keyword" placeholder="输入书名或简介" type="search" aria-label="搜索作品" /></label>
+          <label class="field">作品状态<select v-model="status" aria-label="作品状态"><option value="">全部状态</option><option value="generating">生成中</option><option value="draft">草稿</option><option value="failed">生成失败</option><option value="reviewing">审核中</option><option value="revision">待修改</option><option value="published">审核通过</option></select></label>
+          <label class="field">最近编辑时间<select id="work-edit-period" v-model="recency"><option v-for="option in workRecencyOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select></label>
+          <button type="button" class="btn quiet sm" @click="keyword = ''; status = ''; recency = defaultWorkRecency">重置</button>
+        </form>
+      </div>
       <template v-if="section === 'works'">
       <div v-if="!canCreate" class="note info capability-note">创作者能力尚未开通，开通后即可上传作品与使用 AI 创作。<button class="text-button" @click="openPanel('account', 'profile')">查看个人资料 →</button></div>
-      <form v-if="filterOpen" class="filters" @submit.prevent>
-        <label class="field">搜索作品<input v-model="keyword" placeholder="输入书名或简介" type="search" aria-label="搜索作品" /></label>
-        <label class="field">作品状态<select v-model="status" aria-label="作品状态"><option value="">全部状态</option><option value="generating">生成中</option><option value="draft">草稿</option><option value="failed">生成失败</option><option value="reviewing">审核中</option><option value="revision">待修改</option><option value="published">审核通过</option></select></label>
-        <label class="field">最近编辑时间<select id="work-edit-period" v-model="recency"><option v-for="option in workRecencyOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select></label>
-        <button type="button" class="btn quiet sm" @click="keyword = ''; status = ''; recency = defaultWorkRecency">重置</button>
-      </form>
       <LoadState :pending="pending" :error="error" :retry="load" />
       <WorkPager v-if="!pending && !error" v-model:page="page" :page-count="pageCount">
         <div class="worklist">
@@ -67,6 +73,11 @@ const failedCovers = ref({})
 const pending = ref(true)
 const error = ref('')
 const filterOpen = ref(false)
+const filterButton = ref(null)
+function closeFilters() {
+  filterOpen.value = false
+  filterButton.value?.focus()
+}
 const startCreate = ref(false)
 const startDialog = ref(null)
 // 旧编辑页 /works/create?entry=import 重定向后会带 ?start=import：自动打开导入表单并清掉 query。
@@ -175,6 +186,39 @@ onBeforeUnmount(() => {
 defineExpose({ loadTodo })
 </script>
 <style scoped>
+.workspace-main { container: work-shelf / inline-size; }
+.workspace-main .work-shelf-head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+.work-shelf-head .more { grid-column: -2 / -1; grid-row: 1; white-space: nowrap; }
+.work-shelf-head .filters {
+  position: absolute;
+  z-index: 8;
+  inset: 100% 1px auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  align-items: end;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--card-radius);
+  background: var(--paper-2);
+  box-shadow: 0 8px 20px rgb(45 37 21 / 12%);
+}
+.work-shelf-head .field { min-width: 0; font-size: 13px; }
+.work-shelf-head .field :is(input, select) { width: 100%; height: 36px; padding: 5px 8px; }
+.work-shelf-head .filters > button { justify-self: end; height: 36px; }
+@container work-shelf (min-width: 880px) {
+  .workspace-main .work-shelf-head { grid-template-columns: fit-content(42%) minmax(0, 1fr) auto; align-items: center; }
+  .work-shelf-head .filters {
+    grid-area: 1 / 2 / 2 / 3;
+    inset: 0;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-content: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+}
 .work-pager { margin-top: 18px; }
 .worklist {
   --work-card-height: clamp(154px, calc((100dvh - 294px) / 3), 192px);

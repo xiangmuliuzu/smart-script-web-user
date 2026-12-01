@@ -175,9 +175,9 @@
             .grid2 > .col{ min-width:0; }
 
             /* ---------- Tab ---------- */
-            .tabs{ display:flex; gap:20px; border-bottom:1px solid var(--rule); margin-top:22px; overflow-x:auto; }
+            .tabs{ display:flex; gap:20px; border-bottom:1px solid var(--rule); margin-top:22px; overflow-x:auto; overflow-y:hidden; }
             .tabs button{ background:none; border:0; padding:9px 0; font-size:14px; color:var(--ink-2);
-              border-bottom:2px solid transparent; margin-bottom:-1px; white-space:nowrap; }
+              border-bottom:2px solid transparent; white-space:nowrap; }
             .tabs button:hover{ color:var(--ink); }
             .tabs button[aria-selected="true"]{ color:var(--ink); border-bottom-color:var(--indigo); font-weight:500; }
             .tabpanel{ display:none; }
