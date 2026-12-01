@@ -95,7 +95,7 @@
                   <span class="quote-yen">¥</span>
                   <input v-model="quoteAmountInput" class="quote-amount-input" type="number" min="0" step="0.01" :placeholder="isCurrentBuyer ? '议价金额' : '报价金额'" @keydown.enter.exact.prevent="sendFreeText">
                 </label>
-                <textarea v-model="chatInput" class="chat-textarea" rows="1" placeholder="输入消息，Enter 发送 / Shift+Enter 换行" @keydown.enter.exact.prevent="sendFreeText"></textarea>
+                <textarea v-model="chatInput" class="chat-textarea" rows="1" placeholder="输入消息" @keydown.enter.exact.prevent="sendFreeText"></textarea>
                 <button type="button" class="send-btn" :disabled="chatSending || !canSendMessage" @click="sendFreeText">发送</button>
               </div>
             </template>
