@@ -15,6 +15,7 @@ const blueprint = {
 }
 try {
   const context = await browser.newContext()
+  await context.routeWebSocket(url => url.pathname === '/ws/notify', () => {})
   const fixture = await mockCreatorApi(context)
   const sessions = new Map([['71', { sessionId: 71, title: '跳过首章测试', status: 'draft', blueprint: structuredClone(blueprint) }], ['72', { sessionId: 72, title: '步骤直达工作台', status: 'draft', blueprint: structuredClone(blueprint) }]])
   const metadata = new Map()
@@ -24,18 +25,25 @@ try {
   const api = (route, data) => route.fulfill({ json: { code: 200, data } })
   const sse = (route, frames) => route.fulfill({ contentType: 'text/event-stream', body: frames.join('') })
   const frame = (value, type = 'message') => `event:${type}\ndata:${JSON.stringify(value)}\n\n`
+  const editedAt = new Date().toISOString()
+  let releaseSubmission
+  const delayedSubmission = new Promise(resolve => { releaseSubmission = resolve })
   await context.route('**/dev-api/api/v1/**', async route => {
     const request = route.request()
     const path = new URL(request.url()).pathname.replace('/dev-api/api/v1', '')
     const method = request.method()
     const body = request.postData() ? request.postDataJSON() : null
     calls.push({ path, method, body })
-    if (path === '/content/ai/blueprint/stream') {
-      const sessionMatch = String(body.title || '').match(/^会话(\d+)$/)
-      const session = { sessionId: sessionMatch ? Number(sessionMatch[1]) : 70, title: body.title, status: 'draft', blueprint: structuredClone(blueprint) }
-      sessions.set(String(session.sessionId), session)
-      return sse(route, [frame({ stage: 'story' }, 'stage'), frame({ stage: 'outline' }, 'stage'), frame({ done: true, ...session })])
+    if (path === '/content/ai/blueprint/jobs') {
+      if (method === 'GET') return api(route, [...sessions.values()].filter(session => session.setup && session.status !== 'confirmed'))
+      if (!body.sessionId) await delayedSubmission
+      const sessionId = String(body.sessionId || '70')
+      sessions.set(sessionId, { sessionId, title: body.title, genre: body.genre, setup: body, status: 'generating',
+        stage: 'characters', updatedAt: editedAt, blueprint: structuredClone(blueprint) })
+      return api(route, { sessionId })
     }
+    const jobMatch = path.match(/^\/content\/ai\/blueprint\/jobs\/(\d+)$/)
+    if (jobMatch) return api(route, sessions.get(jobMatch[1]))
     if (path === '/content/ai/blueprint/regenerate') {
       const session = sessions.get(String(body.sessionId))
       if (body.section === 'characters') session.blueprint.characters[0].role = '资深调查记者'
@@ -46,12 +54,12 @@ try {
     if (sessionMatch) {
       const session = sessions.get(sessionMatch[1])
       if (sessionMatch[2]) {
-        const workId = session.workId ?? session.sessionId + 100
+        const workId = session.workId ?? Number(session.sessionId) + 100
         if (!session.workId) {
-          fixture.works.push({ workId, title: session.title, duration: 90, status: 'draft' })
+          fixture.works.push({ workId, title: session.title, duration: 90, status: 'draft', lastEditedAt: editedAt })
           fixture.chapters[workId] = []
           fixture.storyboards[workId] = []
-          Object.assign(session, { workId, status: 'confirmed' })
+        Object.assign(session, { workId, status: 'confirmed' })
           session.blueprint.status = 'confirmed'
         }
         return api(route, { workId })
@@ -117,9 +125,47 @@ try {
   await page.waitForURL('**/works')
   await page.goto(`${origin}/works/create/ai`)
   assert.equal(await page.getByLabel('书名').inputValue(), '服务器起稿测试')
+  const submit = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/blueprint/jobs'))
   await page.getByRole('button', { name: '生成作品资料 →' }).click()
+  await submit
+  await page.getByRole('button', { name: '← 返回工作台' }).click()
+  await page.waitForURL('**/works')
+  releaseSubmission()
+  const jobCard = page.locator('.workitem').filter({ has: page.getByRole('heading', { name: '服务器起稿测试', exact: true }) })
+  const coverSpinner = jobCard.locator('.work-cover.script-cover .cover-spinner')
+  await coverSpinner.waitFor()
+  assert.match(await coverSpinner.evaluate(node => getComputedStyle(node).animationName), /^cover-spin(?:-|$)/)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await coverSpinner.waitFor()
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await jobCard.click()
+  await page.waitForURL('**/works/create/ai?generation=70')
+  const activeStage = page.locator('.progress-stage[data-state=active]').filter({ hasText: '主要人物' })
+  await activeStage.locator('.spinner').waitFor()
+  await page.reload()
+  await activeStage.locator('.spinner').waitFor()
+  assert.equal(await page.getByLabel('书名').inputValue(), '服务器起稿测试')
+  await page.getByRole('button', { name: '← 返回工作台' }).click()
+  await coverSpinner.waitFor()
+  Object.assign(sessions.get('70'), { status: 'failed', error: '模拟生成失败' })
+  await jobCard.getByText('查看并重试', { exact: true }).waitFor()
+  assert.equal(await coverSpinner.count(), 0)
+  await jobCard.click()
+  await page.getByRole('alert').filter({ hasText: '模拟生成失败' }).waitFor()
+  await page.getByRole('button', { name: '重试生成 →' }).click()
+  await activeStage.locator('.spinner').waitFor()
+  await page.getByRole('button', { name: '← 返回工作台' }).click()
+  await coverSpinner.waitFor()
+  Object.assign(sessions.get('70'), { status: 'draft' })
+  await jobCard.getByText('确认资料', { exact: true }).waitFor()
+  assert.equal(await coverSpinner.count(), 0)
+  assert.ok(page.url().endsWith('/works'))
+  await jobCard.click()
   await page.waitForURL('**/works/create/ai/blueprint?sessionId=70')
-  assert.equal(calls.find(call => call.path.endsWith('/blueprint/stream')).body.minutes, undefined)
+  const submissions = calls.filter(call => call.method === 'POST' && call.path.endsWith('/blueprint/jobs'))
+  assert.deepEqual(submissions.map(call => call.body.sessionId), [undefined, '70'])
+  assert.equal(submissions[0].body.minutes, undefined)
   // 生成后带 sessionId 往返：设定 → 资料确认 → 设定内容都不丢。
   await page.locator('.blueprint-head').getByRole('button', { name: '作品设定', exact: true }).click()
   await page.waitForURL('**/works/create/ai?sessionId=70')
@@ -167,7 +213,7 @@ try {
   await page.locator('[data-section="characters"]').click({ position: { x: 70, y: 85 } })
   await page.getByRole('dialog').waitFor()
   await page.getByRole('button', { name: '完成', exact: true }).click()
-  await page.getByRole('button', { name: /确认资料，进入工作台/ }).first().click()
+  await page.getByRole('button', { name: '只确认资料，逐集创作' }).click()
   await page.waitForURL('**/works/170/studio?*')
   await page.getByLabel('章节概要').waitFor()
   // 确认资料后先让 AI 生成第 1 章概要，再建章并保存本章资料。
@@ -226,19 +272,19 @@ try {
   const draftsBefore = calls.filter(call => call.path === '/content/ai/chapter-draft/stream').length
   await page.goto(`${origin}/works/create/ai/blueprint?sessionId=72`)
   await page.getByRole('heading', { name: '《步骤直达工作台》的作品资料' }).waitFor()
-  await page.getByRole('button', { name: /确认资料，进入工作台/ }).first().click()
+  await page.getByRole('button', { name: '只确认资料，逐集创作' }).click()
   await page.waitForURL('**/works/172/studio?*')
   assert.equal(fixture.chapters[172].length, 1)
   assert.equal(calls.filter(call => call.path === '/content/ai/chapter-draft/stream').length, draftsBefore)
   // AI 生成失败（积分不足）不阻断进入工作台：兜底建空壳第 1 章，且作品只创建一次。
-  fixture.works.push({ workId: 173, title: '降级测试', duration: 90, status: 'draft' })
+  fixture.works.push({ workId: 173, title: '降级测试', duration: 90, status: 'draft', lastEditedAt: editedAt })
   fixture.chapters[173] = []
   fixture.storyboards[173] = []
   sessions.set('73', { sessionId: 73, workId: 173, title: '降级测试', status: 'confirmed', blueprint: structuredClone(blueprint) })
   draftFailures.add(173)
   await page.goto(`${origin}/works/create/ai/blueprint?sessionId=73`)
   await page.getByRole('heading', { name: '《降级测试》的作品资料' }).waitFor()
-  await page.getByRole('button', { name: /确认资料，进入工作台/ }).first().click()
+  await page.getByRole('button', { name: '只确认资料，逐集创作' }).click()
   await page.waitForURL('**/works/173/studio?*')
   assert.equal(fixture.works.filter(work => work.workId === 173).length, 1)
   assert.equal(fixture.chapters[173].length, 1)
@@ -254,6 +300,8 @@ try {
   const firstWork = page.locator('.worklist .workitem:not(.new-work)').first()
   await firstWork.waitFor()
   assert.equal(await firstWork.locator('h3').innerText(), '降级测试')
+  assert.equal(await jobCard.count(), 1)
+  assert.equal(await jobCard.locator('.cover-spinner').count(), 0)
   // 步骤条在 1440 / 1024 / 390 视口下排版收起，不产生横向溢出。
   for (const width of [1440, 1024, 390]) {
     await page.setViewportSize({ width, height: 900 })
@@ -265,7 +313,7 @@ try {
     assert.ok(overflow <= 0, `${width}px 视口出现 ${overflow}px 横向溢出`)
   }
   assert.deepEqual(errors, [])
-  console.log('PASS 顶栏无「创作」、步骤条往返保留表单、资料确认步骤直达工作台、会话刷新、单项重生成、确认/跳过、工作台重生成、新章与章级资料回读')
+  console.log('PASS 后台起稿、作品架封面圆环、刷新恢复、失败重试、待确认转作品、会话回读及工作台编辑')
 } finally {
   await browser.close()
   await server.close()

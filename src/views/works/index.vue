@@ -6,7 +6,7 @@
       <div v-if="!canCreate" class="note info capability-note">创作者能力尚未开通，开通后即可上传作品与使用 AI 创作。<button class="text-button" @click="openPanel('account', 'profile')">查看个人资料 →</button></div>
       <form v-if="filterOpen" class="filters" @submit.prevent>
         <label class="field">搜索作品<input v-model="keyword" placeholder="输入书名或简介" type="search" aria-label="搜索作品" /></label>
-        <label class="field">作品状态<select v-model="status" aria-label="作品状态"><option value="">全部状态</option><option value="draft">草稿</option><option value="reviewing">审核中</option><option value="revision">待修改</option><option value="published">审核通过</option></select></label>
+        <label class="field">作品状态<select v-model="status" aria-label="作品状态"><option value="">全部状态</option><option value="generating">生成中</option><option value="draft">草稿</option><option value="failed">生成失败</option><option value="reviewing">审核中</option><option value="revision">待修改</option><option value="published">审核通过</option></select></label>
         <label class="field">最近编辑时间<select id="work-edit-period" v-model="recency"><option v-for="option in workRecencyOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select></label>
         <button type="button" class="btn quiet sm" @click="keyword = ''; status = ''; recency = defaultWorkRecency">重置</button>
       </form>
@@ -14,14 +14,19 @@
       <WorkPager v-if="!pending && !error" v-model:page="page" :page-count="pageCount">
         <div class="worklist">
         <button v-if="page === 1" class="workitem new-work" :disabled="!canCreate" @click="startCreate = true"><span class="work-cover"><span class="plus" aria-hidden="true">＋</span></span><span class="work-copy"><span class="work-title"><h3>创作与上传</h3><span class="work-kind">新建作品</span></span><span class="work-synopsis">AI 起稿会先确认作品资料，再进入工作台逐章创作；也可以导入已完成的剧本，或从空白作品开始。</span><span class="work-foot"><span class="work-meta">AI 起稿 / 导入剧本 / 自己编辑</span><span class="btn sm">开始创作</span></span></span></button>
-        <button v-for="work in pageWorks" :key="work.workId" class="workitem" :data-reviewing="work.status === 'reviewing'" @click="goWork(work.workId)">
-          <span class="work-cover" :class="{ 'script-cover': !hasCover(work) }"><img v-if="hasCover(work)" :src="avatarUrl(work.cover)" alt="" @error="failedCovers[work.workId] = work.cover" /><template v-else><span class="script-slip">{{ work.title }}</span><span class="bg-glyph" aria-hidden="true">{{ work.title?.slice(0, 1) }}</span></template><span class="stamp" :data-s="work.status === 'published' && work.shelfStatus === 'on_shelf' ? 'passed' : stateOf(work.status).stamp">{{ work.status === 'published' && work.shelfStatus === 'on_shelf' ? '已上架' : stateOf(work.status).label }}</span></span>
-          <span class="work-copy"><span class="work-title"><h3>{{ work.title }}</h3><span class="work-kind">{{ workType(work.workType) }} · {{ work.genreName || '未分类' }}</span></span><span class="work-synopsis">{{ work.summary || '故事还在酝酿中，继续写下你的下一章。' }}</span><span class="work-foot"><span class="work-meta">{{ work.episodeCount != null ? work.episodeCount + ' 章 · ' : '' }}{{ words(work.wordCount) }} · 更新于 {{ dateText(workEditedAt(work)).slice(5) }}</span><span class="btn sm" :class="{ quiet: !['revision', 'rejected'].includes(work.status) }">{{ stateOf(work.status).action }}</span></span></span>
+        <button v-for="work in pageWorks" :key="work.workId" class="workitem" :data-reviewing="work.status === 'reviewing'" @click="openWorkCard(work)">
+          <span class="work-cover" :class="{ 'script-cover': !hasCover(work) }">
+            <img v-if="hasCover(work)" :src="avatarUrl(work.cover)" alt="" @error="failedCovers[work.workId] = work.cover" />
+            <template v-else><span class="script-slip">{{ work.title }}</span><span class="bg-glyph" aria-hidden="true">{{ work.title?.slice(0, 1) }}</span></template>
+            <span v-if="work.status === 'generating'" class="cover-spinner" role="img" aria-label="生成中"></span>
+            <span v-else class="stamp" :data-s="work.status === 'published' && work.shelfStatus === 'on_shelf' ? 'passed' : cardState(work).stamp">{{ work.status === 'published' && work.shelfStatus === 'on_shelf' ? '已上架' : cardState(work).label }}</span>
+          </span>
+          <span class="work-copy"><span class="work-title"><h3>{{ work.title }}</h3><span class="work-kind">{{ work.blueprintSessionId ? 'AI 起稿' : workType(work.workType) }} · {{ work.genreName || '未分类' }}</span></span><span class="work-synopsis">{{ work.summary || (work.blueprintSessionId ? cardState(work).label : '故事还在酝酿中，继续写下你的下一章。') }}</span><span class="work-foot"><span class="work-meta">{{ work.episodeCount != null ? work.episodeCount + ' 章 · ' : '' }}{{ work.blueprintSessionId ? '' : words(work.wordCount) + ' · ' }}更新于 {{ dateText(workEditedAt(work)).slice(5) }}</span><span class="btn sm" :class="{ quiet: !['revision', 'rejected', 'failed'].includes(work.status) }">{{ cardState(work).action }}</span></span></span>
         </button>
         </div>
       </WorkPager>
-      <LoadState v-if="!pending && !error" :empty="!filtered.length" :empty-text="works.length ? '没有找到符合当前筛选的作品' : '你的故事，从第一部作品开始。'">
-        <button v-if="works.length && recency" class="btn sm quiet" type="button" @click="recency = 0">查看全部时间</button>
+      <LoadState v-if="!pending && !error" :empty="!filtered.length" :empty-text="shelfWorks.length ? '没有找到符合当前筛选的作品' : '你的故事，从第一部作品开始。'">
+        <button v-if="shelfWorks.length && recency" class="btn sm quiet" type="button" @click="recency = 0">查看全部时间</button>
       </LoadState>
       </template>
       <RightsPanel v-else embedded :works="works" />
@@ -39,8 +44,9 @@
   </div>
 </template>
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { isAuthFailure } from '../../auth.js'
 import { usePortal } from '../../utils/portal.js'
 import { avatarUrl } from '../../utils/avatarUrl.js'
 import { stateOf, words, dateText, money, sortWorksDesc, workEditedAt } from '../../utils/creator.js'
@@ -55,6 +61,7 @@ const route = useRoute()
 const router = useRouter()
 const section = ref('works')
 const works = ref([])
+const blueprintJobs = ref([])
 const failedCovers = ref({})
 const pending = ref(true)
 const error = ref('')
@@ -79,12 +86,26 @@ const pageSize = 9
 const page = ref(1)
 const workType = value => ({ short_drama: '短剧', novel: '小说', script: '剧本' })[value] || '短剧'
 const hasCover = work => Boolean(avatarUrl(work.cover) && failedCovers.value[work.workId] !== work.cover)
+const blueprintStates = {
+  generating: { label: '作品资料生成中', action: '查看进度' },
+  draft: { label: '待确认', stamp: 'draft', action: '确认资料' },
+  failed: { label: '生成失败', stamp: 'revise', action: '查看并重试' }
+}
+const cardState = work => work.blueprintSessionId ? blueprintStates[work.status] : stateOf(work.status)
+const shelfWorks = computed(() => [...works.value, ...blueprintJobs.value.map(job => ({
+  workId: `blueprint:${job.sessionId}`, blueprintSessionId: job.sessionId, title: job.title,
+  summary: job.error, genreName: job.genre, status: job.status, lastEditedAt: job.updatedAt
+}))])
+function openWorkCard(work) {
+  if (work.blueprintSessionId) return router.push({ path: '/works/create/ai', query: { generation: work.blueprintSessionId } })
+  return goWork(work.workId)
+}
 const orderTone = status => status === 'delivering' ? 'ochre' : status === 'completed' ? 'indigo' : 'cinnabar'
 const stepClass = (order, index) => { const current = orderStepIndex(order.status); return index < current ? 'done' : index === current ? 'current' : '' }
 const filtered = computed(() => {
   const query = keyword.value.trim()
   const inPeriod = workRecencyFilter(recency.value)
-  return sortWorksDesc(works.value).filter(work =>
+  return sortWorksDesc(shelfWorks.value).filter(work =>
     inPeriod(workEditedAt(work)) &&
     (!query || (work.title + ' ' + (work.summary || '')).includes(query)) &&
     (!status.value || work.status === status.value || (status.value === 'revision' && work.status === 'rejected'))
@@ -104,8 +125,29 @@ const orderError = ref('')
 const recent = computed(() => sortWorksDesc(works.value).slice(0, 4))
 const summary = computed(() => {
   const items = filtered.value
-  return `${periodLabel.value} · ${items.length} 部 · 草稿 ${items.filter(w => w.status === 'draft').length} · 审核中 ${items.filter(w => w.status === 'reviewing').length} · 待修改 ${items.filter(w => ['revision', 'rejected'].includes(w.status)).length} · 审核通过 ${items.filter(w => w.status === 'published').length}`
+  const generating = items.filter(work => work.status === 'generating').length
+  return `${periodLabel.value} · ${items.length} 部${generating ? ` · 生成中 ${generating}` : ''} · 草稿 ${items.filter(w => w.status === 'draft').length} · 审核中 ${items.filter(w => w.status === 'reviewing').length} · 待修改 ${items.filter(w => ['revision', 'rejected'].includes(w.status)).length} · 审核通过 ${items.filter(w => w.status === 'published').length}`
 })
+let jobTimer
+let jobVersion = 0
+async function loadBlueprintJobs() {
+  clearTimeout(jobTimer)
+  const version = ++jobVersion
+  try {
+    const jobs = await api.value.listBlueprintJobs()
+    if (version !== jobVersion) return
+    blueprintJobs.value = jobs.filter(job => job.sessionId && Object.hasOwn(blueprintStates, job.status))
+  } catch (failure) {
+    if (version !== jobVersion) return
+    if (isAuthFailure(failure)) {
+      await handleError(failure)
+      return
+    }
+  }
+  if (version === jobVersion && blueprintJobs.value.some(job => job.status === 'generating')) {
+    jobTimer = setTimeout(loadBlueprintJobs, 3000)
+  }
+}
 async function load() {
   pending.value = true; error.value = ''
   try { works.value = await api.value.listWorks(); failedCovers.value = {} }
@@ -119,7 +161,15 @@ async function loadTodo() {
   finally { orderPending.value = false }
 }
 watch(() => route.query.start, consumeStart)
-onMounted(() => { load(); loadTodo(); consumeStart() })
+onMounted(() => {
+  load(); loadBlueprintJobs(); loadTodo(); consumeStart()
+  window.addEventListener('blueprint-jobs-changed', loadBlueprintJobs)
+})
+onBeforeUnmount(() => {
+  ++jobVersion
+  clearTimeout(jobTimer)
+  window.removeEventListener('blueprint-jobs-changed', loadBlueprintJobs)
+})
 defineExpose({ loadTodo })
 </script>
 <style scoped>
@@ -146,6 +196,22 @@ defineExpose({ loadTodo })
 .workitem[data-reviewing="false"] { background: color-mix(in srgb, var(--paper-2) 60%, var(--ochre-w)); }
 .workspace-main .workitem .work-cover { min-height: 0; aspect-ratio: 3 / 4; border: 0; border-radius: 8px; }
 .workspace-main .workitem .work-cover .stamp { width: 42px; height: 42px; font-size: 11px; }
+.cover-spinner {
+  position: absolute;
+  z-index: 2;
+  right: 8px;
+  bottom: 8px;
+  width: 21px;
+  height: 21px;
+  border: 2px solid rgb(44 74 82 / 24%);
+  border-top-color: var(--indigo);
+  border-radius: 50%;
+  animation: cover-spin 1s linear infinite;
+}
+@keyframes cover-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .cover-spinner { animation: none; }
+}
 .workitem .work-copy { padding: 0; }
 .workitem .work-title { display: block; }
 .workspace-main .workitem .work-title h3 { font-size: 16px; line-height: 1.35; }

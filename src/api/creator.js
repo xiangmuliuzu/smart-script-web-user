@@ -168,6 +168,10 @@ export const saveWorkLedger = (id, ledger) => data(ledgerPath(id), { method: 'PU
 
 const contentWorkPath = id => '/api/v1/content/works/' + encodeURIComponent(id)
 const blueprintPath = id => '/api/v1/content/ai/blueprint/' + encodeURIComponent(id)
+const blueprintJobsPath = blueprintPath('jobs')
+export const startBlueprintJob = form => data(blueprintJobsPath, { method: 'POST', body: form })
+export const listBlueprintJobs = async () => asList(await data(blueprintJobsPath))
+export const getBlueprintJob = id => data(blueprintJobsPath + '/' + encodeURIComponent(id))
 export const getBlueprint = id => data(blueprintPath(id))
 export const getWorkBlueprint = id => data(contentWorkPath(id) + '/blueprint')
 export const confirmBlueprint = id => data(blueprintPath(id) + '/confirm', { method: 'POST' })

@@ -11,9 +11,9 @@
           <ol class="steps" aria-label="创作步骤">
             <li><button type="button" class="step-btn active" aria-current="step" @click="goStep('setup')">一 作品设定</button></li>
             <li aria-hidden="true"><i></i></li>
-            <li><button type="button" class="step-btn" :disabled="generating" @click="goStep('blueprint')">二 资料确认</button></li>
+            <li><button type="button" class="step-btn" :disabled="formLocked" @click="goStep('blueprint')">二 资料确认</button></li>
             <li aria-hidden="true"><i></i></li>
-            <li><button type="button" class="step-btn" :disabled="generating" @click="goStep('studio')">三 进入工作台</button></li>
+            <li><button type="button" class="step-btn" :disabled="formLocked" @click="goStep('studio')">三 进入工作台</button></li>
           </ol>
         </header>
 
@@ -26,33 +26,33 @@
             <div class="register">
               <label class="reg-row">
                 <span class="reg-key">书名 <em aria-hidden="true">*</em></span>
-                <input v-model="setup.title" class="reg-title" maxlength="100" required placeholder="例如：深夜频率" aria-label="书名" :disabled="generating" />
+                <input v-model="setup.title" class="reg-title" maxlength="100" required placeholder="例如：深夜频率" aria-label="书名" :disabled="formLocked" />
               </label>
               <label class="reg-row">
                 <span class="reg-key">故事灵感 <em aria-hidden="true">*</em></span>
-                <textarea v-model="setup.idea" rows="4" maxlength="2000" required placeholder="一句话讲清人物、冲突与悬念，例如：一位深夜电台主播在听众留言里听到了十年前的自己。" aria-label="故事灵感" :disabled="generating" />
+                <textarea v-model="setup.idea" rows="4" maxlength="2000" required placeholder="一句话讲清人物、冲突与悬念，例如：一位深夜电台主播在听众留言里听到了十年前的自己。" aria-label="故事灵感" :disabled="formLocked" />
               </label>
               <label class="reg-row">
                 <span class="reg-key">题材</span>
-                <select v-model="setup.genre" aria-label="题材" :disabled="generating">
+                <select v-model="setup.genre" aria-label="题材" :disabled="formLocked">
                   <option value="">请选择题材</option>
                   <option v-for="genre in genres" :key="genre" :value="genre">{{ genre }}</option>
                 </select>
               </label>
               <label class="reg-row">
                 <span class="reg-key">你的要求</span>
-                <textarea v-model="setup.prompt" rows="3" maxlength="1000" placeholder="第一集就出现异常线索。人物对白自然，结尾保留一个能推动下一集的悬念。" aria-label="你的要求" :disabled="generating" />
+                <textarea v-model="setup.prompt" rows="3" maxlength="1000" placeholder="第一集就出现异常线索。人物对白自然，结尾保留一个能推动下一集的悬念。" aria-label="你的要求" :disabled="formLocked" />
               </label>
               <label class="reg-row">
                 <span class="reg-key">模型</span>
-                <select v-model="setup.model" aria-label="模型" :disabled="generating">
+                <select v-model="setup.model" aria-label="模型" :disabled="formLocked">
                   <option value="">默认模型</option>
                   <option v-for="option in modelOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
                 </select>
               </label>
               <label v-if="advanced" class="reg-row">
                 <span class="reg-key">导演 Skill</span>
-                <select v-model="setup.skillId" aria-label="导演 Skill" :disabled="generating">
+                <select v-model="setup.skillId" aria-label="导演 Skill" :disabled="formLocked">
                   <option value="">默认导演</option>
                   <option v-for="skill in skills" :key="skill.id" :value="skill.id">{{ skill.skillName }}</option>
                 </select>
@@ -67,7 +67,7 @@
               <small>{{ quotaText }}。生成作品资料将按实际 token 扣积分。</small>
               <button v-if="quota === 0" class="btn quiet" type="button" @click="openRecharge">充值</button>
               <button class="btn quiet" type="button" @click="openHistory">AI 使用记录<span v-if="historyCount">（{{ historyCount }}）</span></button>
-              <button class="btn" type="submit" :disabled="generating || !canCreate">{{ generating ? '正在生成作品资料…' : '生成作品资料 →' }}</button>
+              <button class="btn" type="submit" :disabled="formLocked || !canCreate">{{ generating ? '正在生成作品资料…' : job?.status === 'failed' ? '重试生成 →' : '生成作品资料 →' }}</button>
             </footer>
           </form>
 
@@ -107,9 +107,10 @@
   </section>
 </template>
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { isAuthFailure } from '../../../auth.js'
 import { usePortal } from '../../../utils/portal.js'
 import { quotaTip, dateText } from '../../../utils/creator.js'
 import { stashDraft, takeDraft, writeBlueprint } from '../../../composables/useBlueprint.js'
@@ -125,7 +126,12 @@ const genres = ['都市悬疑', '都市情感', '玄幻冒险', '古装权谋', 
 // 计划集数与单集时长不再由作者填写：后端 BlueprintService.setup() 在缺省时按 12 集 / 2 分钟兜底。
 const setup = reactive({ title: '', idea: '', genre: '都市悬疑', prompt: '', skillId: '', model: '' })
 const advanced = ref(false)
-const generating = ref(false)
+const submitting = ref(false)
+const checkingJob = ref(false)
+const job = ref(null)
+const generationId = computed(() => /^\d+$/.test(String(route.query.generation ?? '')) ? String(route.query.generation) : '')
+const generating = computed(() => submitting.value || job.value?.status === 'generating')
+const formLocked = computed(() => generating.value || checkingJob.value)
 const currentSessionId = ref('')
 const confirmedWorkId = ref(null)
 const error = ref('')
@@ -134,7 +140,6 @@ const skills = ref([])
 const skillError = ref('')
 const modelChannels = ref([])
 const modelError = ref('')
-const activeStage = ref('')
 const historyOpen = ref(false)
 const historyLoading = ref(false)
 const historyError = ref('')
@@ -149,7 +154,7 @@ const STAGES = [
   { key: 'outline', label: '三幕大纲' }
 ]
 const stages = computed(() => {
-  const current = STAGES.findIndex(stage => stage.key === activeStage.value)
+  const current = Math.max(0, STAGES.findIndex(stage => stage.key === job.value?.stage))
   return STAGES.map((stage, index) => ({ ...stage, state: index < current ? 'done' : index === current ? 'active' : 'pending' }))
 })
 
@@ -202,42 +207,89 @@ function validate() {
 }
 
 async function generate() {
-  if (generating.value) return
+  if (formLocked.value) return
   error.value = ''
   const invalid = validate()
   if (invalid) { error.value = invalid; return }
   if (!canCreate.value) { error.value = '请先开通创作者能力'; return }
   if (quota.value === 0) { error.value = quotaTip(0); return }
-  generating.value = true
-  activeStage.value = STAGES[0].key
+  const origin = route.fullPath
+  submitting.value = true
   try {
-    const result = await api.value.generateStream('blueprint', {
+    const result = await api.value.startBlueprintJob({
       title: setup.title.trim(),
       inspiration: setup.idea.trim(),
       genre: setup.genre,
       prompt: setup.prompt.trim(),
       skillId: setup.skillId || undefined,
-      model: setup.model || undefined
-    }, undefined, stage => { activeStage.value = stage })
-    if (!result?.sessionId || !result.blueprint) throw new Error('生成响应缺少作品资料或会话编号')
-    const sessionId = String(result.sessionId)
-    currentSessionId.value = sessionId
-    confirmedWorkId.value = null
-    stashDraft({ sessionId, setup: { ...setup } })
-    writeBlueprint(sessionId, result.blueprint)
-    ElMessage.success('作品资料已生成，请逐项确认')
-    await router.push({ path: '/works/create/ai/blueprint', query: { sessionId } })
+      model: setup.model || undefined,
+      sessionId: job.value?.status === 'failed' ? generationId.value : undefined
+    })
+    if (!result?.sessionId) throw new Error('提交响应缺少起稿任务编号')
+    window.dispatchEvent(new Event('blueprint-jobs-changed'))
+    if (!mounted || origin !== route.fullPath) return
+    const id = String(result.sessionId)
+    if (id === generationId.value) refreshJob(id)
+    else await router.replace({ path: '/works/create/ai', query: { generation: id } })
   } catch (failure) {
+    if (!mounted || origin !== route.fullPath) return
     error.value = failure?.message || '生成失败，请稍后重试'
-    if (failure?.status || failure?.code) await handleError(failure)
+    if (isAuthFailure(failure)) await handleError(failure)
   } finally {
-    generating.value = false
+    submitting.value = false
+  }
+}
+
+let mounted = true
+let jobVersion = 0
+let jobTimer
+
+function refreshJob(id) {
+  clearTimeout(jobTimer)
+  const version = ++jobVersion
+  job.value = id && submitting.value ? { status: 'generating' } : null
+  checkingJob.value = Boolean(id)
+  if (id) pollJob(id, version)
+}
+
+async function pollJob(id, version) {
+  let retry = false
+  try {
+    const result = await api.value.getBlueprintJob(id)
+    if (version !== jobVersion || id !== generationId.value) return
+    if (!result?.status) throw new Error('暂时无法读取起稿任务')
+    const firstRead = !job.value?.setup
+    job.value = result
+    if (firstRead && result.setup) {
+      const { title, inspiration, genre, prompt, skillId, model } = result.setup
+      Object.assign(setup, { title, idea: inspiration || '', genre: genre || '', prompt: prompt || '', skillId: skillId || '', model: model || '' })
+    }
+    error.value = ''
+    if (result.status === 'generating') retry = true
+    if (result.status === 'failed') error.value = result.error || '作品资料生成失败，请重试'
+    if (result.status === 'draft') {
+      stashDraft({ sessionId: id, setup: { ...setup } })
+      if (result.blueprint) writeBlueprint(id, result.blueprint)
+      ElMessage.success('作品资料已生成，请逐项确认')
+      await router.replace({ path: '/works/create/ai/blueprint', query: { sessionId: id } })
+    }
+    if (result.status === 'confirmed' && result.workId) await router.replace(`/works/${result.workId}/studio`)
+  } catch (failure) {
+    if (version !== jobVersion) return
+    error.value = failure?.message || '暂时无法读取起稿任务'
+    if (isAuthFailure(failure)) await handleError(failure)
+    else retry = ![403, 404].includes(failure?.code) && ![403, 404].includes(failure?.status)
+  } finally {
+    if (version === jobVersion) {
+      checkingJob.value = retry && !job.value
+      if (retry && mounted) jobTimer = setTimeout(() => pollJob(id, version), 2500)
+    }
   }
 }
 
 /** 顶部步骤条：当前步骤不跳转；其余步骤先保留表单，再切到对应页面。 */
 function goStep(step) {
-  if (generating.value || step === 'setup') return
+  if (formLocked.value || step === 'setup') return
   const payload = { setup: { ...setup } }
   if (currentSessionId.value) payload.sessionId = currentSessionId.value
   if (confirmedWorkId.value) payload.workId = confirmedWorkId.value
@@ -257,8 +309,15 @@ onMounted(() => {
   if (stored?.workId && (!querySessionId || storedSessionId === querySessionId)) confirmedWorkId.value = stored.workId
   loadQuota(); loadSkills(); loadModels(); loadHistory()
   window.addEventListener('recharge-success', loadQuota)
+  refreshJob(generationId.value)
 })
-onBeforeUnmount(() => window.removeEventListener('recharge-success', loadQuota))
+watch(generationId, refreshJob)
+onBeforeUnmount(() => {
+  mounted = false
+  ++jobVersion
+  clearTimeout(jobTimer)
+  window.removeEventListener('recharge-success', loadQuota)
+})
 </script>
 <style scoped>
 .progress-stage { display: flex; align-items: center; gap: 6px; }
