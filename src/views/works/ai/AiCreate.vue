@@ -80,7 +80,11 @@
               <li><b>3</b><span><strong>生成整季</strong><br />填集数一键生成，或进工作台逐章创作</span></li>
             </ol>
             <div v-if="generating" class="progress-list" role="status" aria-live="polite">
-              <span v-for="stage in stages" :key="stage.key" :data-state="stage.state">{{ stage.state === 'done' ? '✓' : stage.state === 'active' ? '·' : '·' }} {{ stage.label }}</span>
+              <span v-for="stage in stages" :key="stage.key" class="progress-stage" :data-state="stage.state">
+                <span v-if="stage.state === 'active'" class="spinner" role="img" aria-label="生成中"></span>
+                <span v-else class="progress-mark" aria-hidden="true">{{ stage.state === 'done' ? '✓' : '·' }}</span>
+                {{ stage.label }}
+              </span>
             </div>
             <div class="notice">作品资料会作为工作台里每一章创作的共同上下文。</div>
           </aside>
@@ -205,7 +209,7 @@ async function generate() {
   if (!canCreate.value) { error.value = '请先开通创作者能力'; return }
   if (quota.value === 0) { error.value = quotaTip(0); return }
   generating.value = true
-  activeStage.value = ''
+  activeStage.value = STAGES[0].key
   try {
     const result = await api.value.generateStream('blueprint', {
       title: setup.title.trim(),
@@ -257,6 +261,12 @@ onMounted(() => {
 onBeforeUnmount(() => window.removeEventListener('recharge-success', loadQuota))
 </script>
 <style scoped>
+.progress-stage { display: flex; align-items: center; gap: 6px; }
+.progress-mark { flex: 0 0 12px; text-align: center; }
+.progress-stage .spinner { flex: none; border-color: #ffffff45; border-top-color: currentColor; }
+@media (prefers-reduced-motion: reduce) {
+  .progress-stage .spinner { animation: none; }
+}
 .usage-list { list-style: none; margin: 0; padding: 0; }
 .usage-list li { padding: 11px 0; border-bottom: 1px solid var(--rule); font-size: 12.5px; }
 .usage-list li b { display: block; margin: 3px 0; font-family: var(--serif); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
