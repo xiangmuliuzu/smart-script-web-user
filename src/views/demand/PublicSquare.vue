@@ -1,9 +1,9 @@
 <template>
   <div class="creator-portal guest-portal">
     <header class="topbar">
-      <button class="brand" aria-label="剧云策工作台" @click="requireLogin('/works')"><b>剧云策</b><span>创作者中心</span></button>
-      <nav class="nav" aria-label="主导航">
-        <button @click="router.push('/')">首页</button>
+      <button class="brand" aria-label="剧云策创作者中心" @click="requireLogin('/works')"><span class="brand-mark" aria-hidden="true">剧</span><b>剧云策</b></button>
+      <span class="topbar-sep" aria-hidden="true"></span>
+      <nav class="topnav" aria-label="主导航">
         <button @click="requireLogin('/works', '创作者工作台')">工作台</button>
         <button aria-current="page" @click="router.push('/demand')">任务广场</button>
       </nav>
@@ -11,7 +11,7 @@
         <button class="topbar-login" @click="goLogin">请登录</button>
       </div>
     </header>
-    <main class="portal-main"><Square /></main>
+    <main class="portal-main portal-main-editor"><Square /></main>
   </div>
 </template>
 <script setup>

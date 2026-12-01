@@ -1,32 +1,9 @@
 <template>
   <div class="creator-home creator-portal">
-    <header class="topbar">
-      <button class="brand" aria-label="剧云策工作台" @click="goProtected('/works')"><b>剧云策</b><span>创作者中心</span></button>
-      <nav class="nav" aria-label="主导航">
-        <button aria-current="page" @click="router.push('/')">首页</button>
-        <button @click="goProtected('/works')">工作台</button>
-        <button @click="router.push('/demand')">任务广场</button>
-      </nav>
-      <div class="topbar-right">
-        <button v-if="loggedIn && realNameStatus && realNameStatus !== 'APPROVED'" class="chip verify-chip" @click="openPanel('account', 'profile')">⚠ 实名认证{{ realNameStatus === 'PENDING' ? '审核中' : '未完成' }}</button>
-        <div v-if="loggedIn" class="nav-group" role="group" aria-label="交易链路">
-          <button v-for="item in tradeLinks" :key="item.label" class="nav-icon" :aria-label="item.label" :title="item.label" @click="openPanel('cooperation', item.tab)"><span class="ico"><el-icon><component :is="item.icon" /></el-icon></span><span class="lbl">{{ item.label }}</span></button>
-          <button class="nav-icon" aria-label="印章" title="印章" @click="openPanel('seal')"><span class="ico"><el-icon><Stamp /></el-icon></span><span class="lbl">印章</span></button>
-        </div>
-        <div v-if="loggedIn" class="nav-group" role="group" aria-label="沟通通知">
-          <button v-for="item in messageLinks" :key="item.label" class="nav-icon" :aria-label="item.label" :title="item.label" @click="openPanel(item.panel)"><span class="ico"><el-icon><component :is="item.icon" /></el-icon><span v-if="item.panel === 'messages' && unread" class="badge">{{ unread > 99 ? '99+' : unread }}</span><span v-if="item.panel === 'chat' && chatUnread" class="badge">{{ chatUnread > 99 ? '99+' : chatUnread }}</span></span><span class="lbl">{{ item.label }}</span></button>
-        </div>
-        <el-dropdown v-if="loggedIn" trigger="click" @command="accountCommand">
-          <button class="avatar-btn" aria-label="账号菜单"><el-avatar class="avatar" :size="28" :src="avatarUrl(user?.avatar)" :alt="displayName + '的头像'">{{ displayName.slice(0, 1) }}</el-avatar><em>{{ displayName }}</em><el-icon><ArrowDown /></el-icon></button>
-          <template #dropdown><el-dropdown-menu class="portal-menu"><div class="who"><b>{{ displayName }}</b><span>{{ user?.userName || '平台用户' }}</span></div><el-dropdown-item command="profile">个人资料</el-dropdown-item><el-dropdown-item command="feedback">意见反馈</el-dropdown-item><el-dropdown-item command="logout" divided :disabled="leaving">退出登录</el-dropdown-item></el-dropdown-menu></template>
-        </el-dropdown>
-        <button v-else class="topbar-login" @click="goLogin">请登录</button>
-      </div>
-    </header>
-
     <main ref="landing" class="landing">
       <section id="home-hero" class="screen hero">
         <div class="hero-grid"></div><div class="hero-glow"></div>
+        <div class="home-brand"><span class="brand-mark" aria-hidden="true">剧</span><b>剧云策</b><span>创作者中心</span></div>
         <div class="hero-inner">
           <div class="hero-copy"><p class="eyebrow"><i></i> 剧本创作者的 AI 起稿工具</p><h1>把灵感写下来，<br><em>让故事开始生长。</em></h1><p class="lead">从一句故事灵感出发，生成可继续修改的剧本大纲与章节。AI 先搭好骨架，故事始终由你来决定。</p><div class="actions"><button class="gold-button" @click="startCreate">立即创作 <b>↗</b></button><button class="text-button" @click="scrollTo('home-ai')">看看 AI 如何起稿 <b>↓</b></button></div><p class="caption">—　设定 · 大纲 · 章节，一条完整创作流程</p></div>
           <div class="hero-visual" aria-label="AI 创作草稿示意"><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="folio"><div class="folio-top"><span>AI 创作草稿</span><span class="editable"><i></i> 可继续编辑</span></div><div class="gold-rule"></div><small>故事灵感</small><h2>如果一通电话，<br>来自三年前呢？</h2><p>深夜电台　·　都市悬疑　·　12 集</p><div class="folio-line"></div><div class="folio-steps"><b>01 设定</b><span>→</span><span>02 大纲</span><span>→</span><span>03 章节</span></div></div><div class="float-note note-ai">✦ <span>AI 起稿</span></div><div class="float-note note-step"><b>3</b><span>步开始创作</span></div><span class="visual-index">STORY / 001</span></div>
@@ -59,13 +36,6 @@
 
       <section id="home-end" class="screen end-section"><div class="end-halo"></div><div class="end-copy"><p class="eyebrow"><i></i> YOUR STORY STARTS HERE</p><h2>下一部好故事，<br><em>可以从现在开始。</em></h2><p>写下灵感，AI 帮你起稿。后面的故事，由你继续。</p><button class="gold-button" @click="startCreate">立即创作 <b>↗</b></button><small>设定　·　大纲　·　章节</small></div><footer><RouterLink to="/">剧云策</RouterLink><span>让每个灵感，都有机会成为好故事。</span></footer></section>
     </main>
-    <MessagesPanel v-if="loggedIn && panel === 'messages'" v-model="panelVisible" />
-    <PlatformChatPanel v-if="loggedIn && panel === 'chat'" v-model="panelVisible" />
-    <CooperationPanel v-if="loggedIn && panel === 'cooperation'" v-model="panelVisible" :initial-tab="panelTab" :order-search="panelOrderSearch" :initial-keyword="panelKeyword" />
-    <RightsPanel v-if="loggedIn && panel === 'rights'" ref="rightsPanelRef" v-model="panelVisible" :initial-tab="panelTab" />
-    <SealsPanel v-if="loggedIn && panel === 'seal'" ref="sealsPanelRef" v-model="panelVisible" />
-    <AccountPanel v-if="loggedIn && panel === 'account'" v-model="panelVisible" :initial-tab="panelTab" />
-    <RechargePanel v-if="loggedIn && panel === 'recharge'" v-model="panelVisible" />
     <nav class="section-dots" aria-label="首页分区"><button v-for="(item,index) in sections" :key="item.id" :class="{ active: currentSection===index }" :aria-label="item.label" @click="scrollTo(item.id)"><i></i></button></nav>
     <div v-if="activeWork" class="work-modal-backdrop" role="presentation">
       <section class="work-modal" role="dialog" aria-modal="true" :aria-label="title(activeWork) + '作品预览'">
@@ -83,22 +53,12 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import { ArrowDown, Bell, ChatDotRound, ChatLineSquare, ChatRound, Document, Stamp, Tickets } from '@element-plus/icons-vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { getInfo, isAuthFailure, logout, request } from '../auth.js'
+import { ElMessageBox } from 'element-plus'
+import { request } from '../auth.js'
 import { asList } from '../utils/creator.js'
 import { mediaUrl } from '../utils/avatarUrl.js'
-import { avatarUrl } from '../utils/avatarUrl.js'
-import { portalKey } from '../utils/portal.js'
-import MessagesPanel from './panels/Messages.vue'
-import PlatformChatPanel from './panels/PlatformChat.vue'
-import CooperationPanel from './panels/Cooperation.vue'
-import RightsPanel from './panels/Rights.vue'
-import SealsPanel from './panels/Seals.vue'
-import AccountPanel from './panels/Account.vue'
-import RechargePanel from './panels/Recharge.vue'
 
 const router = useRouter()
 const landing = ref(null)
@@ -115,29 +75,8 @@ const selectedChapter = ref(null)
 const chapterContent = ref('')
 const chapterLoading = ref(false)
 const currentSection = ref(0)
-const api = shallowRef(null)
-const user = ref(null)
-const unread = ref(0)
-const chatUnread = ref(0)
-const realNameStatus = ref('')
-const panel = ref('')
-const panelTab = ref('')
-const panelOrderSearch = ref('')
-const panelKeyword = ref('')
-const panelVisible = ref(false)
-const rightsPanelRef = ref(null)
-const sealsPanelRef = ref(null)
-const leaving = ref(false)
 const loggedIn = computed(() => Boolean(localStorage.getItem('PcUser-Token')))
-const displayName = computed(() => user.value?.nickname || user.value?.userName || '用户')
-const canCreate = computed(() => user.value?.authorCapability === true)
-const basePath = '/works'
 const sections = [{ id:'home-hero', label:'首页' }, { id:'home-ai', label:'AI 创作' }, { id:'home-ranking', label:'热门榜' }, { id:'home-end', label:'开始创作' }]
-const tradeLinks = [
-  { label:'询盘', icon:ChatLineSquare, tab:'inquiry' }, { label:'会话', icon:ChatRound, tab:'session' },
-  { label:'订单', icon:Tickets, tab:'order' }, { label:'合同', icon:Document, tab:'contract' }
-]
-const messageLinks = [{ label:'消息', icon:Bell, panel:'messages' }, { label:'平台客服', icon:ChatDotRound, panel:'chat' }]
 const flow = [
   { title:'设定故事', description:'书名、故事灵感、题材和集数' },
   { title:'生成大纲', description:'确认故事方向和分集规划' },
@@ -196,106 +135,10 @@ function goProtected(path, feature = '该功能') {
     confirmButtonText:'去登录', cancelButtonText:'稍后再说', type:'info', closeOnClickModal:false
   }).then(() => router.push({ path:'/login', query:{ redirect:path } })).catch(() => {})
 }
-function goLogin() { return router.push({ path:'/login', query:{ redirect:'/works' } }) }
-function openPanel(name, tab, keyword = '') {
-  panelVisible.value = false
-  panel.value = name
-  panelTab.value = tab || ''
-  panelOrderSearch.value = tab === 'order' ? keyword : ''
-  panelKeyword.value = tab === 'inquiry' ? keyword : ''
-  panelVisible.value = true
-}
-async function openDeliveryByOrder(orderId) {
-  if (!orderId) return
-  openPanel('rights', 'delivery')
-  await nextTick()
-  await nextTick()
-  rightsPanelRef.value?.openDeliveryByOrder?.(orderId)
-}
-/** 版权/印章站内信落点：对齐 App notification_landing 与后端 businessType。印章已独立抽屉。 */
-async function openRightsLanding(kind, bizId) {
-  if (!bizId) return
-  if (kind === 'seal') {
-    openPanel('seal')
-    await nextTick()
-    await nextTick()
-    await sealsPanelRef.value?.openById?.(bizId)
-    return
-  }
-  const map = {
-    apply: { tab: 'apply', open: 'openApplyById' },
-    cert: { tab: 'certs', open: 'openCert' },
-  }
-  const target = map[kind]
-  if (!target) return
-  openPanel('rights', target.tab)
-  await nextTick()
-  await nextTick()
-  await rightsPanelRef.value?.[target.open]?.(bizId)
-}
-function goWorks() { panelVisible.value = false; return router.push('/works') }
-function goHome() { panelVisible.value = false; return router.push('/') }
-function goWork(id) { panelVisible.value = false; return router.push(`/works/${id}`) }
-function goDemand() { panelVisible.value = false; return router.push('/demand') }
-function goDemandDetail(id) { panelVisible.value = false; return router.push(`/demand/${id}`) }
-async function handleError(failure) {
-  if (isAuthFailure(failure)) {
-    await router.replace({ path:'/login', query:{ redirect:'/' } })
-    return
-  }
-  ElMessage.error(failure?.message || '操作失败，请稍后重试')
-}
-async function refreshUnread() {
-  if (!api.value) return
-  try { unread.value = Number(await api.value.unreadCount()) || 0 }
-  catch (failure) { if (isAuthFailure(failure)) await handleError(failure) }
-  try { chatUnread.value = Number(await api.value.chatUnreadCount()) || 0 }
-  catch (failure) { if (isAuthFailure(failure)) await handleError(failure) }
-}
-async function refreshRealName() {
-  try { realNameStatus.value = (await api.value.getRealName())?.status || '' }
-  catch (failure) { if (isAuthFailure(failure)) await handleError(failure) }
-}
-async function loadAccountInfo() {
-  try {
-    const info = await getInfo()
-    const currentUser = { ...(info?.user || {}) }
-    user.value = currentUser
-    api.value = await import('../api/creator.js')
-    try {
-      const profile = await api.value.getProfile()
-      Object.assign(currentUser, profile, {
-        nickname: profile?.nickname || currentUser.nickname || currentUser.userName,
-        avatar: profile?.avatar || currentUser.avatar
-      })
-    } catch (failure) {
-      if (isAuthFailure(failure)) throw failure
-    }
-    await Promise.allSettled([refreshUnread(), refreshRealName()])
-  } catch (failure) {
-    if (isAuthFailure(failure)) await handleError(failure)
-    else ElMessage.warning('账号信息暂时无法加载，请稍后重试')
-  }
-}
-async function accountCommand(command) {
-  if (command !== 'logout') { openPanel('account', command); return }
-  if (leaving.value) return
-  leaving.value = true
-  try { await logout() }
-  catch { ElMessage.warning('服务端退出未成功，已清理本地登录状态') }
-  finally {
-    user.value = null
-    panelVisible.value = false
-    await router.replace('/login')
-    leaving.value = false
-  }
-}
-provide(portalKey, { api, user, canCreate, basePath, openPanel, openDeliveryByOrder, openRightsLanding, goWork, goWorks, goHome, goDemand, goDemandDetail, handleError, refreshUnread })
 function scrollTo(id) { document.getElementById(id)?.scrollIntoView({ behavior:'smooth', block:'start' }) }
 function observeSections(entries) { for (const entry of entries) if (entry.isIntersecting) currentSection.value = sections.findIndex(section => section.id === entry.target.id) }
 onMounted(() => {
   loadRankings()
-  if (loggedIn.value) loadAccountInfo()
   if (landing.value && 'IntersectionObserver' in window) {
     observer = new IntersectionObserver(observeSections, { root:landing.value, threshold:.55 })
     sections.forEach(section => { const element = document.getElementById(section.id); if (element) observer.observe(element) })
@@ -308,7 +151,7 @@ onBeforeUnmount(() => observer?.disconnect())
 /* 首页主题：纯白纸面 + 深青蓝主色 + 冷灰分隔，与创作者工作台保持一致。 */
 .creator-home{position:fixed;inset:0;overflow:hidden;background:#fff;color:var(--ink);font-family:var(--sans,"Microsoft YaHei",sans-serif)}
 .landing{position:absolute;inset:0;overflow:auto;scroll-snap-type:y mandatory;scroll-behavior:smooth;scrollbar-width:none;overscroll-behavior:contain}.landing::-webkit-scrollbar{display:none}
-.screen{position:relative;min-height:100svh;padding:104px clamp(20px,7vw,108px) 78px;display:flex;align-items:center;justify-content:center;overflow:hidden;scroll-snap-align:start;scroll-snap-stop:always;isolation:isolate;color:var(--ink)}
+.screen{position:relative;min-height:100svh;padding:72px clamp(20px,7vw,108px) 72px;display:flex;align-items:center;justify-content:center;overflow:hidden;scroll-snap-align:start;scroll-snap-stop:always;isolation:isolate;color:var(--ink)}
 .hero{background:radial-gradient(ellipse at 78% 44%,rgb(36 78 107 / 7%),transparent 36%),radial-gradient(ellipse at 13% 84%,rgb(40 92 126 / 5%),transparent 39%),linear-gradient(135deg,#fff,#f6f9fb)}
 .hero-grid{position:absolute;inset:0;z-index:-1;opacity:.7;background-image:linear-gradient(rgb(36 78 107 / 5%) 1px,transparent 1px),linear-gradient(90deg,rgb(36 78 107 / 5%) 1px,transparent 1px);background-size:68px 68px;mask-image:linear-gradient(90deg,transparent,#000 42%,#000 85%,transparent)}
 .hero-glow{position:absolute;right:8%;top:14%;width:min(600px,54vw);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgb(36 78 107 / 7%),transparent 68%);filter:blur(10px);z-index:-1}
@@ -407,9 +250,8 @@ h1,h2,h3,p{overflow-wrap:anywhere}
 @media(max-width:900px){.hero-inner{grid-template-columns:.86fr 1fr;gap:20px}.hero-visual{min-height:400px}.folio{width:min(320px,85%);min-height:315px;padding:20px}.folio h2{font-size:23px}.ai-layout{gap:25px}.process{grid-template-columns:1fr}.process-list{grid-template-columns:repeat(3,1fr)}.process-row{grid-template-columns:24px 1fr;padding:9px 5px;gap:5px}.process-row>i{display:none}.process-row small{font-size:7px}.start-ai{grid-column:1/-1}.preview-window{min-height:330px}.screen{padding-left:5vw;padding-right:5vw}}
 @media(max-width:620px){.screen{min-height:100svh;padding:78px 16px 52px;scroll-snap-stop:normal}.hero-inner{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:0}.hero h1{margin:16px 0 10px;font-size:clamp(38px,10vw,52px)}.lead{font-size:14px}.actions{gap:10px;margin-top:19px}.gold-button{min-width:135px;padding:10px 11px;gap:13px;font-size:10px}.hero .actions{gap:10px}.hero .actions .gold-button{min-width:174px;min-height:56px;padding:14px 16px;font-size:15px}.hero .actions .gold-button b{font-size:18px}.text-button{font-size:10px}.caption{margin-top:18px;font-size:10px}.hero-visual{min-height:330px}.folio{width:min(300px,82%);min-height:285px;padding:20px}.folio-top{font-size:9px}.folio small,.folio>p{font-size:9px}.folio h2{font-size:23px}.folio-steps{font-size:8px}.float-note{padding:8px 10px}.float-note span{font-size:9px}.orbit-a{width:290px}.orbit-b,.visual-index{display:none}.note-ai{top:14px}.note-step{bottom:12px}.note-step b{font-size:15px}.scroll-cue{bottom:10px;font-size:7px}.scroll-cue i{height:13px}.ai-layout{display:block}.section-copy h2{margin:14px 0 7px;font-size:34px}.section-copy>p:last-child{margin:0;font-size:13px}.process{display:flex;flex-direction:column;align-items:stretch;gap:12px;margin-top:18px}.process-list{grid-template-columns:repeat(3,1fr);gap:4px}.process-row{grid-template-columns:22px 1fr;gap:4px;padding:10px 6px}.step-no{font-size:11px}.process-row strong{font-size:11px}.process-row small{display:none}.start-ai{grid-column:1/-1;margin:8px 0 0;min-width:135px}.preview-window{min-height:310px}.window-bar{height:29px;font-size:7px}.preview-body{padding:22px}.preview-body h3{font-size:20px}.input-look{padding:8px}.input-look p{font-size:11px}.chips span{font-size:8px}.fake-button{margin-top:10px;padding:6px;font-size:7px}.line{height:4px;margin:7px 0}.outline-row{padding:7px 0;font-size:10px}.script-body>b{font-size:7px}.script-body p{font-size:11px}.ranking-section{padding:76px 16px 52px}.ranking-head{margin-bottom:11px}.ranking-head h2{margin:10px 0 6px;font-size:40px}.ranking-head>div:first-child>p:last-child{max-width:250px;margin:0;font-size:12px}.quote{display:none}.works-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.work-card:nth-child(n+5){display:none}.cover{height:clamp(145px,22vh,205px)}.cover>b{top:6px;left:7px;font-size:10px}.cover-word{font-size:73px}.cover>div{left:8px;bottom:8px}.cover small{font-size:8px}.cover h3{font-size:15px}.work-desc{padding:8px}.work-desc>p{height:38px;font-size:10px}.work-desc>div{margin-top:5px;font-size:9px}.cover-cta{right:6px;bottom:6px;padding:5px 7px;font-size:8px;opacity:1;transform:none}.ranking-state{min-height:155px;font-size:8px}.ranking-state button,.ranking-foot button,.ranking-foot{font-size:10px}.ranking-foot{margin-top:10px}.end-copy h2{margin:16px 0 8px;font-size:42px}.end-copy>p:not(.eyebrow){font-size:13px}.end-copy>small{font-size:9px}.end-section footer{height:35px;padding:0 12px;font-size:6px}.end-section footer a{font-size:10px}.section-dots{right:4px;gap:6px}.section-dots button{width:11px;height:11px}.section-dots button.active i{width:7px;height:7px}.work-modal-backdrop{padding:8px}.work-modal{width:100%;max-height:92vh;border-radius:12px}.work-modal-head{padding:13px 15px}.work-modal-head h2{font-size:18px}.work-modal-body{display:flex;flex-direction:column}.work-modal-info{display:grid;grid-template-columns:100px 1fr;column-gap:13px;padding:13px;border-right:0;border-bottom:1px solid var(--rule)}.modal-cover{height:130px;grid-row:span 3;padding:9px}.modal-cover b{font-size:14px}.modal-cover span{font-size:10px}.work-modal-info h3{margin:0 0 5px}.work-modal-info>p{font-size:11px;line-height:1.6}.work-modal-info dl{display:none}.modal-create{grid-column:2;padding:8px;font-size:12px}.work-modal-reading{padding:14px}.reading-head h3{font-size:16px}.chapter-preview-layout{min-height:380px;grid-template-columns:130px 1fr}.chapter-list{padding:5px}.chapter-list button{padding:9px 5px;font-size:10px}.chapter-list button span{font-size:9px}.chapter-content{padding:16px}.chapter-content h4{font-size:16px}.chapter-content>p{font-size:13px}.chapter-content .modal-state{min-height:300px}.modal-state{font-size:12px}}
 @media(prefers-reduced-motion:reduce){.landing{scroll-behavior:auto}.gold-button,.process-row,.work-card{transition:none}.preview-body{animation:none}}
-.creator-home .topbar .brand{display:flex;align-items:baseline;gap:9px;width:auto;color:var(--ink);text-decoration:none;font-family:var(--serif);background:none;border:0;padding:0;flex:none}
-.creator-home .topbar .brand b{display:inline;font:600 19px var(--serif);letter-spacing:.06em}
-.creator-home .topbar .brand span{font-family:var(--sans);font-size:13px;color:var(--ink-3);letter-spacing:.14em}
-.creator-home .topbar-login{padding:6px 14px;border:1px solid var(--rule-2);border-radius:var(--radius);background:transparent;color:var(--indigo);font-size:13px;transition:background .15s,color .15s}
-.creator-home .topbar-login:hover{background:var(--indigo-wash);color:var(--ink)}
+.home-brand{position:absolute;top:28px;left:clamp(20px,7vw,108px);z-index:2;display:inline-flex;align-items:center;gap:10px;color:var(--ink)}
+.home-brand b{font:700 18px var(--serif);letter-spacing:.08em}
+.home-brand span:last-child{padding-left:10px;border-left:1px solid var(--rule);font-size:12px;color:var(--ink-3);letter-spacing:.14em}
+@media(max-width:620px){.home-brand{top:18px;left:16px}.home-brand span:last-child{display:none}}
 </style>

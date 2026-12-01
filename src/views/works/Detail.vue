@@ -1,68 +1,83 @@
 <template>
-  <div class="detail-top">
-    <button type="button" class="back detail-icon-button" aria-label="返回我的作品" title="返回我的作品" @click="goWorks">
-      <el-icon aria-hidden="true"><Back /></el-icon>
-    </button>
-    <div v-if="work" class="row">
-      <button class="btn studio-entry" @click="enterStudio">进入创作工作台</button>
-      <button type="button" class="btn quiet detail-icon-button" aria-label="删除作品" title="删除作品" :disabled="!canCreate" @click="deleteVisible = true">
-        <el-icon aria-hidden="true"><Delete /></el-icon>
-      </button>
-      <button type="button" class="btn settings-btn detail-icon-button" aria-label="作品设置" title="作品设置" :disabled="!editable" @click="settingsVisible = true">
-        <el-icon aria-hidden="true"><Setting /></el-icon>
-      </button>
-    </div>
-  </div>
-  <LoadState :pending="pending" :error="error" :retry="load" />
-  <div v-if="!pending && !error && work" class="work-detail-grid">
-    <section class="work-detail-main">
-      <div class="workhead">
-        <div class="wh-cover" :class="{ 'script-cover': !(avatarUrl(work.cover) && !coverFailed) }">
-          <img v-if="avatarUrl(work.cover) && !coverFailed" :src="avatarUrl(work.cover)" alt="作品封面" @error="coverFailed = true" />
-          <template v-else><span class="script-slip">{{ work.title }}</span><span class="bg-glyph" aria-hidden="true">{{ work.title?.slice(0, 1) }}</span></template>
-        </div>
-        <div class="wh-body">
-          <div class="detail-heading">
-            <h1 class="detail-title">{{ work.title }}</h1>
-            <span class="tag detail-status" :class="workDisplayState.tone">{{ workDisplayState.label }}</span>
-          </div>
-          <p class="work-info">短剧 · {{ work.genreName || '未分类' }} ｜ {{ work.episodeCount ?? chapters.length }} 章 ｜ {{ words(work.wordCount) }} ｜ 最近更新 {{ dateText(work.updateTime).slice(5) }}</p>
-          <p class="wh-intro">{{ work.summary || '暂无简介' }}</p>
-        </div>
+  <div class="work-page detail-page">
+    <div class="detail-top">
+      <button type="button" class="back" @click="goWorks">← 返回剧本列表</button>
+      <div v-if="work" class="head-actions">
+        <button class="btn studio-entry" @click="enterStudio">进入创作工作台</button>
+        <button type="button" class="btn quiet" :disabled="!editable" @click="settingsVisible = true"><el-icon aria-hidden="true"><Setting /></el-icon>作品设置</button>
+        <button type="button" class="btn quiet" :disabled="!canCreate" @click="deleteVisible = true"><el-icon aria-hidden="true"><Delete /></el-icon>删除</button>
       </div>
-      <div class="row section-actions"><button class="btn" :disabled="!editable || creating" @click="editChapter(null)">{{ creating ? '正在新建…' : '＋ 写新章节' }}</button><button class="btn quiet" :disabled="!editable || creating" @click="editStoryboard()">＋ 写新分镜</button><span class="cost">{{ work.status === 'reviewing' ? '审核中暂不可编辑，可查看审核进度' : reviewApproved ? (onShelf ? '作品已上架到书城；修改后需重新提交审核' : '审核已通过，请确认信息后手动上架到书城') : '章节随作品审核，通过后可开启试读；分镜提交后由平台单独审核' }}</span></div>
-      <div class="creator-catalogs">
-        <details class="creator-catalog" open>
-          <summary><span><strong>章节目录</strong><em>{{ chapters.length }} 章</em></span><small>章节审核与试读设置</small></summary>
+    </div>
+    <LoadState :pending="pending" :error="error" :retry="load" />
+    <div v-if="!pending && !error && work" class="detail-grid">
+      <div class="detail-main">
+        <section class="hero-card">
+          <div class="workhead">
+            <div class="wh-cover" :class="{ 'script-cover': !(avatarUrl(work.cover) && !coverFailed) }">
+              <img v-if="avatarUrl(work.cover) && !coverFailed" :src="avatarUrl(work.cover)" alt="作品封面" @error="coverFailed = true" />
+              <template v-else><span class="script-slip">{{ work.title }}</span><span class="bg-glyph" aria-hidden="true">{{ work.title?.slice(0, 1) }}</span></template>
+            </div>
+            <div class="wh-body">
+              <div class="detail-heading">
+                <h1 class="detail-title">{{ work.title }}</h1>
+                <span class="tag detail-status" :class="workDisplayState.tone">{{ workDisplayState.label }}</span>
+              </div>
+              <p class="work-info">短剧 · {{ work.genreName || '未分类' }} ｜ {{ work.episodeCount ?? chapters.length }} 章 ｜ {{ words(work.wordCount) }} ｜ 最近更新 {{ dateText(work.updateTime).slice(5) }}</p>
+              <p class="wh-intro">{{ work.summary || '暂无简介' }}</p>
+            </div>
+          </div>
+          <div class="row section-actions"><button class="btn" :disabled="!editable || creating" @click="editChapter(null)">{{ creating ? '正在新建…' : '＋ 写新章节' }}</button><button class="btn quiet" :disabled="!editable || creating" @click="editStoryboard()">＋ 写新分镜</button><span class="cost">{{ work.status === 'reviewing' ? '审核中暂不可编辑，可查看审核进度' : reviewApproved ? (onShelf ? '作品已上架到书城；修改后需重新提交审核' : '审核已通过，请确认信息后手动上架到书城') : '章节随作品审核，通过后可开启试读；分镜提交后由平台单独审核' }}</span></div>
+        </section>
+
+        <section class="catalog-card">
+          <h2>章节目录<small>章节审核与试读设置</small><span class="count">{{ chapters.length }} 章</span></h2>
           <div class="creator-catalog-scroll">
             <div v-if="chapters.length" class="tbl"><table><thead><tr><th class="seq-col">序</th><th>章节标题</th><th class="num">字数</th><th>审核状态</th><th>开启试读</th><th>操作</th></tr></thead><tbody><tr v-for="chapter in chapters" :key="chapter.chapterId"><td class="num">{{ String(chapter.chapterNo).padStart(2, '0') }}</td><td>{{ chapter.chapterTitle }}</td><td class="num">{{ Number(chapter.wordCount || 0).toLocaleString() }}</td><td><span class="tag" :class="chapterState(chapter).tone">{{ chapterState(chapter).label }}</span></td>
               <td><el-switch v-if="trialAllowed(chapter)" :model-value="chapter.isFree === '1'" :aria-label="'开启试读：' + chapter.chapterTitle" :disabled="!editable || trialSaving !== null" @change="value => updateTrial(chapter, value)" /><span v-else class="cost">—</span></td><td class="ops"><button class="btn sm" :class="{ quiet: chapterState(chapter).tone !== 'bad' }" :disabled="!editable || deleting !== null" @click="editChapter(chapter)">{{ chapterState(chapter).tone === 'bad' ? '修改' : '编辑' }}</button><button class="btn quiet sm" :disabled="!editable || deleting !== null" @click="remove(chapter)">{{ deleting === chapter.chapterId ? '删除中…' : '删除' }}</button></td></tr></tbody></table></div>
             <LoadState v-else empty-text="还没有章节，写下故事的第一幕。" />
           </div>
-        </details>
-        <details class="creator-catalog storyboard-catalog" open>
-          <summary><span><strong>分镜目录</strong><em>{{ storyboards.length }} 条</em></span><small>按场次、镜号查看分镜成果</small></summary>
+        </section>
+
+        <section class="catalog-card storyboard-catalog">
+          <h2>分镜目录<small>按场次、镜号查看分镜成果</small><span class="count">{{ storyboards.length }} 条</span></h2>
           <div class="creator-catalog-scroll storyboard-scroll">
             <div v-if="storyboardLoading" class="catalog-placeholder">正在加载分镜目录…</div>
             <div v-else-if="storyboards.length" class="tbl"><table><thead><tr><th>分镜标题</th><th>关联章节</th><th>镜头数</th><th>审核状态</th><th>试读</th><th>更新时间</th><th>操作</th></tr></thead><tbody><tr v-for="storyboard in storyboards" :key="storyboard.storyboardId || storyboard.id"><td>{{ storyboard.chapterTitle || storyboard.title || storyboard.name || '未命名分镜' }}</td><td>{{ storyboard.chapterTitle || (storyboard.chapterNo ? `第 ${storyboard.chapterNo} 章` : '作品级') }}</td><td>{{ storyboard.shotCount ?? storyboard.totalShots ?? storyboard.wordCount ?? '—' }}</td><td><span class="tag" :class="storyboard.status === 'approved' ? 'ok' : ''">{{ storyboardStatus(storyboard.status) }}</span></td><td><span class="tag" :class="storyboardTrialEnabled(storyboard) ? 'ok' : 'off'">{{ storyboardTrialEnabled(storyboard) ? '已开启' : '未开启' }}</span><small class="trial-source">跟随关联章节</small></td><td>{{ storyboard.updateTime || storyboard.updatedAt || '—' }}</td><td><button class="btn quiet sm" :disabled="!editable || storyboardDeleting !== null" @click="removeStoryboard(storyboard)">{{ storyboardDeleting === (storyboard.storyboardId || storyboard.id) ? '删除中…' : '删除' }}</button></td></tr></tbody></table></div>
             <div v-else class="catalog-placeholder storyboard-empty"><span class="storyboard-glyph">▦</span><strong>分镜目录已建立</strong><p>当前还没有分镜成果。使用 AI 分镜生成，或完成分镜任务交付后，内容会按场次和镜号显示在这里。</p></div>
           </div>
-        </details>
+        </section>
       </div>
-    </section>
-    <aside class="work-detail-side">
-      <div v-if="latestReview?.reviewOpinion && ['revision', 'rejected'].includes(work.status)" class="note bad">{{ latestReview.reviewOpinion }}</div>
-      <div v-if="!canCreate" class="note info">创作者能力尚未开通，当前仅可查看作品。</div>
-      <div v-if="copyrightLabel" class="sub">
-        <div class="sub-head"><h3>版权信息</h3></div>
-        <div class="panel attached"><dl class="summary"><div>
-          <dt>版权登记状态</dt>
-          <dd :class="work.copyrightRegistrationStatus === 'registered' ? 'ok' : 'off'">{{ copyrightLabel }}</dd>
-        </div></dl></div>
-      </div>
-      <div class="sub"><div class="sub-head"><h3>当前状态</h3></div><div class="panel attached"><dl class="summary"><div><dt>审核状态</dt><dd :class="workDisplayState.tone">{{ reviewApproved ? '已通过' : stateOf(work.status).label }}</dd></div><div><dt>书城状态</dt><dd :class="onShelf ? 'ok' : reviewApproved ? 'wait' : 'off'">{{ onShelf ? '已上架' : reviewApproved ? '待手动上架' : '未上架' }}</dd></div><div><dt>审核通过章节</dt><dd>{{ chapters.filter(trialAllowed).length }} <small>/ {{ work.episodeCount ?? chapters.length }}</small></dd></div><div><dt>章节总数</dt><dd>{{ chapters.length }}</dd></div></dl><div v-if="reviewApproved" class="shelf-action"><button class="btn shelf-primary" :disabled="shelfing" @click="toggleShelf">{{ shelfing ? '处理中…' : onShelf ? '下架作品' : '上架到书城' }}</button><p>{{ onShelf ? '作品当前已在书城展示。' : '审核已通过，点击后才会展示在书城。' }}</p></div><div class="row section-actions"><button class="btn" :disabled="!editable || !chapters.length || submitting" @click="submit">{{ submitting ? '提交中…' : '提交审核' }}</button><button class="btn quiet" @click="showVersions">查看版本历史</button></div><p class="cost">审核通过不会自动上架；已上架作品改动后需要重新提交审核。</p></div></div>
-      <div class="sub"><div class="sub-head"><h3>审核记录</h3></div><div class="panel attached"><LoadState :error="reviewError" :retry="loadReviews" :empty="!reviewError && !reviews.length" empty-text="暂无审核记录" /><ul v-if="!reviewError" class="timeline"><li v-for="review in reviews" :key="review.reviewId" :data-tone="review.status === 'approved' ? 'passed' : ['revision', 'rejected'].includes(review.status) ? 'revise' : ''"><time>{{ dateText(review.reviewEndTime || review.createdAt || review.createTime) }}</time><b>内容审核 · {{ reviewLabels[review.status] || '状态待确认' }}</b><p v-if="review.reviewOpinion">{{ review.reviewOpinion }}<span v-if="review.reviewerName"> —— 审核员 {{ review.reviewerName }}</span></p></li></ul></div></div>
-    </aside>
+
+      <aside class="side-stack">
+        <section v-if="latestReview?.reviewOpinion && ['revision', 'rejected'].includes(work.status)" class="side-card"><div class="note bad">{{ latestReview.reviewOpinion }}</div></section>
+        <section v-if="!canCreate" class="side-card"><div class="note info">创作者能力尚未开通，当前仅可查看作品。</div></section>
+
+        <section class="side-card">
+          <h3>作品信息</h3>
+          <dl class="rows side-rows">
+            <div><dt>作品类型</dt><dd>短剧</dd></div>
+            <div><dt>题材</dt><dd>{{ work.genreName || '未分类' }}</dd></div>
+            <div><dt>章节 / 字数</dt><dd>{{ chapters.length }} 章 · {{ words(work.wordCount) }}</dd></div>
+            <div><dt>最近更新</dt><dd>{{ dateText(work.updateTime) }}</dd></div>
+            <div v-if="copyrightLabel"><dt>版权登记</dt><dd :class="work.copyrightRegistrationStatus === 'registered' ? 'ok' : 'off'">{{ copyrightLabel }}</dd></div>
+          </dl>
+        </section>
+
+        <section class="side-card">
+          <h3>当前状态</h3>
+          <dl class="summary side-summary"><div><dt>审核状态</dt><dd :class="workDisplayState.tone">{{ reviewApproved ? '已通过' : stateOf(work.status).label }}</dd></div><div><dt>书城状态</dt><dd :class="onShelf ? 'ok' : reviewApproved ? 'wait' : 'off'">{{ onShelf ? '已上架' : reviewApproved ? '待手动上架' : '未上架' }}</dd></div><div><dt>审核通过章节</dt><dd>{{ chapters.filter(trialAllowed).length }} <small>/ {{ work.episodeCount ?? chapters.length }}</small></dd></div><div><dt>章节总数</dt><dd>{{ chapters.length }}</dd></div></dl>
+          <div v-if="reviewApproved" class="shelf-action"><button class="btn shelf-primary" :disabled="shelfing" @click="toggleShelf">{{ shelfing ? '处理中…' : onShelf ? '下架作品' : '上架到书城' }}</button><p>{{ onShelf ? '作品当前已在书城展示。' : '审核已通过，点击后才会展示在书城。' }}</p></div>
+          <div class="row section-actions"><button class="btn" :disabled="!editable || !chapters.length || submitting" @click="submit">{{ submitting ? '提交中…' : '提交审核' }}</button><button class="btn quiet" @click="showVersions">查看版本历史</button></div>
+          <p class="cost">审核通过不会自动上架；已上架作品改动后需要重新提交审核。</p>
+        </section>
+
+        <section class="side-card">
+          <h3>审核记录</h3>
+          <LoadState :error="reviewError" :retry="loadReviews" :empty="!reviewError && !reviews.length" empty-text="暂无审核记录" />
+          <ul v-if="!reviewError" class="timeline"><li v-for="review in reviews" :key="review.reviewId" :data-tone="review.status === 'approved' ? 'passed' : ['revision', 'rejected'].includes(review.status) ? 'revise' : ''"><time>{{ dateText(review.reviewEndTime || review.createdAt || review.createTime) }}</time><b>内容审核 · {{ reviewLabels[review.status] || '状态待确认' }}</b><p v-if="review.reviewOpinion">{{ review.reviewOpinion }}<span v-if="review.reviewerName"> —— 审核员 {{ review.reviewerName }}</span></p></li></ul>
+        </section>
+      </aside>
+    </div>
   </div>
   <WorkSettings v-if="settingsVisible" v-model="settingsVisible" :work="work" @saved="load" />
   <WorkDelete v-if="deleteVisible" v-model="deleteVisible" :work="work" @deleted="goWorks" />
@@ -72,7 +87,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Back, Delete, Setting } from '@element-plus/icons-vue'
+import { Delete, Setting } from '@element-plus/icons-vue'
 import { chapterReviewState, canSetChapterTrial } from '../../utils/chapterReview.js'
 import { usePortal } from '../../utils/portal.js'
 import { avatarUrl } from '../../utils/avatarUrl.js'
@@ -250,17 +265,10 @@ onMounted(load)
 </script>
 
 <style scoped>
-.detail-icon-button {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 38px;
-  height: 36px;
-  padding: 0;
-  border-radius: var(--radius);
-}
-.detail-icon-button .el-icon { font-size: 18px; }
-.detail-icon-button.back:hover { background: var(--indigo-wash); }
+.detail-page .detail-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.detail-page .detail-top .head-actions { margin-left: auto; }
+.detail-page .detail-top .btn { display: inline-flex; align-items: center; gap: 5px; }
+.detail-title { overflow-wrap: anywhere; }
 .detail-heading {
   display: flex;
   align-items: center;
@@ -280,4 +288,21 @@ onMounted(load)
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.side-card .rows { display: grid; gap: 9px; margin: 0; padding: 0; }
+.side-card .rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding: 0 0 8px; border: 0; border-bottom: 1px solid var(--rule); background: none; font-size: 13px; }
+.side-card .rows > div:last-child { padding-bottom: 0; border-bottom: 0; }
+.side-card .rows dt { color: var(--ink-3); }
+.side-card .rows dd { margin: 0; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+.side-card .rows dd.ok { color: var(--bamboo); }
+.side-card .rows dd.off { color: var(--ink-3); }
+.side-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0; }
+.side-summary > div { padding: 0 !important; border: 0; }
+.side-summary dt { font-size: 12px; color: var(--ink-3); }
+.side-summary dd { margin: 4px 0 0; font-family: var(--serif); font-size: 17px; }
+.side-summary dd small { font-family: var(--sans); font-size: 12px; color: var(--ink-3); }
+.side-card .section-actions { margin: 16px 0 0; }
+.side-card .cost { margin: 10px 0 0; }
+.side-card .timeline { margin-top: 4px; }
+.side-card .shelf-action { margin-top: 14px; }
+.side-card .note { margin-bottom: 0; }
 </style>

@@ -1,19 +1,19 @@
 <template>
   <article class="demand-card" role="button" tabindex="0" @click="$emit('open', demand.demandId)" @keydown.enter.prevent="$emit('open', demand.demandId)">
     <div class="dc-head">
-      <h3 class="dc-title">{{ demand.title }}</h3>
-      <!-- 任务类型决定交什么、要不要读源剧本，放在状态之前 -->
       <span class="dc-type" :data-type="taskTypeValue">{{ taskTypeLabel(demand.taskType) }}</span>
       <span class="dc-status" :data-tone="statusTone">{{ demandStatusLabel(demand.status) }}</span>
     </div>
+    <h3 class="dc-title">{{ demand.title }}</h3>
+    <p class="dc-budget">{{ money(demand.budget) }}<small>预算 · {{ genreLabel(demand.genreId) }}</small></p>
     <p class="cost dc-meta">
-      编号 {{ demand.demandNo }} · 预算 {{ money(demand.budget) }} · 截止 {{ dateText(demand.deadline) }}
+      编号 {{ demand.demandNo }} · 截止 {{ dateText(demand.deadline) }}
       <template v-if="Number(demand.totalEpisodes) > 0"> · {{ demand.totalEpisodes }} 集 · 逐轮验收</template>
       <template v-else> · 整单时限 {{ formatHours(demand.durationHours) }}</template>
     </p>
     <p class="cost dc-meta">
-      {{ genreLabel(demand.genreId) }}
-      <template v-if="taskTypeValue === 'storyboard'"> · 平台提供源剧本</template>
+      <template v-if="taskTypeValue === 'storyboard'">平台提供源剧本</template>
+      <template v-else>创作者交付剧本</template>
       <!-- 标签必须带前缀：否则「玄幻 · 11 / 22」会被读成集数进度 -->
       <template v-if="tagList.length"> · 标签 {{ tagList.join(' / ') }}</template>
     </p>
@@ -27,7 +27,7 @@
     <p v-if="demand.status === 'failed' && demand.failReason" class="cost dc-danger">{{ demand.failReason }}</p>
     <p class="dc-req">{{ brief }}</p>
     <div class="dc-foot">
-      <span class="cost">{{ demand.clientName ? '需求方 ' + demand.clientName : '平台发布' }} · 发布于 {{ dateText(demand.createdAt) }}</span>
+      <span class="cost dc-from">{{ demand.clientName ? '需求方 ' + demand.clientName : '平台发布' }} · 发布于 {{ dateText(demand.createdAt) }}</span>
       <div class="dc-actions" @click.stop><slot :demand="demand" /></div>
     </div>
   </article>
@@ -55,8 +55,10 @@ const roundCountdown = computed(() => countdown(props.demand.dueAt))
 .demand-card:hover { border-color: var(--indigo-dim); background: var(--paper-2) }
 .demand-card:hover::before { background: var(--indigo) }
 .demand-card:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px }
-.dc-head { display: flex; align-items: baseline; gap: 12px }
-.dc-title { margin: 0; min-width: 0; font-family: var(--serif); font-size: 16px; font-weight: 600; letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.dc-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.dc-title { margin: 9px 0 0; min-width: 0; font-family: var(--serif); font-size: 17px; font-weight: 600; letter-spacing: .01em; line-height: 1.45; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical }
+.dc-budget { margin: 10px 0 0; font-family: var(--serif); font-size: 24px; font-weight: 600; line-height: 1.2; color: var(--indigo); font-variant-numeric: tabular-nums }
+.dc-budget small { margin-left: 8px; font-family: var(--sans); font-size: 12px; font-weight: 400; color: var(--ink-3) }
 .dc-status { flex: none; padding: 1px 7px; border: 1px solid currentColor; border-radius: 999px; font-size: 11.5px; font-weight: 500; color: var(--ink-3); background: none }
 .dc-type { flex: none; padding: 1px 7px; border-radius: 999px; font-size: 11.5px; font-weight: 500; white-space: nowrap; color: var(--indigo); background: var(--indigo-wash) }
 .dc-type[data-type="script_storyboard"] { color: var(--ochre); background: var(--ochre-w) }
@@ -67,7 +69,8 @@ const roundCountdown = computed(() => countdown(props.demand.dueAt))
 .dc-status[data-tone="danger"] { color: var(--cinnabar) }
 .dc-meta { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-3); font-variant-numeric: tabular-nums }
 .dc-req { margin: 9px 0 0; font-size: 13px; color: var(--ink-2); line-height: 1.7 }
-.dc-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 11px; padding-top: 10px; border-top: 1px dashed var(--rule); flex-wrap: wrap }
+.dc-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--rule); flex-wrap: wrap }
+.dc-from { min-width: 0; }
 .dc-actions { display: flex; gap: 8px; flex-wrap: wrap }
 .dc-danger { color: var(--cinnabar); font-weight: 600; margin-left: 6px }
 .dc-count { margin-left: 6px }

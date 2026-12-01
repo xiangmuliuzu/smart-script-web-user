@@ -269,9 +269,7 @@ button.workitem { text-align: left; padding: 0; width: 100%; font: inherit; colo
 @media (prefers-reduced-motion: reduce) { .loading-mark { animation: none; } }
 
 /* 主页阅读字号：正文与辅助信息一起放大，保留原有层级。 */
-.creator-portal .topbar .brand b { font-size: 19px; }
 .creator-portal .topbar .brand span { font-size: 13px; }
-.creator-portal .topbar .nav button { font-size: 16px; }
 .creator-portal .topbar .nav-icon .lbl { font-size: 12.5px; }
 .creator-portal .topbar .verify-chip { font-size: 14px; }
 .creator-portal .topbar .avatar-btn em { font-size: 15px; }

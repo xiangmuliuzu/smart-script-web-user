@@ -1,18 +1,43 @@
 <template>
-  <component :is="embedded ? 'div' : PortalLayer" v-model="visible" class="rights-panel" title="版权与收益" :wide="!embedded">
-    <div class="rights-header" :class="{ 'rights-header-drawer': !embedded }">
-      <PortalTabs v-model="tab" :items="tabs" :drawer="!embedded" label="版权与收益分类" />
-      <div ref="toolbar" class="rights-toolbar"></div>
+  <PortalLayer v-model="visible" :inline="embedded" :page="embedded" class="rights-panel" :title="pageTitle" :wide="!embedded">
+    <!-- 整页模式：工作台「版权 / 收益」模块，统一直页骨架 + 分类 Tab + 工具栏插槽 -->
+    <div v-if="embedded" class="work-page rights-page">
+      <header class="page-head">
+        <div class="page-head-copy">
+          <p class="page-kicker">{{ mode === 'finance' ? '交易 · 收益' : '交易 · 版权' }}</p>
+          <h1>{{ mode === 'finance' ? '收益' : '版权' }}</h1>
+          <p class="page-note">{{ pageNote }}</p>
+        </div>
+      </header>
+      <div class="rights-header rights-header-page">
+        <PortalTabs v-model="tab" :items="tabs" label="版权与收益分类" />
+        <div ref="toolbar" class="rights-toolbar"></div>
+      </div>
+      <div class="panel-content">
+        <ApplyPanel v-if="tab === 'apply'" ref="applyPanelRef" :works-for-covers="works" @open-cert="openCert" />
+        <AssetsPanel v-else-if="tab === 'assets'" :works-for-covers="works" />
+        <CertPanel v-else-if="tab === 'certs'" ref="certPanelRef" :works-for-covers="works" />
+        <DeliveryPanel v-else-if="tab === 'delivery'" ref="deliveryPanelRef" :works-for-covers="works" />
+        <SettlePanel v-else-if="tab === 'settle'" />
+        <WithdrawPanel v-else-if="tab === 'withdraw'" />
+      </div>
     </div>
-    <div class="panel-content">
-      <ApplyPanel v-if="tab === 'apply'" ref="applyPanelRef" :works-for-covers="works" @open-cert="openCert" />
-      <AssetsPanel v-else-if="tab === 'assets'" :works-for-covers="works" />
-      <CertPanel v-else-if="tab === 'certs'" ref="certPanelRef" :works-for-covers="works" />
-      <DeliveryPanel v-else-if="tab === 'delivery'" ref="deliveryPanelRef" :works-for-covers="works" />
-      <SettlePanel v-else-if="tab === 'settle'" />
-      <WithdrawPanel v-else-if="tab === 'withdraw'" />
-    </div>
-  </component>
+    <!-- 抽屉模式：首页等入口沿用原有「版权与收益」抽屉 -->
+    <template v-else>
+      <div class="rights-header rights-header-drawer">
+        <PortalTabs v-model="tab" :items="tabs" drawer label="版权与收益分类" />
+        <div ref="toolbar" class="rights-toolbar"></div>
+      </div>
+      <div class="panel-content">
+        <ApplyPanel v-if="tab === 'apply'" ref="applyPanelRef" :works-for-covers="works" @open-cert="openCert" />
+        <AssetsPanel v-else-if="tab === 'assets'" :works-for-covers="works" />
+        <CertPanel v-else-if="tab === 'certs'" ref="certPanelRef" :works-for-covers="works" />
+        <DeliveryPanel v-else-if="tab === 'delivery'" ref="deliveryPanelRef" :works-for-covers="works" />
+        <SettlePanel v-else-if="tab === 'settle'" />
+        <WithdrawPanel v-else-if="tab === 'withdraw'" />
+      </div>
+    </template>
+  </PortalLayer>
 </template>
 <script setup>
 import { computed, nextTick, provide, ref, watch } from 'vue'
@@ -25,24 +50,40 @@ import DeliveryPanel from './copyright/DeliveryPanel.vue'
 import SettlePanel from './finance/SettlePanel.vue'
 import WithdrawPanel from './finance/WithdrawPanel.vue'
 
-const props = defineProps({ modelValue: Boolean, initialTab: String, embedded: Boolean, works: { type: Array, default: () => [] } })
+const props = defineProps({
+  modelValue: Boolean,
+  initialTab: String,
+  // embedded=整页内嵌；mode=copyright|finance 决定整页模块展示哪组分类，抽屉模式不传 mode。
+  embedded: Boolean,
+  mode: { type: String, default: '' },
+  works: { type: Array, default: () => [] }
+})
 const emit = defineEmits(['update:modelValue'])
 const visible = computed({ get: () => props.modelValue, set: value => emit('update:modelValue', value) })
-const tab = ref(props.initialTab || 'apply')
+const COPYRIGHT_TABS = [
+  { value: 'apply', label: '版权申请' },
+  { value: 'assets', label: '版权资产' },
+  { value: 'certs', label: '电子证书' },
+  { value: 'delivery', label: '版权交割' }
+]
+const FINANCE_TABS = [
+  { value: 'settle', label: '结算' },
+  { value: 'withdraw', label: '提现' }
+]
+const ALL_TABS = [...COPYRIGHT_TABS, ...FINANCE_TABS]
+const tabs = computed(() => props.mode === 'finance' ? FINANCE_TABS : props.mode === 'copyright' ? COPYRIGHT_TABS : ALL_TABS)
+const pageTitle = computed(() => props.mode === 'finance' ? '收益' : props.mode === 'copyright' ? '版权' : '版权与收益')
+const pageNote = computed(() => props.mode === 'finance'
+  ? '查看结算单、分账明细与提现记录；每笔订单验收通过后进入待结算余额。'
+  : '发起作品版权登记、管理版权资产与电子证书，并跟进订单交割进度。')
+const tab = ref(props.initialTab || tabs.value[0].value)
 const toolbar = ref(null)
 provide('rightsToolbar', toolbar)
 const applyPanelRef = ref(null)
 const certPanelRef = ref(null)
 const deliveryPanelRef = ref(null)
-const tabs = [
-  { value: 'apply', label: '版权申请' },
-  { value: 'assets', label: '版权资产' },
-  { value: 'certs', label: '电子证书' },
-  { value: 'delivery', label: '版权交割' },
-  { value: 'settle', label: '结算' },
-  { value: 'withdraw', label: '提现' }
-]
-watch(() => props.initialTab, value => { if (value) tab.value = value })
+watch(() => props.initialTab, value => { if (value && tabs.value.some(item => item.value === value)) tab.value = value })
+watch(tabs, () => { if (!tabs.value.some(item => item.value === tab.value)) tab.value = tabs.value[0].value })
 
 // 子面板 v-if 切换后可能尚未挂载：先记 pending，ref 就绪再消费。
 const pendingApplyId = ref(null)
@@ -113,4 +154,10 @@ defineExpose({ openDeliveryByOrder, openApplyById, openCert })
 .rights-toolbar { flex: 1 1 385px; min-width: 0; }
 .rights-header-drawer .rights-toolbar { padding-inline: 20px; }
 .rights-header + .panel-content { padding-top: 14px; }
+/* 整页模式：分类 Tab 自带 2px 主色指示线，工具栏与 Tab 同行，正文不再加内边距 */
+.rights-header-page { gap: 0 24px; margin-bottom: 22px; }
+.rights-header-page > :deep(.tabs) { border-bottom: 2px solid var(--rule); }
+.rights-header-page > :deep(.tabs) button { padding: 10px 0; }
+.rights-header-page > :deep(.tabs) button[aria-selected="true"] { border-bottom: 2px solid var(--indigo); margin-bottom: -2px; }
+.rights-page > .panel-content { padding: 0; }
 </style>

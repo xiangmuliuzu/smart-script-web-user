@@ -1,24 +1,33 @@
 <template>
-  <div class="workspace-layout">
-    <section class="workspace-main" :aria-label="section === 'works' ? '我的作品' : '版权与收益'">
-      <div class="sec-head sec-head-lg work-shelf-head">
-        <div>
-          <div class="workspace-switch"><h2><button type="button" :aria-pressed="section === 'works'" @click="section = 'works'">我的作品</button></h2><h2><button type="button" :aria-pressed="section === 'rights'" @click="section = 'rights'">版权与收益</button></h2></div>
-          <span v-if="section === 'works'" class="count" aria-live="polite">{{ summary }}</span>
-        </div>
-        <button v-if="section === 'works'" ref="filterButton" type="button" class="more" :aria-expanded="filterOpen" aria-controls="work-shelf-filters" @click="filterOpen = !filterOpen">筛选 / 搜索</button>
-        <form v-show="section === 'works' && filterOpen" id="work-shelf-filters" class="filters" @submit.prevent @keydown.esc.stop.prevent="closeFilters">
-          <label class="field">搜索作品<input v-model="keyword" placeholder="输入书名或简介" type="search" aria-label="搜索作品" /></label>
-          <label class="field">作品状态<select v-model="status" aria-label="作品状态"><option value="">全部状态</option><option value="generating">生成中</option><option value="draft">草稿</option><option value="failed">生成失败</option><option value="reviewing">审核中</option><option value="revision">待修改</option><option value="published">审核通过</option></select></label>
-          <label class="field">最近编辑时间<select id="work-edit-period" v-model="recency"><option v-for="option in workRecencyOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select></label>
-          <button type="button" class="btn quiet sm" @click="keyword = ''; status = ''; recency = defaultWorkRecency">重置</button>
-        </form>
+  <!-- 剧本：整页宽版作品墙（待办与最近动态已迁入「消息」模块） -->
+  <div v-if="activeModule === 'scripts'" class="work-page scripts-page">
+    <header class="page-head">
+      <div class="page-head-copy">
+        <p class="page-kicker">创作 · 剧本</p>
+        <h1>剧本</h1>
+        <p class="page-note">所有稿件都在这里：继续写下一章、查看审核进度，或从空白作品与已完成草稿开始。</p>
       </div>
-      <template v-if="section === 'works'">
-      <div v-if="!canCreate" class="note info capability-note">创作者能力尚未开通，开通后即可上传作品与使用 AI 创作。<button class="text-button" @click="openPanel('account', 'profile')">查看个人资料 →</button></div>
-      <LoadState :pending="pending" :error="error" :retry="load" />
-      <WorkPager v-if="!pending && !error" v-model:page="page" :page-count="pageCount">
-        <div class="worklist">
+      <div class="head-actions"><button type="button" class="btn" :disabled="!canCreate" @click="startCreate = true">创作与上传</button></div>
+    </header>
+
+    <div class="stats" role="group" aria-label="剧本统计">
+      <button v-for="item in statsItems" :key="item.key" type="button" class="stat" :aria-selected="status === item.status ? 'true' : 'false'" @click="pickStatus(item.status)">
+        <span class="k">{{ item.label }}</span><span class="n">{{ item.count }}<small> 部</small></span>
+      </button>
+    </div>
+
+    <form class="toolbar" role="search" @submit.prevent>
+      <label class="field search-field">搜索作品<input v-model="keyword" placeholder="输入书名或简介" type="search" aria-label="搜索作品" /></label>
+      <label class="field">作品状态<select v-model="status" aria-label="作品状态"><option value="">全部状态</option><option value="generating">生成中</option><option value="draft">草稿</option><option value="failed">生成失败</option><option value="reviewing">审核中</option><option value="revision">待修改</option><option value="published">审核通过</option></select></label>
+      <label class="field">最近编辑时间<select v-model="recency" aria-label="最近编辑时间"><option v-for="option in workRecencyOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select></label>
+      <button type="button" class="btn quiet sm" @click="resetFilters">重置</button>
+      <span class="toolbar-count" aria-live="polite">共 {{ filtered.length }} 部</span>
+    </form>
+
+    <div v-if="!canCreate" class="note info capability-note">创作者能力尚未开通，开通后即可上传作品与使用 AI 创作。<button class="text-button" @click="openPanel('account', 'profile')">查看个人资料 →</button></div>
+    <LoadState :pending="pending" :error="error" :retry="load" />
+    <WorkPager v-if="!pending && !error" v-model:page="page" :page-count="pageCount">
+      <div class="worklist">
         <button v-if="page === 1" class="workitem new-work" :disabled="!canCreate" @click="startCreate = true"><span class="work-cover"><span class="plus" aria-hidden="true">＋</span></span><span class="work-copy"><span class="work-title"><h3>创作与上传</h3><span class="work-kind">新建作品</span></span><span class="work-synopsis">AI 起稿会先确认作品资料，再进入工作台逐章创作；也可以导入已完成的剧本，或从空白作品开始。</span><span class="work-foot"><span class="work-meta">AI 起稿 / 导入剧本 / 自己编辑</span><span class="btn sm">开始创作</span></span></span></button>
         <button v-for="work in pageWorks" :key="work.workId" class="workitem" :data-reviewing="work.status === 'reviewing'" @click="openWorkCard(work)">
           <span class="work-cover" :class="{ 'script-cover': !hasCover(work) }">
@@ -32,68 +41,83 @@
         <LoadState v-if="!filtered.length" class="grid-empty" empty :empty-text="shelfWorks.length ? '没有找到符合当前筛选的作品' : '你的故事，从第一部作品开始。'">
           <button v-if="shelfWorks.length && recency" class="btn sm quiet" type="button" @click="recency = 0">查看全部时间</button>
         </LoadState>
-        </div>
-      </WorkPager>
-      </template>
-      <RightsPanel v-else embedded :works="works" />
-    </section>
-    <aside class="desk-workspace" aria-label="工作台">
-      <div class="aside-head"><h2>工作台</h2><span class="aside-note">{{ orderPending || orderError ? '订单待办' : todos.length + ' 项待办' }}</span></div>
-      <div class="aside-block"><h3>待办<span v-if="!orderPending && !orderError" class="count">{{ todos.length }}</span></h3>
-        <LoadState :pending="orderPending" :error="orderError" :retry="loadTodo" loading-text="正在加载订单…" />
-        <div v-if="!orderError && todos.length" class="todo-list" role="region" aria-label="订单待办列表" tabindex="0"><button v-for="order in todos" :key="order.orderId" class="todo-item order-todo" :data-tone="orderTone(order.status)" @click="openPanel('cooperation', 'order', order.orderNo || order.workTitle || '')"><span class="todo-order-head"><b>《{{ order.workTitle || '订单#' + order.orderId }}》</b><em>{{ orderStatusLabel(order.status) }}</em></span><span>订单号：{{ order.orderNo || '#' + order.orderId }} · {{ money(Number(order.amount || 0) / 100) }}</span><span class="todo-progress"><span v-for="(step, i) in orderSteps" :key="step" :class="stepClass(order, i)">{{ step }}</span></span></button></div>
-        <p v-if="!orderPending && !orderError && !todos.length" class="cost">暂无待处理订单。</p>
       </div>
-      <details class="aside-block activity-list"><summary><h3>最近动态</h3></summary><ul class="aside-log"><li v-for="work in recent" :key="work.workId"><time>{{ dateText(workEditedAt(work)) }}</time>{{ work.title }} · {{ stateOf(work.status).label }}</li></ul><p v-if="!pending && !recent.length" class="cost">暂无最近动态</p></details>
-    </aside>
-    <StartCreateDialog ref="startDialog" v-model="startCreate" />
+    </WorkPager>
   </div>
+
+  <!-- 版权 / 收益：RightsPanel 整页模式（自带 page-head 与 tabs） -->
+  <RightsPanel v-else-if="activeModule === 'copyright'" ref="rightsRef" embedded mode="copyright" :initial-tab="panelTab('apply')" :works="works" />
+  <RightsPanel v-else-if="activeModule === 'finance'" ref="rightsRef" embedded mode="finance" :initial-tab="panelTab('settle')" :works="works" />
+
+  <!-- 订单：订单 / 合同 / 印章 / 询盘 / 交易会话 -->
+  <div v-else-if="activeModule === 'orders'" class="work-page orders-page">
+    <header class="page-head">
+      <div class="page-head-copy">
+        <p class="page-kicker">交易 · 订单</p>
+        <h1>订单</h1>
+        <p class="page-note">从询盘、合同签署到付款、交割与印章，所有交易记录按同一链路集中查看。</p>
+      </div>
+    </header>
+    <div class="tabs" role="tablist" aria-label="订单分类">
+      <button v-for="item in orderTabs" :key="item.value" type="button" role="tab" :aria-selected="orderTab === item.value" :tabindex="orderTab === item.value ? 0 : -1" @click="goModuleTab(item.value)">{{ item.label }}</button>
+    </div>
+    <SealPanel v-if="orderTab === 'seal'" ref="sealPanelRef" embedded />
+    <CooperationPanel v-else embedded :initial-tab="orderTab" :order-search="orderTab === 'order' ? orderSearch : ''" :initial-keyword="orderTab === 'inquiry' ? orderSearch : ''" />
+  </div>
+
+  <!-- 消息：系统消息、待办与最近动态 -->
+  <MessagesPanel v-else-if="activeModule === 'inbox'" embedded />
+
+  <StartCreateDialog ref="startDialog" v-model="startCreate" />
 </template>
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isAuthFailure } from '../../auth.js'
 import { usePortal } from '../../utils/portal.js'
 import { avatarUrl } from '../../utils/avatarUrl.js'
-import { stateOf, words, dateText, money, sortWorksDesc, workEditedAt } from '../../utils/creator.js'
+import { stateOf, words, dateText, sortWorksDesc, workEditedAt } from '../../utils/creator.js'
 import { defaultWorkRecency, workRecencyFilter, workRecencyOptions } from '../../utils/workRecency.js'
-import { loadTodoOrders, orderStatusLabel, orderSteps, orderStepIndex } from '../../utils/orderTodo.js'
 import LoadState from '../../components/LoadState.vue'
 import WorkPager from '../../components/WorkPager.vue'
 import { useWorkPageSize } from '../../utils/workPageSize.js'
 import RightsPanel from '../panels/Rights.vue'
+import CooperationPanel from '../panels/Cooperation.vue'
+import MessagesPanel from '../panels/Messages.vue'
+import SealPanel from '../panels/seal/SealPanel.vue'
 import StartCreateDialog from './StartCreateDialog.vue'
 const { api, canCreate, goWork, openPanel, handleError } = usePortal()
 const route = useRoute()
 const router = useRouter()
-const section = ref('works')
+const WORKS_PATH = '/works'
+// module 由 /works 的 query 驱动，默认剧本；详情页 /works/:id 的高亮由 layout 目录处理。
+const MODULES = ['scripts', 'copyright', 'finance', 'orders', 'inbox']
+const activeModule = computed(() => MODULES.includes(String(route.query.module)) ? String(route.query.module) : 'scripts')
+const panelTab = fallback => {
+  const tab = String(route.query.tab || '')
+  return tab || fallback
+}
+const orderTabs = [
+  { value: 'order', label: '订单' },
+  { value: 'contract', label: '合同' },
+  { value: 'seal', label: '印章' },
+  { value: 'inquiry', label: '询盘' },
+  { value: 'session', label: '交易会话' }
+]
+const orderTab = computed(() => orderTabs.some(item => item.value === String(route.query.tab)) ? String(route.query.tab) : 'order')
+const orderSearch = computed(() => String(route.query.q || ''))
+const rightsRef = ref(null)
+const sealPanelRef = ref(null)
+const startCreate = ref(false)
+const startDialog = ref(null)
 const works = ref([])
 const blueprintJobs = ref([])
 const failedCovers = ref({})
 const pending = ref(true)
 const error = ref('')
-const filterOpen = ref(false)
-const filterButton = ref(null)
-function closeFilters() {
-  filterOpen.value = false
-  filterButton.value?.focus()
-}
-const startCreate = ref(false)
-const startDialog = ref(null)
-// 旧编辑页 /works/create?entry=import 重定向后会带 ?start=import：自动打开导入表单并清掉 query。
-function consumeStart() {
-  const requested = String(route.query.start || '')
-  if (!requested) return
-  startCreate.value = true
-  startDialog.value?.startAt(requested)
-  const query = { ...route.query }
-  delete query.start
-  router.replace({ path: route.path, query }).catch(() => {})
-}
 const keyword = ref('')
 const status = ref('')
 const recency = ref(defaultWorkRecency)
-const periodLabel = computed(() => workRecencyOptions.find(option => option.value === recency.value)?.label)
 const pageSize = useWorkPageSize()
 const page = ref(1)
 const workType = value => ({ short_drama: '短剧', novel: '小说', script: '剧本' })[value] || '短剧'
@@ -112,8 +136,19 @@ function openWorkCard(work) {
   if (work.blueprintSessionId) return router.push({ path: '/works/create/ai', query: { generation: work.blueprintSessionId } })
   return goWork(work.workId)
 }
-const orderTone = status => status === 'delivering' ? 'ochre' : status === 'completed' ? 'indigo' : 'cinnabar'
-const stepClass = (order, index) => { const current = orderStepIndex(order.status); return index < current ? 'done' : index === current ? 'current' : '' }
+// 统计条读取全部真实作品，不随搜索/筛选变化，避免点开状态后数量被自己过滤掉。
+const statsItems = computed(() => {
+  const items = shelfWorks.value
+  return [
+    { key: 'all', label: '全部剧本', status: '', count: items.length },
+    { key: 'draft', label: '草稿', status: 'draft', count: items.filter(work => work.status === 'draft').length },
+    { key: 'reviewing', label: '审核中', status: 'reviewing', count: items.filter(work => work.status === 'reviewing').length },
+    { key: 'published', label: '审核通过', status: 'published', count: items.filter(work => work.status === 'published').length },
+    { key: 'revision', label: '待修改', status: 'revision', count: items.filter(work => ['revision', 'rejected'].includes(work.status)).length }
+  ]
+})
+function pickStatus(value) { status.value = value; page.value = 1 }
+function resetFilters() { keyword.value = ''; status.value = ''; recency.value = defaultWorkRecency; page.value = 1 }
 const filtered = computed(() => {
   const query = keyword.value.trim()
   const inPeriod = workRecencyFilter(recency.value)
@@ -131,16 +166,34 @@ const pageWorks = computed(() => {
   return filtered.value.slice(start, page.value === 1 ? size - 1 : start + size)
 })
 watch([keyword, status, recency, pageSize], () => { page.value = 1 })
-watch(pageCount, count => { page.value = Math.min(page.value, count) })
-const todos = ref([])
-const orderPending = ref(true)
-const orderError = ref('')
-const recent = computed(() => sortWorksDesc(works.value).slice(0, 4))
-const summary = computed(() => {
-  const items = filtered.value
-  const generating = items.filter(work => work.status === 'generating').length
-  return `${periodLabel.value} · ${items.length} 部${generating ? ` · 生成中 ${generating}` : ''} · 草稿 ${items.filter(w => w.status === 'draft').length} · 审核中 ${items.filter(w => w.status === 'reviewing').length} · 待修改 ${items.filter(w => ['revision', 'rejected'].includes(w.status)).length} · 审核通过 ${items.filter(w => w.status === 'published').length}`
-})
+watch(pageCount, count => { page.value = Math.min(Math.max(1, page.value), Math.max(1, count)) })
+// 旧编辑页 /works/create?entry=import 重定向后会带 ?start=import：自动打开导入表单并清掉 query。
+function consumeStart() {
+  const requested = String(route.query.start || '')
+  if (!requested) return
+  if (activeModule.value !== 'scripts') return
+  startCreate.value = true
+  startDialog.value?.startAt(requested)
+  const query = { ...route.query }
+  delete query.start
+  router.replace({ path: route.path, query }).catch(() => {})
+}
+// 跨模块落地：版权/印章站内信与交割直达通过 query 主键进入，消费后从地址栏移除，避免刷新重复弹窗。
+async function consumeLanding() {
+  const query = route.query
+  const applyId = query.applyId, certId = query.certId, deliveryOrderId = query.deliveryOrderId, sealId = query.sealId
+  if (!applyId && !certId && !deliveryOrderId && !sealId) return
+  await nextTick()
+  const strip = async key => {
+    const next = { ...route.query }
+    delete next[key]
+    await router.replace({ path: route.path, query: next }).catch(() => {})
+  }
+  if (applyId && rightsRef.value?.openApplyById) { await rightsRef.value.openApplyById(String(applyId)); await strip('applyId') }
+  else if (certId && rightsRef.value?.openCert) { await rightsRef.value.openCert(String(certId)); await strip('certId') }
+  else if (deliveryOrderId && rightsRef.value?.openDeliveryByOrder) { await rightsRef.value.openDeliveryByOrder(String(deliveryOrderId)); await strip('deliveryOrderId') }
+  else if (sealId && sealPanelRef.value?.openById) { await sealPanelRef.value.openById(String(sealId)); await strip('sealId') }
+}
 let jobTimer
 let jobVersion = 0
 async function loadBlueprintJobs() {
@@ -167,15 +220,16 @@ async function load() {
   catch (failure) { error.value = failure.message || '作品加载失败'; await handleError(failure) }
   finally { pending.value = false }
 }
-async function loadTodo() {
-  orderPending.value = true; orderError.value = ''
-  try { todos.value = await loadTodoOrders(api.value, 'seller') }
-  catch (failure) { orderError.value = failure.message || '订单加载失败'; await handleError(failure) }
-  finally { orderPending.value = false }
+function goModuleTab(tab) {
+  const query = { ...route.query, module: 'orders', tab }
+  delete query.applyId; delete query.certId; delete query.deliveryOrderId; delete query.sealId
+  return router.push({ path: WORKS_PATH, query })
 }
 watch(() => route.query.start, consumeStart)
+watch([() => route.query.module, () => route.query.tab, () => route.query.applyId, () => route.query.certId, () => route.query.deliveryOrderId, () => route.query.sealId], consumeLanding)
+watch([rightsRef, sealPanelRef], consumeLanding)
 onMounted(() => {
-  load(); loadBlueprintJobs(); loadTodo(); consumeStart()
+  load(); loadBlueprintJobs(); consumeStart(); consumeLanding()
   window.addEventListener('blueprint-jobs-changed', loadBlueprintJobs)
 })
 onBeforeUnmount(() => {
@@ -183,62 +237,30 @@ onBeforeUnmount(() => {
   clearTimeout(jobTimer)
   window.removeEventListener('blueprint-jobs-changed', loadBlueprintJobs)
 })
-defineExpose({ loadTodo })
 </script>
 <style scoped>
-.workspace-main { container: work-shelf / inline-size; }
-.workspace-main .work-shelf-head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
-.work-shelf-head .more { grid-column: -2 / -1; grid-row: 1; white-space: nowrap; }
-.work-shelf-head .filters {
-  position: absolute;
-  z-index: 8;
-  inset: 100% 1px auto;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
-  align-items: end;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--rule);
-  border-radius: var(--card-radius);
-  background: var(--paper-2);
-  box-shadow: 0 8px 20px rgb(31 58 81 / 12%);
-}
-.work-shelf-head .field { min-width: 0; font-size: 13px; }
-.work-shelf-head .field :is(input, select) { width: 100%; height: 36px; padding: 5px 8px; }
-.work-shelf-head .filters > button { justify-self: end; height: 36px; }
-@container work-shelf (min-width: 880px) {
-  .workspace-main .work-shelf-head { grid-template-columns: fit-content(42%) minmax(0, 1fr) auto; align-items: center; }
-  .work-shelf-head .filters {
-    grid-area: 1 / 2 / 2 / 3;
-    inset: 0;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr) auto;
-    align-content: center;
-    padding: 0;
-    border: 0;
-    background: none;
-    box-shadow: none;
-  }
-}
-.work-pager { margin-top: 18px; }
+.scripts-page .toolbar { margin-top: 18px; }
 .worklist {
-  --work-card-height: clamp(154px, calc((100dvh - 294px) / 3), 192px);
+  display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows: repeat(3, var(--work-card-height));
-  gap: 12px;
+  grid-auto-rows: 1fr;
+  gap: 16px;
   margin: 0;
 }
 .grid-empty { grid-column: 1 / -1; align-self: start; }
-.workspace-main .workitem {
-  grid-template-columns: min(34%, calc((var(--work-card-height) - 26px) * .75)) minmax(0, 1fr);
+.workitem {
+  display: grid;
+  grid-template-columns: min(36%, 146px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  height: var(--work-card-height);
-  gap: 12px;
+  min-height: 188px;
+  gap: 14px;
   padding: 12px;
   border-radius: 12px;
 }
 .workitem[data-reviewing="false"] { background: var(--paper-2); }
-.workspace-main .workitem .work-cover { min-height: 0; aspect-ratio: 3 / 4; border: 0; border-radius: 8px; }
-.workspace-main .workitem .work-cover .stamp { width: 42px; height: 42px; font-size: 11px; }
+/* 只收圆角，不写 border 简写：否则会覆盖全局 .work-cover.script-cover 的 1px 冷蓝灰装帧边框。 */
+.workitem .work-cover { min-height: 0; aspect-ratio: 3 / 4; border-radius: 8px; }
+.workitem .work-cover .stamp { width: 42px; height: 42px; font-size: 11px; }
 .cover-spinner {
   position: absolute;
   z-index: 2;
@@ -257,69 +279,17 @@ defineExpose({ loadTodo })
 }
 .workitem .work-copy { padding: 0; }
 .workitem .work-title { display: block; }
-.workspace-main .workitem .work-title h3 { font-size: 16px; line-height: 1.35; }
-.workspace-main .workitem .work-kind { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 12px; line-height: 1.35; }
-.workspace-main .workitem .work-synopsis { margin-top: 5px; -webkit-line-clamp: 2; line-clamp: 2; font-size: 13px; line-height: 1.4; }
-.workitem .work-foot { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 3px; padding-top: 5px; }
-.workspace-main .workitem .work-meta { max-width: 100%; font-size: 11px; }
-.workspace-main .workitem .work-foot .btn { width: auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 3px 8px; font-size: 12px; }
-@media (min-width: 1181px) {
-  .workspace-main { max-height: calc(100dvh - 108px); }
-}
-@media (max-width: 1180px) {
+.workitem .work-title h3 { font-size: 16px; line-height: 1.35; }
+.workitem .work-kind { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 12px; line-height: 1.35; }
+.workitem .work-synopsis { margin-top: 6px; -webkit-line-clamp: 3; line-clamp: 3; font-size: 13px; line-height: 1.5; }
+.workitem .work-foot { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 4px; padding-top: 6px; }
+.workitem .work-meta { max-width: 100%; font-size: 11px; }
+.workitem .work-foot .btn { width: auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 3px 8px; font-size: 12px; }
+@media (max-width:1180px) {
   .worklist { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 720px) {
+@media (max-width:720px) {
   .worklist { grid-template-columns: minmax(0, 1fr); }
+  .workitem { grid-template-columns: 108px minmax(0, 1fr); }
 }
-
-.workspace-switch { display: flex; flex-wrap: wrap; align-items: baseline; gap: 22px; }
-.workspace-switch h2 { margin: 0; }
-.workspace-switch button { position: relative; border: 0; padding: 0 0 4px; background: none; color: var(--ink-3); font: inherit; cursor: pointer; }
-.workspace-switch button[aria-pressed="true"] { color: var(--ink); }
-.workspace-switch button[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--indigo); }
-.workspace-switch button:focus-visible { outline: 2px solid var(--indigo); outline-offset: 3px; }
-.desk-workspace > .aside-block { padding: 12px 14px; border: 1px solid var(--rule); border-radius: 12px; background: #fff; }
-.desk-workspace .todo-item { border-radius: 8px; }
-.desk-workspace .todo-item:hover { background: var(--indigo-wash); border-color: var(--indigo-dim); }
-.todo-list { max-height: min(320px, 35vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--rule-2) transparent; }
-.todo-list:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
-.activity-list summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; }
-.activity-list summary::-webkit-details-marker { display: none; }
-.activity-list summary h3 { margin: 0; }
-.activity-list summary::after { content: '⌄'; color: var(--ink-3); font-size: 16px; }
-.activity-list[open] summary::after { transform: rotate(180deg); }
-.activity-list summary:focus-visible { outline: 2px solid var(--indigo); outline-offset: 3px; }
-.activity-list .aside-log { display: grid; gap: 7px; margin-top: 10px; }
-.activity-list .aside-log > li {
-  padding: 8px 10px;
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  background: rgb(255 255 255 / 75%);
-  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
-}
-@media (hover: hover) {
-  .activity-list .aside-log > li:hover {
-    background: #f0f6fb;
-    border-color: #bbd1e0;
-    box-shadow: 0 3px 9px rgb(31 58 81 / 6%);
-    transform: translateY(-2px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .activity-list .aside-log > li { transition: none; }
-  .activity-list .aside-log > li:hover { transform: none; }
-}
-.order-todo .todo-order-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin: 0; }
-.order-todo .todo-order-head b { min-width: 0; overflow-wrap: anywhere; }
-.order-todo .todo-order-head em { flex: none; border-radius: 999px; padding: 2px 9px; background: var(--indigo-wash); color: var(--indigo); border: 1px solid var(--rule-2); font-size: 12px; font-style: normal; font-weight: 700; }
-.order-todo[data-tone="cinnabar"] .todo-order-head em { background: var(--cinnabar-w); color: var(--cinnabar); border-color: #eccdc4; }
-.order-todo[data-tone="ochre"] .todo-order-head em { background: var(--bamboo-w); color: var(--bamboo); border-color: #c5d9e8; }
-.order-todo .todo-progress { display: flex; gap: 3px; margin-top: 10px; }
-.order-todo .todo-progress span { flex: 1; margin: 0; border-top-color: var(--rule); text-align: center; font-size: 10px; color: var(--ink-3); }
-.order-todo .todo-progress span::before { content: ""; display: block; margin-bottom: 4px; border-top: 3px solid; border-top-color: inherit; border-radius: 999px; }
-.order-todo .todo-progress span.done { border-top-color: var(--indigo-dim); color: var(--indigo); }
-.order-todo .todo-progress span.current { border-top-color: var(--cinnabar); color: var(--cinnabar); font-weight: 600; }
-.order-todo[data-tone="ochre"] .todo-progress span.current { border-top-color: var(--bamboo); color: var(--bamboo); }
-.order-todo[data-tone="indigo"] .todo-progress span.current { border-top-color: var(--indigo); color: var(--indigo); }
 </style>

@@ -167,7 +167,7 @@ function openSource() {
 onMounted(load)
 </script>
 <style scoped>
-.demand-detail { padding: 10px 0 30px }
+.demand-detail { max-width: 1320px; margin: 0 auto; padding: 34px 40px 90px }
 .back { margin-bottom: 12px }
 .dd-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; flex-wrap: wrap }
 .dd-head h2 { margin: 0 0 8px; font-size: 19px }

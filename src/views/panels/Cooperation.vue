@@ -1,8 +1,13 @@
 <template>
-  <PortalLayer v-model="visible" :title="panelTitle" wide>
-    <div class="panel-content">
+  <PortalLayer v-model="visible" :inline="embedded" :page="embedded" :title="panelTitle" wide>
+    <div :class="embedded ? 'cooperation-page' : 'panel-content'">
+      <!-- ═══ 印章 Tab（整页模式）：与订单同链路，复用印章面板 ═══ -->
+      <template v-if="tab === 'seal' && embedded">
+        <SealPanel ref="sealPanelRef" embedded />
+      </template>
+
       <!-- ═══ 询盘 Tab ═══ -->
-      <template v-if="tab === 'inquiry'">
+      <template v-else-if="tab === 'inquiry'">
         <div class="filter-bar">
           <span class="role-note cost">我收到的询盘</span>
           <select v-model="inquiryStatus" class="filter-select" @change="inquiryPageNum = 1; loadInquiries()"><option value="">全部状态</option><option value="pending">待处理</option><option value="quoted">议价中</option><option value="deal">已达成</option><option value="rejected">已拒绝</option><option value="closed">已关闭</option></select>
@@ -188,6 +193,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import QRCode from 'qrcode'
 import PortalLayer from '../../components/PortalLayer.vue'
 import LoadState from '../../components/LoadState.vue'
+import SealPanel from './seal/SealPanel.vue'
 import ContractPanel from '../../components/trade/ContractPanel.vue'
 import ContractSignDialog from '../../components/trade/ContractSignDialog.vue'
 import TradeTemplatePanel from '../../components/trade/TradeTemplatePanel.vue'
@@ -198,13 +204,15 @@ import { orderStatusLabel } from '../../utils/orderTodo.js'
 import { isRealtimeConnected, onRealtime } from '../../utils/realtime-socket.js'
 import { downloadProfileFile } from '../../utils/copyright.js'
 
-const props = defineProps({ modelValue: Boolean, initialTab: String, orderSearch: { type: String, default: '' }, initialKeyword: { type: String, default: '' } })
+const props = defineProps({ modelValue: Boolean, initialTab: String, orderSearch: { type: String, default: '' }, initialKeyword: { type: String, default: '' }, embedded: Boolean })
 const emit = defineEmits(['update:modelValue'])
 const { api, user, handleError, openDeliveryByOrder } = usePortal()
 const visible = computed({ get: () => props.modelValue, set: v => emit('update:modelValue', v) })
-const tab = ref(props.initialTab || 'inquiry')
-const panelTitle = computed(() => ({ inquiry: '询盘', session: '会话', order: '订单', contract: '合同' })[tab.value] || '询盘')
+const SELLER_TABS = ['inquiry', 'session', 'order', 'contract']
+const tab = ref(props.initialTab || (props.embedded ? 'order' : 'inquiry'))
+const panelTitle = computed(() => ({ inquiry: '询盘', session: '会话', order: '订单', contract: '合同', seal: '印章' })[tab.value] || '询盘')
 const contractPanelRef = ref(null)
+const sealPanelRef = ref(null)
 const userId = computed(() => Number(user.value?.userId))
 
 // ── 工具函数 ──
@@ -827,7 +835,8 @@ watch(tab, v => {
   else if (v === 'contract') nextTick(() => contractPanelRef.value?.refresh())
   else if (v === 'order') loadOrders()
 })
-watch(() => props.initialTab, v => { if (v) tab.value = v })
+// 整页模式没有抽屉/弹窗的开关，initialTab 变化即切换模块 Tab。
+watch(() => props.initialTab, v => { if (v && (!props.embedded || SELLER_TABS.includes(v))) tab.value = v })
 function applyOrderSearch(value) {
   if (value) { orderStatus.value = ''; orderPageNum.value = 1 }
   orderKeyword.value = value
@@ -851,6 +860,7 @@ onMounted(() => {
   ]
 })
 onUnmounted(() => { realtimeOff.forEach(off => off()); realtimeOff = []; stopChatPoll(); if (paymentRotateTimer) clearInterval(paymentRotateTimer) })
+defineExpose({ openSealById: sealId => sealPanelRef.value?.openById?.(sealId) })
 </script>
 <style scoped>
 /* ── 询盘手风琴 ── */
@@ -1028,4 +1038,8 @@ onUnmounted(() => { realtimeOff.forEach(off => off()); realtimeOff = []; stopCha
 .el-drawer:has(.session-layout) .drawer-tools { flex: none }
 .el-drawer:has(.session-layout) .dtabs { flex: none }
 .el-drawer:has(.session-layout) .panel-content { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden }
+/* ── 整页订单模块：会话两栏撑起视口高度，列表与聊天各自滚动 ── */
+.cooperation-page .session-layout { min-height: 0; height: calc(100dvh - 330px); }
+.cooperation-page .filter-bar { margin-bottom: 14px; }
+.cooperation-page .order-card { background: var(--paper-2); }
 </style>
