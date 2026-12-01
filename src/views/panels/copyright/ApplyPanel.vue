@@ -142,15 +142,15 @@
       </form>
     </PortalLayer>
 
-    <!-- 确认付款（临时直付，对齐 App） -->
+    <!-- 确认付款（临时跳过沙箱：一点即履约） -->
     <PortalLayer v-model="payVisible" title="确认付款" modal size="min(480px, 94vw)" :before-close="closePay">
       <div class="pay-panel">
         <p class="cost">应付登记费</p>
         <p class="fee-amount pay-amount">{{ payFeeText }}</p>
-        <p class="cost pay-tip">当前为临时直付：确认后直接创建申请并提交第三方版权中心，暂不走支付宝沙箱。</p>
+        <p class="cost pay-tip">当前跳过沙箱支付，点击确认后直接提交版权申请。</p>
         <p v-if="payError" class="note bad" role="alert">{{ payError }}</p>
-        <button class="btn" type="button" :disabled="payBusy" @click="confirmPay">
-          {{ payBusy ? '提交中…' : (payFeeText === '确认后提交' ? '确认付款并提交' : `确认付款 ${payFeeText}`) }}
+        <button class="btn" type="button" :disabled="payBusy" @click="directPay()">
+          {{ payBusy ? '提交中…' : `确认付款 ${payFeeText}` }}
         </button>
       </div>
     </PortalLayer>
@@ -265,7 +265,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PortalLayer from '../../../components/PortalLayer.vue'
 import LoadState from '../../../components/LoadState.vue'
@@ -274,6 +274,7 @@ import { usePortal } from '../../../utils/portal.js'
 import { dateText, validateFile } from '../../../utils/creator.js'
 import { mediaUrl, decodeTextBuffer } from '../../../utils/avatarUrl.js'
 import { fileNameFromUrl as sealFileName, materialKind } from '../../../utils/seal.js'
+import { isRealtimeConnected, onRealtime } from '../../../utils/realtime-socket.js'
 import {
   APPLY_STATUS_FILTERS, WORK_TYPES, ID_DOC_TYPES,
   applyStatusLabelOf, applyStatusToneOf, applyStatusDescription, workTypeLabel,
@@ -345,6 +346,13 @@ const detail = ref(null)
 const detailPending = ref(false)
 const detailError = ref('')
 const syncBusy = ref(false)
+
+// 通知帧只提示「版权申请有变化」；状态仍以接口回查结果为准，断线时缩短轮询间隔补偿漏帧。
+const POLL_CONNECTED_MS = 60000
+const POLL_DISCONNECTED_MS = 5000
+let statusPoll = null
+let realtimeOff = []
+let syncTask = null
 const supplementMaterials = ref([])
 const supplementRemark = ref('')
 const supplementBusy = ref(false)
@@ -397,6 +405,31 @@ async function load() {
   } finally {
     pending.value = false
   }
+}
+
+function copyrightPollInterval() {
+  return isRealtimeConnected() ? POLL_CONNECTED_MS : POLL_DISCONNECTED_MS
+}
+
+function restartCopyrightPoll() {
+  clearInterval(statusPoll)
+  statusPoll = setInterval(syncCopyrightState, copyrightPollInterval())
+}
+
+function isCopyrightNotification(frame) {
+  return String(frame?.businessType || '').toUpperCase() === 'COPYRIGHT'
+}
+
+async function syncCopyrightState() {
+  if (syncTask) return syncTask
+  syncTask = (async () => {
+    await load()
+    const applyId = detailVisible.value ? detail.value?.applyId : null
+    if (!applyId) return
+    try { detail.value = await api.value.getCopyrightApplication(applyId) }
+    catch (failure) { await handleError(failure) }
+  })().finally(() => { syncTask = null })
+  return syncTask
 }
 
 async function ensureWorks() {
@@ -498,19 +531,26 @@ async function closePay(done) {
   done()
 }
 
-async function confirmPay() {
+async function finishPaid(result) {
+  ElMessage.success('支付成功，已提交至版权中心审核')
+  payVisible.value = false
+  resetPay()
+  detailVisible.value = false
+  await load()
+  if (result?.applyId) await openDetail(result.applyId)
+}
+
+async function directPay() {
   if (!payOrderId.value || payBusy.value) return
   payBusy.value = true
   payError.value = ''
   try {
     const result = await api.value.directPayCopyrightOrder(payOrderId.value)
-    if (!result?.paid) throw new Error('提交失败，请稍后重试')
-    ElMessage.success('已提交至版权中心审核')
-    payVisible.value = false
-    resetPay()
-    detailVisible.value = false
-    await load()
-    if (result.applyId) await openDetail(result.applyId)
+    if (result?.paid) {
+      await finishPaid(result)
+      return
+    }
+    payError.value = '付款未完成，请稍后重试'
   } catch (failure) {
     payError.value = failure.message || '付款提交失败，请稍后重试'
     await handleError(failure)
@@ -842,7 +882,27 @@ async function downloadMaterial(url, name) {
   }
 }
 
-onMounted(load)
+/** 消息通知等外部入口：按申请 id 打开详情 */
+async function openById(applyId) {
+  await openDetail(applyId)
+}
+
+defineExpose({ openById, load })
+onMounted(() => {
+  load()
+  restartCopyrightPoll()
+  realtimeOff = [
+    onRealtime('connected', restartCopyrightPoll),
+    onRealtime('disconnected', restartCopyrightPoll),
+    onRealtime('reconnect', syncCopyrightState),
+    onRealtime('notification', frame => { if (isCopyrightNotification(frame)) syncCopyrightState() })
+  ]
+})
+onUnmounted(() => {
+  realtimeOff.forEach(off => off())
+  realtimeOff = []
+  clearInterval(statusPoll)
+})
 </script>
 
 <style scoped>
@@ -890,6 +950,7 @@ onMounted(load)
 .pay-panel { display: grid; gap: 12px; justify-items: center; text-align: center; padding: 8px 4px 4px }
 .pay-amount { font-size: 32px }
 .pay-tip { max-width: 360px; line-height: 1.5 }
+.pay-qr { display: block; width: 220px; height: 220px; border-radius: 8px; background: #fff }
 .pay-panel .btn { width: 100%; max-width: 320px }
 
 .status-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500 }

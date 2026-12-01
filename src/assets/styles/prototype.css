@@ -27,8 +27,11 @@
             .topbar{
               position:sticky; top:0; z-index:30; display:flex; align-items:center; gap:20px;
               padding:0 26px; height:56px;
-              background:rgba(246,244,239,.93); backdrop-filter:blur(8px);
-              border-bottom:1px solid var(--rule);
+            }
+            .topbar::before{
+              content:""; position:absolute; inset:0; z-index:-1;
+              background:rgb(255 253 247 / .76); backdrop-filter:blur(8px);
+              mask-image:linear-gradient(#000 35%,transparent); pointer-events:none;
             }
             .brand{ display:flex; align-items:baseline; gap:9px; font-family:var(--serif);
               background:none; border:0; padding:0; flex:none; }
