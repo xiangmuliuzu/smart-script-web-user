@@ -146,7 +146,7 @@
   overscroll-behavior: contain;
   background: transparent;
 }
-.platform-service :is(.conversation-time, .conversation-notice) {
+.platform-service .conversation-notice {
   display: table;
   max-width: 100%;
   margin: 12px auto;

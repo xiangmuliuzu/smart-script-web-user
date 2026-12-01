@@ -1,16 +1,11 @@
 <template>
   <div class="settle-panel">
     <LoadState :pending="overviewPending && !overview" :error="overviewError" :retry="loadOverview" />
-    <div v-if="overview && !overviewError" class="stats finance-stats" role="group" aria-label="收益总览">
-      <div class="stat" style="cursor:default"><span class="k">总收益</span><span class="n money">{{ yuanText(overview.totalIncome) }}</span></div>
-      <div class="stat" style="cursor:default"><span class="k">待结算收益</span><span class="n">{{ yuanText(overview.pendingSettleAmount) }}</span></div>
-      <div class="stat" style="cursor:default"><span class="k">可提现</span><span class="n">{{ yuanText(overview.availableAmount) }}</span></div>
-      <div class="stat" style="cursor:default"><span class="k">已提现</span><span class="n">{{ yuanText(overview.withdrawnAmount) }}</span></div>
-    </div>
-
-    <div class="sub-tabs" role="tablist" aria-label="结算分类">
-      <button role="tab" type="button" :aria-selected="view === 'settle'" @click="view = 'settle'">待结算</button>
-      <button role="tab" type="button" :aria-selected="view === 'bills'" @click="view = 'bills'">收益明细</button>
+    <div v-if="overview && !overviewError" class="finance-stats" role="group" aria-label="收益总览">
+      <div class="finance-stat"><span class="k">总收益</span><span class="n money">{{ yuanText(overview.totalIncome) }}</span></div>
+      <div class="finance-stat"><span class="k">待结算收益</span><span class="n">{{ yuanText(overview.pendingSettleAmount) }}</span></div>
+      <div class="finance-stat"><span class="k">可提现</span><span class="n">{{ yuanText(overview.availableAmount) }}</span></div>
+      <div class="finance-stat"><span class="k">已提现</span><span class="n">{{ yuanText(overview.withdrawnAmount) }}</span></div>
     </div>
 
     <template v-if="view === 'settle'">
@@ -23,17 +18,17 @@
         <button class="btn quiet sm toolbar-btn" type="button" :disabled="listPending" @click="loadList">刷新</button>
       </RightsFilters>
       <LoadState :pending="listPending" :error="listError" :retry="loadList" :empty="!listPending && !listError && !list.length" empty-text="暂无结算记录" />
-      <div v-if="!listPending && !listError && list.length" class="tbl">
+      <div v-if="!listPending && !listError && list.length" class="finance-table" role="region" aria-label="结算记录" tabindex="0">
         <table>
           <thead>
             <tr>
               <th>作品 / 订单</th>
-              <th style="width:120px" class="num">订单金额</th>
-              <th style="width:110px" class="num">平台抽成</th>
-              <th style="width:110px" class="num">作者实得</th>
+              <th style="width:120px" class="amount">订单金额</th>
+              <th style="width:110px" class="amount">平台抽成</th>
+              <th style="width:110px" class="amount">作者实得</th>
               <th style="width:90px">状态</th>
               <th style="width:130px">时间</th>
-              <th style="width:90px"></th>
+              <th style="width:90px">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -43,14 +38,13 @@
                 <p class="cost">
                   <template v-if="item.bizType === 'demand_stage'">任务 {{ item.bizNo || ('#' + item.demandId) }} · 第 {{ item.stageOrder }} 轮</template>
                   <template v-else>{{ item.orderNo || '—' }}</template>
-                  {{ item.status === 'pending' ? ' · 待确认' : '' }}
                 </p>
               </td>
-              <td class="num">{{ fenText(item.totalAmount) }}</td>
-              <td class="num">{{ fenText(item.platformFee) }}</td>
-              <td class="num">{{ fenText(item.sellerAmount) }}</td>
+              <td class="amount">{{ fenText(item.totalAmount) }}</td>
+              <td class="amount">{{ fenText(item.platformFee) }}</td>
+              <td class="amount">{{ fenText(item.sellerAmount) }}</td>
               <td><span class="status-tag" :class="'tone-' + settleStatusTone(item.status)">{{ settleStatusLabel(item.status) }}</span></td>
-              <td class="num">{{ dateText(item.createdAt) }}</td>
+              <td class="num date">{{ dateText(item.createdAt) }}</td>
               <td class="ops"><button class="btn quiet sm" type="button" @click="openSettle(item.settleId)">查看</button></td>
             </tr>
           </tbody>
@@ -78,15 +72,15 @@
         <span v-if="stats.periodStart" class="cost">{{ stats.periodStart }} ~ {{ stats.periodEnd }}</span>
       </div>
       <LoadState :pending="listPending" :error="listError" :retry="loadList" :empty="!listPending && !listError && !list.length" empty-text="暂无已到账收益记录" />
-      <div v-if="!listPending && !listError && list.length" class="tbl">
+      <div v-if="!listPending && !listError && list.length" class="finance-table" role="region" aria-label="收益明细" tabindex="0">
         <table>
           <thead>
             <tr>
               <th>来源</th>
               <th>关联</th>
-              <th style="width:120px" class="num">金额</th>
+              <th style="width:120px" class="amount">金额</th>
               <th style="width:140px">时间</th>
-              <th style="width:90px"></th>
+              <th style="width:90px">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -96,8 +90,8 @@
                 <p class="cost">{{ item.billNo || '—' }}</p>
               </td>
               <td>{{ item.workTitle || item.orderNo || '无关联订单' }}</td>
-              <td class="num">{{ fenText(item.amount, { signed: true }) }}</td>
-              <td class="num">{{ dateText(item.createdAt) }}</td>
+              <td class="amount">{{ fenText(item.amount, { signed: true }) }}</td>
+              <td class="num date">{{ dateText(item.createdAt) }}</td>
               <td class="ops"><button class="btn quiet sm" type="button" @click="openBill(item.billId)">查看</button></td>
             </tr>
           </tbody>
@@ -179,7 +173,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PortalLayer from '../../../components/PortalLayer.vue'
 import LoadState from '../../../components/LoadState.vue'
@@ -196,9 +190,9 @@ import {
   yuanText
 } from '../../../utils/finance.js'
 
+const props = defineProps({ view: { type: String, default: 'settle' } })
 const { api, handleError } = usePortal()
 const pageSize = 20
-const view = ref('settle')
 const overview = ref(null)
 const overviewPending = ref(false)
 const overviewError = ref('')
@@ -207,6 +201,7 @@ const total = ref(0)
 const pageNum = ref(1)
 const listPending = ref(false)
 const listError = ref('')
+let listRequest = 0
 const settleStatus = ref('')
 const billType = ref('')
 const period = ref('month')
@@ -247,21 +242,24 @@ async function loadStats() {
 }
 
 async function loadList() {
+  const request = ++listRequest
   listPending.value = true
   listError.value = ''
   try {
-    const result = view.value === 'settle'
+    const result = props.view === 'settle'
       ? await api.value.listIncomeSettles({ status: settleStatus.value || undefined, pageNum: pageNum.value, pageSize })
       : await api.value.listIncomeDetails({ billType: billType.value || undefined, pageNum: pageNum.value, pageSize })
+    if (request !== listRequest) return
     list.value = Array.isArray(result) ? result : (result?.list || result?.rows || [])
     total.value = Number(result?.total ?? list.value.length) || 0
   } catch (failure) {
+    if (request !== listRequest) return
     list.value = []
     total.value = 0
     listError.value = failure.message
     await handleError(failure)
   } finally {
-    listPending.value = false
+    if (request === listRequest) listPending.value = false
   }
 }
 
@@ -336,32 +334,18 @@ async function confirmSettle() {
   }
 }
 
-watch(view, () => {
+watch(() => props.view, view => {
   pageNum.value = 1
   loadList()
-  if (view.value === 'bills') loadStats()
-})
+  if (view === 'bills') loadStats()
+}, { immediate: true })
 
-onMounted(async () => {
-  await loadOverview()
-  await loadList()
-})
+onMounted(loadOverview)
+onBeforeUnmount(() => { ++listRequest })
 </script>
 
 <style scoped>
-.finance-stats { margin: 4px 0 18px }
-.sub-tabs { display: flex; gap: 16px; margin-bottom: 14px; border-bottom: 1px solid var(--rule) }
-.sub-tabs button {
-  background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 0;
-  color: var(--ink-2); cursor: pointer; font: inherit; font-size: 14px;
-}
-.sub-tabs button[aria-selected='true'] { border-bottom-color: var(--indigo); color: var(--ink); font-weight: 500 }
 .period-stats { display: flex; flex-wrap: wrap; gap: 16px; margin: -4px 0 14px; font-size: 13px; color: var(--ink-2) }
-.settle-panel .tbl table { width: 100%; border-collapse: collapse }
-.settle-panel .tbl th, .settle-panel .tbl td { padding: 12px 10px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top }
-.settle-panel .tbl th { font-size: 12px; color: var(--ink-3); font-weight: 500 }
-.settle-panel .tbl .num { font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 13px }
-.settle-panel .tbl .ops { white-space: nowrap }
 .settle-panel .cost { margin: 4px 0 0; color: var(--ink-3); font-size: 12px }
 .explain { margin: 12px 0 0; line-height: 1.6 }
 .status-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500 }

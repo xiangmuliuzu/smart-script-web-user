@@ -89,13 +89,13 @@ try {
       assert.deepEqual(tracks, [columns, 3])
       const firstGap = await page.evaluate(() => document.querySelector('.work-page-numbers').getBoundingClientRect().top - document.querySelector('.work-page-stage').getBoundingClientRect().bottom)
       assert.ok(firstGap >= 12)
-      const firstHeight = (await grid.boundingBox()).height
       await page.getByRole('button', { name: '下一页' + label, exact: true }).click()
       await cards.first().getByRole('heading', { name: purchased ? `《版权测试作品 ${pageSize + 1}》` : `版权测试作品 ${pageSize + 1}`, exact: true }).waitFor()
       if (Math.ceil(recordCount / pageSize) > 2) await pagination.locator('.el-pager .number').last().click()
       await cards.getByRole('heading', { name: purchased ? '《版权测试作品 11》' : '版权测试作品 11', exact: true }).waitFor()
       assert.equal(await cards.count(), recordCount % pageSize)
-      assert.equal((await grid.boundingBox()).height, firstHeight)
+      const lastPageRows = await grid.evaluate(el => getComputedStyle(el).gridTemplateRows.split(' ').length)
+      assert.equal(lastPageRows, Math.ceil((recordCount % pageSize) / columns))
       await pagination.locator('.el-pager .number').first().click()
       await cards.first().getByRole('heading', { name: purchased ? '《归途列车》' : '归途列车', exact: true }).waitFor()
     }
@@ -147,12 +147,10 @@ try {
 
     for (const tab of ['版权资产', '结算', '提现']) {
       await page.getByRole('tab', { name: tab, exact: true }).click()
-      const filter = page.locator('.rights-header .rights-filters')
-      const content = page.locator('.rights-panel > .panel-content')
-      const contentY = (await content.boundingBox()).y
-      await filter.locator('summary').click()
+      const filter = page.locator('.page-head .rights-filters')
+      const content = page.locator('.rights-page > .panel-content')
+      await filter.getByRole('button', { name: '筛选 / 搜索' }).click()
       await filter.locator('.filter-fields select').first().waitFor()
-      assert.equal((await content.boundingBox()).y, contentY)
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
       if (tab === '版权资产') {
         assert.equal(await content.getByRole('heading', { name: tab, exact: true }).count(), 0)

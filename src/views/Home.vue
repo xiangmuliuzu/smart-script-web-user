@@ -153,6 +153,16 @@ onBeforeUnmount(() => observer?.disconnect())
 .landing{position:absolute;inset:0;overflow:auto;scroll-snap-type:y mandatory;scroll-behavior:smooth;scrollbar-width:none;overscroll-behavior:contain}.landing::-webkit-scrollbar{display:none}
 .screen{position:relative;min-height:100svh;padding:72px clamp(20px,7vw,108px) 72px;display:flex;align-items:center;justify-content:center;overflow:hidden;scroll-snap-align:start;scroll-snap-stop:always;isolation:isolate;color:var(--ink)}
 .hero{background:radial-gradient(ellipse at 78% 44%,rgb(36 78 107 / 7%),transparent 36%),radial-gradient(ellipse at 13% 84%,rgb(40 92 126 / 5%),transparent 39%),linear-gradient(135deg,#fff,#f6f9fb)}
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: clamp(150px, 28vw, 420px);
+  background: url('../assets/images/trade-chat-background.png') left bottom / contain no-repeat;
+  opacity: .34;
+  pointer-events: none;
+  z-index: -1;
+}
 .hero-grid{position:absolute;inset:0;z-index:-1;opacity:.7;background-image:linear-gradient(rgb(36 78 107 / 5%) 1px,transparent 1px),linear-gradient(90deg,rgb(36 78 107 / 5%) 1px,transparent 1px);background-size:68px 68px;mask-image:linear-gradient(90deg,transparent,#000 42%,#000 85%,transparent)}
 .hero-glow{position:absolute;right:8%;top:14%;width:min(600px,54vw);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgb(36 78 107 / 7%),transparent 68%);filter:blur(10px);z-index:-1}
 .hero-inner{width:min(1380px,100%);display:grid;grid-template-columns:1.02fr .98fr;align-items:center;gap:3vw}.hero-copy{padding:20px 0}

@@ -1,13 +1,13 @@
 <template>
   <div class="withdraw-panel">
     <LoadState :pending="overviewPending && !overview" :error="overviewError" :retry="loadOverview" />
-    <div v-if="overview && !overviewError" class="stats finance-stats" role="group" aria-label="提现余额">
-      <div class="stat" style="cursor:default"><span class="k">可提现余额</span><span class="n money">{{ yuanText(overview.availableAmount) }}</span></div>
-      <div class="stat" style="cursor:default"><span class="k">已提现</span><span class="n">{{ yuanText(overview.withdrawnAmount) }}</span></div>
+    <div v-if="overview && !overviewError" class="finance-stats" role="group" aria-label="提现余额">
+      <div class="finance-stat"><span class="k">可提现余额</span><span class="n money">{{ yuanText(overview.availableAmount) }}</span></div>
+      <div class="finance-stat"><span class="k">已提现</span><span class="n">{{ yuanText(overview.withdrawnAmount) }}</span></div>
     </div>
 
     <div class="sub-head"><h3>提现申请</h3></div>
-    <form class="apply-form" @submit.prevent="submit">
+    <form class="apply-form withdraw-apply" @submit.prevent="submit">
       <label class="field">提现方式
         <select v-model="withdrawType" :disabled="submitting">
           <option v-for="item in WITHDRAW_TYPES" :key="item.value" :value="item.value">{{ item.label }}</option>
@@ -35,13 +35,13 @@
       <button class="btn quiet sm toolbar-btn" type="button" :disabled="listPending" @click="loadList">刷新</button>
     </RightsFilters>
     <LoadState :pending="listPending" :error="listError" :retry="loadList" :empty="!listPending && !listError && !list.length" empty-text="暂无提现记录" />
-    <div v-if="!listPending && !listError && list.length" class="tbl">
+    <div v-if="!listPending && !listError && list.length" class="finance-table" role="region" aria-label="提现记录" tabindex="0">
       <table>
         <thead>
           <tr>
             <th>申请单号</th>
             <th style="width:90px">方式</th>
-            <th style="width:110px" class="num">金额</th>
+            <th style="width:110px" class="amount">金额</th>
             <th style="width:90px">状态</th>
             <th>时间 / 说明</th>
           </tr>
@@ -50,10 +50,10 @@
           <tr v-for="item in list" :key="item.withdrawId">
             <td class="num">{{ item.withdrawNo || '—' }}</td>
             <td>{{ withdrawTypeLabel(item.withdrawType) }}</td>
-            <td class="num">{{ fenText(item.amount) }}</td>
+            <td class="amount">{{ fenText(item.amount) }}</td>
             <td><span class="status-tag" :class="'tone-' + withdrawStatusTone(item.status)">{{ withdrawStatusLabel(item.status) }}</span></td>
             <td>
-              <span class="num">{{ dateText(item.createdAt) }}</span>
+              <span class="num date">{{ dateText(item.createdAt) }}</span>
               <p v-if="item.status === 'rejected' && item.reviewOpinion" class="cost reject-tip">{{ item.reviewOpinion }}</p>
             </td>
           </tr>
@@ -262,7 +262,6 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.finance-stats { margin: 4px 0 18px }
 .withdraw-panel .sub-head {
   display: flex; align-items: center; gap: 10px;
   padding-bottom: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--rule);
@@ -271,13 +270,12 @@ onMounted(async () => {
 .withdraw-panel .sub-head.sub { margin-top: 22px }
 .withdraw-panel .count { color: var(--ink-3); font-size: 12.5px }
 .apply-form { display: grid; gap: 14px; max-width: 480px }
+.withdraw-apply { padding: 16px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--paper-2) }
+.withdraw-apply .field { margin: 0 }
+.withdraw-apply > .btn { justify-self: start }
 .bind-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--paper, var(--paper-3)); border: 1px solid var(--rule); border-radius: 8px }
 .bind-text { margin: 0; font-size: 13px; color: var(--ink-2) }
 .withdraw-panel .cost { margin: 0; color: var(--ink-3); font-size: 12px }
-.withdraw-panel .tbl table { width: 100%; border-collapse: collapse }
-.withdraw-panel .tbl th, .withdraw-panel .tbl td { padding: 12px 10px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top }
-.withdraw-panel .tbl th { font-size: 12px; color: var(--ink-3); font-weight: 500 }
-.withdraw-panel .tbl .num { font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 13px }
 .reject-tip { margin: 4px 0 0; color: var(--cinnabar) }
 .status-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500 }
 .tone-wait { background: var(--ochre-w); color: var(--ochre) }

@@ -4,6 +4,7 @@
     <slot />
   </el-dialog>
   <el-drawer v-else :model-value="modelValue" :title="title" direction="rtl" :size="size || (wide ? 'min(780px, 96vw)' : 'min(430px, 94vw)')" class="portal-drawer" destroy-on-close :before-close="beforeClose" @update:model-value="$emit('update:modelValue', $event)">
+    <template v-if="$slots.header" #header="headerProps"><slot name="header" v-bind="headerProps" /></template>
     <slot />
   </el-drawer>
 </template>

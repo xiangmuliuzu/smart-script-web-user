@@ -1,14 +1,15 @@
 <template>
   <div class="square-page my-tasks-page">
-    <DemandTabs />
-
     <header class="page-head">
       <div class="page-head-copy">
         <p class="page-kicker">任务广场 · 我的任务</p>
         <h1>我的任务</h1>
         <p class="page-note">这里是你接下的任务。每轮交付后由平台验收，验收通过即放出该轮款项并进入你的待结算余额。</p>
       </div>
-      <div class="head-actions"><button class="btn quiet" type="button" @click="router.push('/demand')">返回任务广场</button></div>
+      <div class="head-actions">
+        <button class="btn quiet" type="button" @click="router.push('/demand')">返回任务广场</button>
+        <FilterToggle vertical :expanded="filtersVisible" :controls="filterPanelId" @click="filtersVisible = !filtersVisible" />
+      </div>
     </header>
 
     <div class="stats" role="group" aria-label="我的任务统计">
@@ -17,7 +18,7 @@
       </div>
     </div>
 
-    <form class="toolbar" role="search" @submit.prevent="applyFilters">
+    <form v-show="filtersVisible" :id="filterPanelId" class="toolbar" role="search" @submit.prevent="applyFilters">
       <label class="field search-field">搜索<input v-model="filters.keyword" type="search" placeholder="标题或任务编号"></label>
       <label class="field">状态
         <select v-model="filters.status">
@@ -38,7 +39,6 @@
       </label>
       <button class="btn sm" type="submit">筛选</button>
       <button class="btn quiet sm" type="button" @click="resetFilters">清空</button>
-      <span class="toolbar-count">共 {{ total }} 个</span>
     </form>
 
     <LoadState :pending="pending" :error="error" :retry="load" />
@@ -57,15 +57,15 @@
   </div>
 </template>
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, useId } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { usePortal } from '../../utils/portal.js'
+import FilterToggle from '../../components/FilterToggle.vue'
 import LoadState from '../../components/LoadState.vue'
-import DemandTabs from '../../components/demand/DemandTabs.vue'
 import DemandCard from '../../components/demand/DemandCard.vue'
 import { demandStatusOptions, taskTypeOptions, SORT_OPTIONS } from '../../utils/demand.js'
-const { api, openPanel, goDemandDetail, handleError } = usePortal()
+const { api, goWorksModule, goDemandDetail, handleError } = usePortal()
 const router = useRouter()
 // 分页口径与 APP 及 API 默认值一致
 const PAGE_SIZE = 20
@@ -74,6 +74,8 @@ const total = ref(0)
 const pageNum = ref(1)
 const pending = ref(false)
 const error = ref('')
+const filtersVisible = ref(false)
+const filterPanelId = useId()
 const filters = reactive({ status: '', taskType: '', keyword: '', sort: 'created:desc' })
 // 统计条按真实状态分别取总数，与列表筛选/分页解耦。
 const STATUS_STATS = [
@@ -119,13 +121,17 @@ function turn(offset) {
 }
 async function openChat(demand) {
   try {
-    await api.value.demandChatSession(demand.demandId)
-    openPanel('cooperation', 'session')
+    const session = await api.value.demandChatSession(demand.demandId)
+    await goWorksModule('inbox', 'session', session?.sessionId ? { sessionId: session.sessionId } : {})
   } catch (failure) { await handleError(failure); if (failure?.code === 403) ElMessage.warning('请先开通创作者资格再沟通') }
 }
 onMounted(() => { load(); loadStats() })
 </script>
 <style scoped>
+.my-tasks-page .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; }
+.my-tasks-page .head-actions { justify-content: flex-end; margin-inline-start: auto; }
+.my-tasks-page .stats { border-radius: var(--radius); overflow: hidden; }
+.my-tasks-page .toolbar { margin-top: 16px; }
 .pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 18px }
 .pager-text { font-size: 12.5px; color: var(--ink-3); font-variant-numeric: tabular-nums }
 .link { color: var(--indigo); cursor: pointer }

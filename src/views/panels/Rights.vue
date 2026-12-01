@@ -2,23 +2,23 @@
   <PortalLayer v-model="visible" :inline="embedded" :page="embedded" class="rights-panel" :title="pageTitle" :wide="!embedded">
     <!-- 整页模式：工作台「版权 / 收益」模块，统一直页骨架 + 分类 Tab + 工具栏插槽 -->
     <div v-if="embedded" class="work-page rights-page">
-      <header class="page-head">
+      <header class="page-head filter-page-head">
         <div class="page-head-copy">
           <p class="page-kicker">{{ mode === 'finance' ? '交易 · 收益' : '交易 · 版权' }}</p>
           <h1>{{ mode === 'finance' ? '收益' : '版权' }}</h1>
           <p class="page-note">{{ pageNote }}</p>
         </div>
+        <div ref="toolbar" class="rights-toolbar rights-toolbar-page"></div>
       </header>
       <div class="rights-header rights-header-page">
         <PortalTabs v-model="tab" :items="tabs" label="版权与收益分类" />
-        <div ref="toolbar" class="rights-toolbar"></div>
       </div>
       <div class="panel-content">
         <ApplyPanel v-if="tab === 'apply'" ref="applyPanelRef" :works-for-covers="works" @open-cert="openCert" />
         <AssetsPanel v-else-if="tab === 'assets'" :works-for-covers="works" />
         <CertPanel v-else-if="tab === 'certs'" ref="certPanelRef" :works-for-covers="works" />
         <DeliveryPanel v-else-if="tab === 'delivery'" ref="deliveryPanelRef" :works-for-covers="works" />
-        <SettlePanel v-else-if="tab === 'settle'" />
+        <SettlePanel v-else-if="tab === 'settle' || tab === 'bills'" :view="tab" />
         <WithdrawPanel v-else-if="tab === 'withdraw'" />
       </div>
     </div>
@@ -33,7 +33,7 @@
         <AssetsPanel v-else-if="tab === 'assets'" :works-for-covers="works" />
         <CertPanel v-else-if="tab === 'certs'" ref="certPanelRef" :works-for-covers="works" />
         <DeliveryPanel v-else-if="tab === 'delivery'" ref="deliveryPanelRef" :works-for-covers="works" />
-        <SettlePanel v-else-if="tab === 'settle'" />
+        <SettlePanel v-else-if="tab === 'settle' || tab === 'bills'" :view="tab" />
         <WithdrawPanel v-else-if="tab === 'withdraw'" />
       </div>
     </template>
@@ -67,18 +67,20 @@ const COPYRIGHT_TABS = [
   { value: 'delivery', label: '版权交割' }
 ]
 const FINANCE_TABS = [
-  { value: 'settle', label: '结算' },
+  { value: 'settle', label: '待结算' },
+  { value: 'bills', label: '收益明细' },
   { value: 'withdraw', label: '提现' }
 ]
 const ALL_TABS = [...COPYRIGHT_TABS, ...FINANCE_TABS]
 const tabs = computed(() => props.mode === 'finance' ? FINANCE_TABS : props.mode === 'copyright' ? COPYRIGHT_TABS : ALL_TABS)
 const pageTitle = computed(() => props.mode === 'finance' ? '收益' : props.mode === 'copyright' ? '版权' : '版权与收益')
 const pageNote = computed(() => props.mode === 'finance'
-  ? '查看结算单、分账明细与提现记录；每笔订单验收通过后进入待结算余额。'
+  ? '查看待结算款项、收益明细和提现记录。验收通过的款项会进入待结算。'
   : '发起作品版权登记、管理版权资产与电子证书，并跟进订单交割进度。')
 const tab = ref(props.initialTab || tabs.value[0].value)
 const toolbar = ref(null)
 provide('rightsToolbar', toolbar)
+provide('rightsToolbarInHeader', computed(() => props.embedded))
 const applyPanelRef = ref(null)
 const certPanelRef = ref(null)
 const deliveryPanelRef = ref(null)
@@ -151,11 +153,10 @@ defineExpose({ openDeliveryByOrder, openApplyById, openCert })
 <style scoped>
 .rights-header { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; border-bottom: 1px solid var(--rule); }
 .rights-header > :is(.tabs, .dtabs) { flex: none; max-width: 100%; margin: 0; border-bottom: 0; }
-.rights-toolbar { flex: 1 1 385px; min-width: 0; }
-.rights-header-drawer .rights-toolbar { padding-inline: 20px; }
+.rights-header-drawer .rights-toolbar { flex: 1 1 385px; min-width: 0; padding-inline: 20px; }
 .rights-header + .panel-content { padding-top: 14px; }
-/* 整页模式：分类 Tab 自带 2px 主色指示线，工具栏与 Tab 同行，正文不再加内边距 */
-.rights-header-page { gap: 0 24px; margin-bottom: 22px; }
+.rights-toolbar-page { container-type: inline-size; min-width: 0; }
+.rights-header-page { justify-content: center; margin-bottom: 22px; }
 .rights-header-page > :deep(.tabs) { border-bottom: 2px solid var(--rule); }
 .rights-header-page > :deep(.tabs) button { padding: 10px 0; }
 .rights-header-page > :deep(.tabs) button[aria-selected="true"] { border-bottom: 2px solid var(--indigo); margin-bottom: -2px; }

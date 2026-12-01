@@ -102,7 +102,7 @@ import PortalLayer from '../../components/PortalLayer.vue'
 import DemandStagePanel from '../../components/demand/DemandStagePanel.vue'
 import { demandStatusLabel, money, dateText, timeText, genreLabel, formatHours, taskTypeLabel, taskTypeDeliverHint } from '../../utils/demand.js'
 import { mediaUrl } from '../../utils/avatarUrl.js'
-const { api, user, handleError } = usePortal()
+const { api, user, goWorksModule, handleError } = usePortal()
 const route = useRoute()
 const demandId = computed(() => Number(route.params.id))
 const demand = ref(null)
@@ -143,7 +143,10 @@ async function doClaim() {
   } finally { busy.value = false }
 }
 async function openChat() {
-  try { await api.value.demandChatSession(demand.value.demandId); ElMessage.success('会话已就绪，可在「会话」面板沟通') }
+  try {
+    const session = await api.value.demandChatSession(demand.value.demandId)
+    await goWorksModule('inbox', 'session', session?.sessionId ? { sessionId: session.sessionId } : {})
+  }
   catch (failure) { if (failure?.code === 403) ElMessage.warning('请先开通创作者资格再沟通'); else await handleError(failure) }
 }
 // 源剧本正文按行分段渲染：后端已转纯文本，这里用文本插值而非 v-html，不把正文当 HTML 执行

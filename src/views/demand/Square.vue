@@ -1,20 +1,21 @@
 <template>
   <div class="square-page">
-    <DemandTabs />
-
     <header class="square-intro">
       <div class="page-head-copy">
         <p class="page-kicker">任务广场 · 公开接单</p>
         <h1>任务广场</h1>
         <p class="page-note">这里只展示平台已发布、等待接单的「征集中」任务，先到先得；你已接下的单在「我的任务」里看。</p>
       </div>
-      <dl class="square-stats">
-        <div><dt>可接单任务</dt><dd>{{ stats.availableCount ?? '—' }}</dd></div>
-        <div><dt>今日新发布</dt><dd>{{ stats.todayNewCount ?? '—' }}</dd></div>
-      </dl>
+      <div class="square-head-actions">
+        <dl class="square-stats">
+          <div><dt>可接单任务</dt><dd>{{ stats.availableCount ?? '—' }}</dd></div>
+          <div><dt>今日新发布</dt><dd>{{ stats.todayNewCount ?? '—' }}</dd></div>
+        </dl>
+        <FilterToggle vertical :expanded="filtersVisible" :controls="filterPanelId + ' square-advanced-filters'" @click="filtersVisible = !filtersVisible" />
+      </div>
     </header>
 
-    <form class="square-bar" @submit.prevent="applyFilters">
+    <form v-show="filtersVisible" :id="filterPanelId" class="square-bar" @submit.prevent="applyFilters">
       <input v-model="filters.keyword" class="square-search" type="search" placeholder="搜索任务标题或任务编号" aria-label="搜索任务">
       <div class="chips" role="group" aria-label="任务类型">
         <button v-for="chip in typeChips" :key="String(chip.value)" type="button" class="chip-pick" :data-on="filters.taskType === chip.value" @click="pickType(chip.value)">{{ chip.label }}<em>{{ chip.count }}</em></button>
@@ -28,7 +29,7 @@
       </div>
     </form>
 
-    <div v-show="filterOpen" id="square-advanced-filters" class="filter-panel">
+    <div v-show="filtersVisible && filterOpen" id="square-advanced-filters" class="filter-panel">
       <div class="filter-block genre-block">
         <p class="filter-label">题材</p>
         <div class="genre-pager">
@@ -80,10 +81,10 @@
   </div>
 </template>
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, useId } from 'vue'
 import { usePortal } from '../../utils/portal.js'
+import FilterToggle from '../../components/FilterToggle.vue'
 import LoadState from '../../components/LoadState.vue'
-import DemandTabs from '../../components/demand/DemandTabs.vue'
 import DemandCard from '../../components/demand/DemandCard.vue'
 import { genreOptions, genreLabel, taskTypeOptions, taskTypeLabel, SORT_OPTIONS } from '../../utils/demand.js'
 const { api, goDemandDetail, handleError } = usePortal()
@@ -96,6 +97,8 @@ const pending = ref(false)
 const error = ref('')
 const stats = ref({})
 const filters = reactive({ keyword: '', genreId: null, taskType: null, budgetMinYuan: null, budgetMaxYuan: null, episodesMin: null, sort: 'created:desc' })
+const filtersVisible = ref(false)
+const filterPanelId = useId()
 const filterOpen = ref(false)
 const pageCount = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
 // 生效中的筛选条件数（题材/类型/预算/集数），供按钮角标与提示条
@@ -180,8 +183,9 @@ function turn(offset) {
 onMounted(async () => { await Promise.all([loadMeta(), load()]) })
 </script>
 <style scoped>
+.square-head-actions { display: flex; align-items: flex-end; justify-content: flex-end; gap: 16px; }
 .filter-panel { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px 24px; padding: 16px 0 6px; border-bottom: 1px solid var(--rule); }
-.filter-block { display: flex; flex-direction: column; gap: 6px; flex: 1 1 230px }
+.filter-block { display: flex; flex-direction: column; gap: 6px; flex: 1 1 230px; min-width: 0 }
 .filter-block.genre-block { flex-basis: 100% }
 .filter-label { margin: 0; font-size: 12.5px; color: var(--ink-3) }
 .genre-pager { display: flex; align-items: flex-start; gap: 10px }
@@ -210,7 +214,8 @@ onMounted(async () => { await Promise.all([loadMeta(), load()]) })
 .pager-text { font-size: 12.5px; color: var(--ink-3); font-variant-numeric: tabular-nums }
 @media (max-width: 900px) {
   .square-intro { gap: 16px }
-  .square-stats { width: 100%; padding-top: 14px; border-top: 1px solid var(--rule) }
+  .square-head-actions { width: 100%; align-items: center; padding-top: 14px; border-top: 1px solid var(--rule); }
+  .square-stats { flex: 1; width: auto; min-width: 0; }
   .square-stats > div { flex: 1 1 0; min-width: 0; padding: 0 16px }
   .square-stats > div:first-child { padding-left: 0 }
   .square-bar .chips { width: 100%; }

@@ -1,13 +1,25 @@
 <template>
   <!-- 剧本：整页宽版作品墙（待办与最近动态已迁入「消息」模块） -->
   <div v-if="activeModule === 'scripts'" class="work-page scripts-page">
-    <header class="page-head">
+    <header class="page-head filter-page-head">
       <div class="page-head-copy">
         <p class="page-kicker">创作 · 剧本</p>
         <h1>剧本</h1>
         <p class="page-note">所有稿件都在这里：继续写下一章、查看审核进度，或从空白作品与已完成草稿开始。</p>
       </div>
-      <div class="head-actions"><button type="button" class="btn" :disabled="!canCreate" @click="startCreate = true">创作与上传</button></div>
+      <div class="head-actions">
+        <RightsFilters inline>
+          <form class="toolbar script-filter-form" role="search" @submit.prevent>
+            <div class="script-filter-options">
+              <div class="field"><select v-model="status" aria-label="作品状态"><option value="">全部状态</option><option value="generating">生成中</option><option value="draft">草稿</option><option value="failed">生成失败</option><option value="reviewing">审核中</option><option value="revision">待修改</option><option value="published">审核通过</option></select></div>
+              <div class="field"><select v-model="recency" aria-label="最近编辑时间"><option v-for="option in workRecencyOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select></div>
+              <button type="button" class="btn quiet sm" @click="resetFilters">重置</button>
+            </div>
+            <div class="field search-field"><input v-model="keyword" placeholder="输入书名或简介" type="search" aria-label="搜索作品" /></div>
+          </form>
+        </RightsFilters>
+        <button type="button" class="btn" :disabled="!canCreate" @click="startCreate = true">创作与上传</button>
+      </div>
     </header>
 
     <div class="stats" role="group" aria-label="剧本统计">
@@ -15,14 +27,6 @@
         <span class="k">{{ item.label }}</span><span class="n">{{ item.count }}<small> 部</small></span>
       </button>
     </div>
-
-    <form class="toolbar" role="search" @submit.prevent>
-      <label class="field search-field">搜索作品<input v-model="keyword" placeholder="输入书名或简介" type="search" aria-label="搜索作品" /></label>
-      <label class="field">作品状态<select v-model="status" aria-label="作品状态"><option value="">全部状态</option><option value="generating">生成中</option><option value="draft">草稿</option><option value="failed">生成失败</option><option value="reviewing">审核中</option><option value="revision">待修改</option><option value="published">审核通过</option></select></label>
-      <label class="field">最近编辑时间<select v-model="recency" aria-label="最近编辑时间"><option v-for="option in workRecencyOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select></label>
-      <button type="button" class="btn quiet sm" @click="resetFilters">重置</button>
-      <span class="toolbar-count" aria-live="polite">共 {{ filtered.length }} 部</span>
-    </form>
 
     <div v-if="!canCreate" class="note info capability-note">创作者能力尚未开通，开通后即可上传作品与使用 AI 创作。<button class="text-button" @click="openPanel('account', 'profile')">查看个人资料 →</button></div>
     <LoadState :pending="pending" :error="error" :retry="load" />
@@ -45,24 +49,27 @@
     </WorkPager>
   </div>
 
+  <VideosPanel v-else-if="activeModule === 'videos'" />
+
   <!-- 版权 / 收益：RightsPanel 整页模式（自带 page-head 与 tabs） -->
   <RightsPanel v-else-if="activeModule === 'copyright'" ref="rightsRef" embedded mode="copyright" :initial-tab="panelTab('apply')" :works="works" />
   <RightsPanel v-else-if="activeModule === 'finance'" ref="rightsRef" embedded mode="finance" :initial-tab="panelTab('settle')" :works="works" />
 
-  <!-- 订单：订单 / 合同 / 印章 / 询盘 / 交易会话 -->
+  <!-- 订单：订单 / 合同 / 印章 / 询盘 -->
   <div v-else-if="activeModule === 'orders'" class="work-page orders-page">
-    <header class="page-head">
+    <header class="page-head filter-page-head">
       <div class="page-head-copy">
         <p class="page-kicker">交易 · 订单</p>
         <h1>订单</h1>
         <p class="page-note">从询盘、合同签署到付款、交割与印章，所有交易记录按同一链路集中查看。</p>
       </div>
+      <div ref="orderToolbar" class="order-toolbar"></div>
     </header>
-    <div class="tabs" role="tablist" aria-label="订单分类">
+    <div class="tabs order-tabs" role="tablist" aria-label="订单分类">
       <button v-for="item in orderTabs" :key="item.value" type="button" role="tab" :aria-selected="orderTab === item.value" :tabindex="orderTab === item.value ? 0 : -1" @click="goModuleTab(item.value)">{{ item.label }}</button>
     </div>
     <SealPanel v-if="orderTab === 'seal'" ref="sealPanelRef" embedded />
-    <CooperationPanel v-else embedded :initial-tab="orderTab" :order-search="orderTab === 'order' ? orderSearch : ''" :initial-keyword="orderTab === 'inquiry' ? orderSearch : ''" />
+    <CooperationPanel v-else embedded :initial-tab="orderTab" :order-search="orderTab === 'order' ? orderSearch : ''" :initial-keyword="orderTab === 'inquiry' ? orderSearch : ''" :initial-order-role="orderTab === 'order' && route.query.role === 'buyer' ? 'buyer' : 'seller'" :initial-order-id="orderTab === 'order' ? String(route.query.orderId || '') : ''" />
   </div>
 
   <!-- 消息：系统消息、待办与最近动态 -->
@@ -71,7 +78,7 @@
   <StartCreateDialog ref="startDialog" v-model="startCreate" />
 </template>
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isAuthFailure } from '../../auth.js'
 import { usePortal } from '../../utils/portal.js'
@@ -82,16 +89,18 @@ import LoadState from '../../components/LoadState.vue'
 import WorkPager from '../../components/WorkPager.vue'
 import { useWorkPageSize } from '../../utils/workPageSize.js'
 import RightsPanel from '../panels/Rights.vue'
+import RightsFilters from '../panels/RightsFilters.vue'
 import CooperationPanel from '../panels/Cooperation.vue'
 import MessagesPanel from '../panels/Messages.vue'
 import SealPanel from '../panels/seal/SealPanel.vue'
+import VideosPanel from './VideosPanel.vue'
 import StartCreateDialog from './StartCreateDialog.vue'
 const { api, canCreate, goWork, openPanel, handleError } = usePortal()
 const route = useRoute()
 const router = useRouter()
 const WORKS_PATH = '/works'
 // module 由 /works 的 query 驱动，默认剧本；详情页 /works/:id 的高亮由 layout 目录处理。
-const MODULES = ['scripts', 'copyright', 'finance', 'orders', 'inbox']
+const MODULES = ['scripts', 'videos', 'copyright', 'finance', 'orders', 'inbox']
 const activeModule = computed(() => MODULES.includes(String(route.query.module)) ? String(route.query.module) : 'scripts')
 const panelTab = fallback => {
   const tab = String(route.query.tab || '')
@@ -101,11 +110,13 @@ const orderTabs = [
   { value: 'order', label: '订单' },
   { value: 'contract', label: '合同' },
   { value: 'seal', label: '印章' },
-  { value: 'inquiry', label: '询盘' },
-  { value: 'session', label: '交易会话' }
+  { value: 'inquiry', label: '询盘' }
 ]
 const orderTab = computed(() => orderTabs.some(item => item.value === String(route.query.tab)) ? String(route.query.tab) : 'order')
 const orderSearch = computed(() => String(route.query.q || ''))
+const orderToolbar = ref(null)
+provide('rightsToolbar', orderToolbar)
+provide('rightsToolbarInHeader', true)
 const rightsRef = ref(null)
 const sealPanelRef = ref(null)
 const startCreate = ref(false)
@@ -223,6 +234,7 @@ async function load() {
 function goModuleTab(tab) {
   const query = { ...route.query, module: 'orders', tab }
   delete query.applyId; delete query.certId; delete query.deliveryOrderId; delete query.sealId
+  if (tab !== 'order') { delete query.orderId; delete query.role }
   return router.push({ path: WORKS_PATH, query })
 }
 watch(() => route.query.start, consumeStart)
@@ -239,7 +251,27 @@ onBeforeUnmount(() => {
 })
 </script>
 <style scoped>
-.scripts-page .toolbar { margin-top: 18px; }
+.scripts-page .stats { border-radius: var(--radius); overflow: hidden; }
+.scripts-page .stat:first-child { padding-left: 22px; }
+.scripts-page .stat:focus-visible { outline-offset: -3px; }
+.order-tabs { justify-content: center; }
+.orders-page .filter-page-head { --header-tools-width: 560px; }
+.order-toolbar { min-width: 0; container-type: inline-size; }
+.scripts-page .filter-page-head { --header-tools-width: 600px; }
+.scripts-page .head-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; min-width: 0; container-type: inline-size; --filter-side-space: 150px; }
+.scripts-page .head-actions > .btn { white-space: nowrap; }
+.script-filter-form { display: grid; gap: 8px; width: 400px; max-width: 100%; margin: 0; }
+.script-filter-options { display: grid; grid-template-columns: repeat(2, minmax(0, 100px)) auto; justify-content: end; align-items: center; gap: 8px; }
+.script-filter-form .field { min-width: 0; }
+.script-filter-form .field > :is(input, select) { height: 32px; margin: 0; padding-inline: 8px; }
+.script-filter-options .btn { height: 32px; white-space: nowrap; }
+@media (max-width: 1180px) {
+  .scripts-page .head-actions { align-items: start; }
+}
+@media (max-width: 360px) {
+  .script-filter-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .script-filter-options .btn { grid-column: 2; justify-self: end; }
+}
 .worklist {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -340,8 +340,7 @@ export const listChat = async id => asList(await data(`/api/v1/users/me/chat/ses
 export const sendChat = (id, content, quoteMessageId) => data(`/api/v1/users/me/chat/sessions/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { msgType: 'TEXT', content, ...(quoteMessageId ? { quoteMessageId } : {}) } })
 export const recallChat = (id, messageId) => data(`/api/v1/users/me/chat/sessions/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}/recall`, { method: 'PUT' })
 export const readChatSession = id => data(`/api/v1/users/me/chat/sessions/${encodeURIComponent(id)}/read`, { method: 'PUT' })
-// 聊天未读总数（顶栏「平台客服」徽标）：与客服面板同口径，只统计 sessionType=ADMIN 的会话。
-export const chatUnreadCount = async () => Number((await data('/api/v1/users/me/chat/unread-count' + qs({ sessionType: 'ADMIN' })))?.chatUnread || 0)
+export const chatUnreadCount = async (sessionType = 'ADMIN') => Number((await data('/api/v1/users/me/chat/unread-count' + qs({ sessionType })))?.chatUnread || 0)
 export const getProfile = () => data('/api/v1/users/me/profile')
 export const saveProfile = form => data('/api/v1/users/me/profile', { method: 'PUT', body: { nickname: form.nickname, avatar: form.avatar, bio: form.bio } })
 export const getRealName = () => data('/api/v1/users/me/real-name')
@@ -368,6 +367,7 @@ export const acceptQuote = id => data(`/api/v1/trade/quote/${encodeURIComponent(
 export const listOrders = params => data('/api/v1/trade/order/list?' + new URLSearchParams(Object.fromEntries(Object.entries(params).filter(([, v]) => v != null && v !== ''))).toString())
 // 按询盘回查关联订单（会话页「查看订单」跳转用），无订单时返回 null
 export const getOrderByInquiry = inquiryId => data(`/api/v1/trade/order/by-inquiry/${encodeURIComponent(inquiryId)}`)
+export const getOrder = orderId => data(`/api/v1/trade/order/${encodeURIComponent(orderId)}`)
 // refresh=true 让服务端换新商户单号重出收款码（旧码失效后用）
 export const payOrder = (id, refresh = false) => data(`/api/v1/trade/order/${encodeURIComponent(id)}/pay${refresh ? '?refresh=true' : ''}`, { method: 'POST' })
 // 沙箱支付：服务端向支付宝查单确认后才推进订单（与 App / 企业端同一接口）

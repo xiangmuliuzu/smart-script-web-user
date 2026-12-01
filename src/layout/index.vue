@@ -11,9 +11,9 @@
         </nav>
         <div class="topbar-right">
           <button v-if="realNameStatus && realNameStatus !== 'APPROVED'" class="chip verify-chip" @click="openPanel('account', 'profile')">⚠ 实名认证{{ realNameStatus === 'PENDING' ? '审核中' : '未完成' }}</button>
-          <button v-if="onDemand" class="topbar-link" @click="goMine"><span>我的任务</span></button>
-          <button class="topbar-link" aria-label="会话消息" @click="openMessages"><span>会话消息</span><span v-if="unread" class="badge">{{ unread > 99 ? '99+' : unread }}</span></button>
-          <button class="topbar-link" aria-label="平台客服" @click="openPanel('chat')"><span>平台客服</span><span v-if="chatUnread" class="badge">{{ chatUnread > 99 ? '99+' : chatUnread }}</span></button>
+          <button v-if="onDemand" type="button" class="topbar-link" @click="goMine"><el-icon aria-hidden="true"><Tickets /></el-icon><span>我的任务</span></button>
+          <button type="button" class="icon-btn" aria-label="会话消息" aria-haspopup="dialog" title="会话消息" @click="openMessages"><el-icon aria-hidden="true"><Bell /></el-icon><span v-if="messageUnread" class="badge">{{ messageUnread > 99 ? '99+' : messageUnread }}</span></button>
+          <button type="button" class="icon-btn" aria-label="平台客服" title="平台客服" @click="openPanel('chat')"><el-icon aria-hidden="true"><ChatDotRound /></el-icon><span v-if="chatUnread" class="badge">{{ chatUnread > 99 ? '99+' : chatUnread }}</span></button>
           <el-dropdown trigger="click" @command="accountCommand">
             <button class="avatar-btn" aria-label="账号菜单"><el-avatar class="avatar" :size="28" :src="avatarUrl(user.avatar)" :alt="displayName + '的头像'">{{ displayName.slice(0, 1) }}</el-avatar><em>{{ displayName }}</em><el-icon><ArrowDown /></el-icon></button>
             <template #dropdown><el-dropdown-menu class="portal-menu"><div class="who"><b>{{ displayName }}</b><span>{{ user.userName || '平台用户' }}</span></div><el-dropdown-item command="profile">个人资料</el-dropdown-item><el-dropdown-item command="feedback">意见反馈</el-dropdown-item><el-dropdown-item command="logout" divided :disabled="leaving">退出登录</el-dropdown-item></el-dropdown-menu></template>
@@ -32,7 +32,6 @@
                 <p class="rail-group">{{ group.label }}</p>
                 <button v-for="item in group.items" :key="item.module" type="button" class="rail-item" :aria-current="activeModule === item.module ? 'page' : undefined" @click="goWorksModule(item.module)">
                   <span class="rail-copy"><b>{{ item.label }}</b><span>{{ item.note }}</span></span>
-                  <em v-if="item.count != null">{{ item.count }}</em>
                 </button>
               </template>
             </nav>
@@ -45,6 +44,7 @@
         </aside>
         <main class="portal-main" :class="{ 'portal-main-editor': route.meta.editor }"><router-view v-slot="{ Component }"><component :is="Component" :key="route.path" ref="workspace" /></router-view></main>
       </div>
+      <MessagesPanel v-if="panel === 'messages'" v-model="panelVisible" />
       <PlatformChatPanel v-if="panel === 'chat'" v-model="panelVisible" />
       <AccountPanel v-if="panel === 'account'" v-model="panelVisible" :initial-tab="panelTab" />
       <RechargePanel v-if="panel === 'recharge'" v-model="panelVisible" />
@@ -55,14 +55,14 @@
 import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ArrowDown } from '@element-plus/icons-vue'
+import { ArrowDown, Bell, ChatDotRound, Tickets } from '@element-plus/icons-vue'
 import { getInfo, isAuthFailure, logout } from '../auth.js'
 import { portalKey } from '../utils/portal.js'
 import { avatarUrl } from '../utils/avatarUrl.js'
 import { friendlyErrorMessage } from '../utils/friendly-error.js'
 import { connectRealtime, disconnectRealtime, isRealtimeConnected, onRealtime } from '../utils/realtime-socket.js'
-import { asList } from '../utils/creator.js'
 import LoadState from '../components/LoadState.vue'
+import MessagesPanel from '../views/panels/Messages.vue'
 import PlatformChatPanel from '../views/panels/PlatformChat.vue'
 import AccountPanel from '../views/panels/Account.vue'
 import RechargePanel from '../views/panels/Recharge.vue'
@@ -75,11 +75,12 @@ const error = ref('')
 const leaving = ref(false)
 const unread = ref(0)
 const chatUnread = ref(0)
+const tradeUnread = ref(0)
+const messageUnread = computed(() => unread.value + tradeUnread.value)
 const realNameStatus = ref('')
 const panel = ref('')
 const panelTab = ref('')
 const panelVisible = ref(false)
-const worksCount = ref(null)
 const workspace = ref(null)
 const displayName = computed(() => user.value?.nickname || user.value?.userName || '用户')
 const canCreate = computed(() => user.value?.authorCapability === true)
@@ -93,18 +94,19 @@ const showRail = computed(() => onWorks.value && !route.meta.editor)
 const activeModule = computed(() => {
   if (route.params.id) return 'scripts'
   const module = String(route.query.module || 'scripts')
-  return ['scripts', 'copyright', 'finance', 'orders', 'inbox'].includes(module) ? module : 'scripts'
+  return ['scripts', 'videos', 'copyright', 'finance', 'orders', 'inbox'].includes(module) ? module : 'scripts'
 })
-const railGroups = computed(() => [
+const railGroups = [
   { label: '创作', items: [
-    { module: 'scripts', label: '剧本', note: '稿件与章节目录', count: worksCount.value },
+    { module: 'scripts', label: '剧本', note: '稿件与章节目录' },
+    { module: 'videos', label: '视频', note: '视频作品目录' },
   ] },
   { label: '交易', items: [
     { module: 'copyright', label: '版权', note: '申请 / 资产 / 证书 / 交割' },
     { module: 'finance', label: '收益', note: '结算与提现' },
     { module: 'orders', label: '订单', note: '订单 / 合同 / 印章 / 询盘' },
   ] },
-])
+]
 // 工作台模块路由：所有跨模块入口统一带上 query，由 workbench 消费并定位到具体记录。
 function moduleQuery(module, tab = '', extra = {}) {
   const query = { module }
@@ -118,23 +120,23 @@ function goWorksModule(module, tab = '', extra = {}) {
   }
   return router.push(moduleQuery(module, tab, extra))
 }
-// 顶栏「会话消息」与 notify 落点都进工作台整页模块；账号、客服、充值仍是抽屉。
 function openPanel(name, tab, keyword = '') {
   if (name === 'messages') return openMessages()
   if (name === 'cooperation') {
-    const valid = ['order', 'contract', 'inquiry', 'session'].includes(tab) ? tab : 'order'
+    if (tab === 'session') return goWorksModule('inbox', 'session')
+    const valid = ['order', 'contract', 'inquiry'].includes(tab) ? tab : 'order'
     return goWorksModule('orders', valid, keyword ? { q: keyword } : {})
   }
   if (name === 'rights') {
-    if (tab === 'settle' || tab === 'withdraw') return goWorksModule('finance', tab || 'settle')
+    if (['settle', 'bills', 'withdraw'].includes(tab)) return goWorksModule('finance', tab)
     return goWorksModule('copyright', tab || 'apply')
   }
   if (name === 'seal') return goWorksModule('orders', 'seal')
   panelVisible.value = false; panel.value = name; panelTab.value = tab || ''; panelVisible.value = true
 }
 function openMessages() {
-  panelVisible.value = false
-  return router.push(moduleQuery('inbox'))
+  panel.value = 'messages'
+  panelVisible.value = true
 }
 async function openDeliveryByOrder(orderId) {
   if (!orderId) return
@@ -166,21 +168,20 @@ async function handleError(failure) {
   ElMessage.error(friendlyErrorMessage({ status: failure?.status, code: failure?.code, message: failure?.message }))
 }
 async function refreshUnread() {
-  try { unread.value = Number(await api.value.unreadCount()) || 0 }
-  catch (failure) { if (isAuthFailure(failure)) await handleError(failure) }
-  try { chatUnread.value = Number(await api.value.chatUnreadCount()) || 0 }
-  catch (failure) { if (isAuthFailure(failure)) await handleError(failure) }
-}
-async function refreshWorksCount() {
-  try { worksCount.value = asList(await api.value.listWorks()).length }
-  catch { worksCount.value = null }
+  if (!api.value) return
+  const [messages, support, trade] = await Promise.allSettled([api.value.unreadCount(), api.value.chatUnreadCount(), api.value.chatUnreadCount('TRADE')])
+  if (messages.status === 'fulfilled') unread.value = Number(messages.value) || 0
+  if (support.status === 'fulfilled') chatUnread.value = Number(support.value) || 0
+  if (trade.status === 'fulfilled') tradeUnread.value = Number(trade.value) || 0
+  const authFailure = [messages, support, trade].find(result => result.status === 'rejected' && isAuthFailure(result.reason))
+  if (authFailure) await handleError(authFailure.reason)
 }
 async function load() {
   pending.value = true; error.value = ''; user.value = null
   try {
     const info = await getInfo(); user.value = info.user; api.value = await import('../api/creator.js')
     pending.value = false
-    await Promise.allSettled([refreshUnread(), refreshRealName(), refreshWorksCount()])
+    await Promise.allSettled([refreshUnread(), refreshRealName()])
   } catch (failure) { if (isAuthFailure(failure)) await handleError(failure); else error.value = failure.message || '暂时无法确认登录状态' }
   finally { pending.value = false }
 }
@@ -192,7 +193,7 @@ async function accountCommand(command) {
   catch { ElMessage.warning('服务端退出未成功，已清理本地登录状态') }
   finally { user.value = null; panelVisible.value = false; await router.replace('/login'); leaving.value = false }
 }
-provide(portalKey, { api, user, canCreate, basePath, openPanel, openDeliveryByOrder, openRightsLanding, goWork, goWorks, goHome, goMine, goDemand, goDemandDetail, handleError, refreshUnread })
+provide(portalKey, { api, user, canCreate, basePath, openPanel, openDeliveryByOrder, openRightsLanding, goWork, goWorks, goWorksModule, goHome, goMine, goDemand, goDemandDetail, handleError, refreshUnread, tradeUnread })
 async function refreshRealName() { try { realNameStatus.value = (await api.value.getRealName())?.status || '' } catch (failure) { if (isAuthFailure(failure)) await handleError(failure) } }
 onMounted(load)
 

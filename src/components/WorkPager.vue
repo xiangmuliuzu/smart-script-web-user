@@ -48,8 +48,8 @@ function hidePrevious(element) {
 .page-arrow { display: grid; place-items: center; height: 32px; padding: 0; border: 1px solid var(--rule, var(--line)); border-radius: 8px; background: transparent; color: var(--indigo, var(--brand)); cursor: pointer; }
 .page-arrow:hover:not(:disabled) { background: var(--indigo-wash, var(--brandsoft)); }
 .page-arrow:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.work-page-stage { display: grid; min-width: 0; overflow: clip; overflow-clip-margin: 5px; }
-.work-page-content { grid-area: 1 / 1; min-width: 0; }
+.work-page-stage { display: grid; min-width: 0; min-height: calc(3 * var(--work-pager-row-height, 222px) + 2 * var(--work-pager-row-gap, 16px)); overflow: clip; overflow-clip-margin: 5px; }
+.work-page-content { grid-area: 1 / 1; min-width: 0; align-self: start; }
 .work-page-numbers { justify-content: center; margin-top: 14px; --el-pagination-button-bg-color: transparent; --el-pagination-hover-color: var(--indigo, var(--brand)); }
 .work-page-numbers :deep(.el-pager li) { color: var(--ink-2, var(--muted)); }
 .work-page-numbers :deep(.el-pager li.is-active) { background: var(--indigo, var(--brand)); color: #fff; border-radius: 7px; font-weight: 700; }

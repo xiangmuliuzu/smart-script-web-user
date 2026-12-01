@@ -319,7 +319,7 @@ onMounted(load)
 <style scoped>
 
 .cert-panel .source-tabs {
-  display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;
+  display: flex; justify-content: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;
 }
 .cert-panel .source-tab {
   height: 30px; padding: 0 14px; border: 1px solid var(--rule-2);

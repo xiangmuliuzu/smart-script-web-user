@@ -1,22 +1,19 @@
 <template>
   <div v-if="visible" class="template-panel">
-    <div class="template-head">
-      <b>选择消息</b>
-    </div>
-    <div class="template-tabs">
-      <button v-for="t in TABS" :key="t.label" type="button" class="template-tab" :class="{ active: activeLabel === t.label }" @click="switchTab(t.label)">{{ t.label }}</button>
+    <div class="template-tabs" role="group" aria-label="常用语分类">
+      <button v-for="t in availableTabs" :key="t.label" type="button" class="template-tab" :class="{ active: activeLabel === t.label }" :aria-pressed="activeLabel === t.label" @click="switchTab(t.label)">{{ t.label }}</button>
     </div>
     <div class="template-body">
       <LoadState :pending="pending" :error="error" :retry="load" />
-      <p v-if="!pending && !error && !filtered.length" class="cost template-empty">暂无可用定型文</p>
+      <p v-if="!pending && !error && !filtered.length" class="cost template-empty">暂无常用语</p>
       <div v-for="(t, i) in filtered" :key="t.templateId" class="template-item" :class="{ expanded: expandedIndex === i }">
-        <div class="template-text" @click="onTap(t, i)">
+        <button type="button" class="template-text" :disabled="sending" @click="onTap(t, i)">
           <template v-if="t.hasAmount">{{ priceParts(t).before }}<span class="price-slot">{{ expandedIndex === i ? '______' : '金额' }}</span>{{ priceParts(t).after }}</template>
           <template v-else>{{ t.content }}</template>
-        </div>
+        </button>
         <div v-if="t.hasAmount && expandedIndex === i" class="price-row">
           <span class="yen-sign">¥</span>
-          <input ref="priceEl" v-model="priceText" class="price-input" type="number" min="0" step="0.01" placeholder="输入金额" @keyup.enter="sendPrice(t)">
+          <input ref="priceEl" v-model="priceText" class="price-input" type="number" min="0" step="0.01" aria-label="常用语报价金额" placeholder="输入金额" @keyup.enter="sendPrice(t)">
           <button class="btn sm" type="button" :disabled="sending" @click="sendPrice(t)">{{ sending ? '发送中…' : '发送' }}</button>
         </div>
       </div>
@@ -36,6 +33,7 @@ const props = defineProps({
   inquiryId: Number,
   isBuyer: Boolean,
   licenseType: String,
+  allowQuote: Boolean,
 })
 const emit = defineEmits(['update:visible', 'sent'])
 const { api, handleError } = usePortal()
@@ -56,7 +54,8 @@ const priceText = ref('')
 const sending = ref(false)
 const priceEl = ref(null)
 
-const activeTab = computed(() => TABS.find(t => t.label === activeLabel.value) || TABS[0])
+const availableTabs = computed(() => props.allowQuote ? TABS : TABS.slice(1))
+const activeTab = computed(() => availableTabs.value.find(t => t.label === activeLabel.value) || availableTabs.value[0])
 const filtered = computed(() => templates.value.filter(t => activeTab.value.categories.includes(t.category) && visibleToMe(t)))
 
 /** 按当前用户买卖角色过滤定型文。 */
@@ -71,8 +70,9 @@ function priceParts(t) {
   return { before, after }
 }
 
-watch(() => props.visible, v => {
-  if (!v) return
+watch([() => props.visible, () => props.allowQuote], ([visible]) => {
+  if (!visible) return
+  activeLabel.value = activeTab.value.label
   expandedIndex.value = -1
   priceText.value = ''
   load()
@@ -111,10 +111,11 @@ async function onTap(t, i) {
 /** 纯文字定型文：点击即发送。 */
 async function sendText(t) {
   if (sending.value) return
+  const sessionId = props.sessionId
   sending.value = true
   try {
-    const msg = await api.value.sendChat(props.sessionId, t.content)
-    emit('sent', msg || null)
+    const msg = await api.value.sendChat(sessionId, t.content)
+    emit('sent', msg || null, sessionId)
   } catch (e) {
     await handleError(e)
   } finally {
@@ -124,7 +125,8 @@ async function sendText(t) {
 
 /** 含价格定型文：替换 {price} 发消息，并同步报价（失败不阻断消息）。 */
 async function sendPrice(t) {
-  if (sending.value) return
+  if (!props.allowQuote || sending.value) return
+  const sessionId = props.sessionId
   const raw = String(priceText.value || '').trim()
   const yuan = parseFloat(raw)
   if (!raw || isNaN(yuan) || yuan <= 0) { ElMessage.warning('请输入有效金额'); return }
@@ -132,11 +134,11 @@ async function sendPrice(t) {
   const content = String(t.content).replaceAll('{price}', raw)
   sending.value = true
   try {
-    const msg = await api.value.sendChat(props.sessionId, content)
-    emit('sent', msg || null)
+    const msg = await api.value.sendChat(sessionId, content)
     await syncQuote(amountFen)
     expandedIndex.value = -1
     priceText.value = ''
+    emit('sent', msg || null, sessionId)
   } catch (e) {
     await handleError(e)
   } finally {
@@ -160,21 +162,20 @@ async function syncQuote(amountFen) {
 </script>
 
 <style scoped>
-.template-panel { border-top: 1px solid var(--rule); background: var(--paper-3); display: flex; flex-direction: column; max-height: 260px }
-.template-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px 0 }
-.template-head b { font-size: 13px }
-.template-tabs { display: flex; gap: 16px; padding: 0 12px; border-bottom: 1px solid var(--rule) }
+.template-panel { display: flex; flex-direction: column; max-height: min(220px, 38dvh, max(100px, calc(100cqh - 120px))) }
+.template-tabs { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 0 12px; border-bottom: 1px solid var(--rule) }
 .template-tab { border: 0; background: transparent; padding: 8px 0; font-size: 13px; color: var(--ink-2); cursor: pointer; border-bottom: 2px solid transparent }
 .template-tab.active { color: var(--indigo); font-weight: 600; border-bottom-color: var(--indigo) }
 .template-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 12px }
 .template-empty { text-align: center; padding: 16px 0; font-size: 12px }
 .template-item { background: #fff; border: 1px solid var(--rule); border-radius: 6px; margin-bottom: 6px; overflow: hidden }
 .template-item.expanded { border-color: var(--indigo) }
-.template-text { padding: 9px 12px; font-size: 13px; line-height: 1.5; color: var(--ink); cursor: pointer; word-break: break-word }
+.template-text { display: block; width: 100%; border: 0; background: transparent; padding: 7px 10px; color: var(--ink); font-size: 13px; line-height: 1.5; text-align: left; overflow-wrap: anywhere }
+.template-text:focus-visible { outline-offset: -3px }
 .template-item:not(.expanded) .template-text:hover { background: var(--paper-3) }
 .price-slot { color: var(--ochre); font-weight: 500; padding: 0 4px; border-bottom: 1px solid var(--ochre); margin: 0 2px }
 .price-row { display: flex; align-items: center; gap: 8px; padding: 0 12px 10px }
 .price-row .yen-sign { font-size: 16px; font-weight: 600; color: var(--ochre) }
-.price-input { flex: 1; padding: 5px 10px; border: 1px solid var(--rule-2); border-radius: 4px; font-size: 14px; outline: none }
+.price-input { flex: 1; min-width: 0; padding: 5px 10px; border: 1px solid var(--rule-2); border-radius: 4px; font-size: 14px; outline: none }
 .price-input:focus { border-color: var(--indigo) }
 </style>

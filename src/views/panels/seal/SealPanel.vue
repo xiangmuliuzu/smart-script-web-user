@@ -1,16 +1,22 @@
 <template>
   <div class="seal-panel">
-    <div class="sub-head">
-      <span class="count">{{ seals.length }} 枚</span>
-      <button class="btn sm" :disabled="busy" @click="openCreate">上传印章</button>
-    </div>
+    <RightsFilters :inline="!embedded">
+      <select v-model="reviewStatus" class="toolbar-control" aria-label="印章审核状态">
+        <option value="">全部审核状态</option>
+        <option value="pending">审核中</option>
+        <option value="approved">审核通过</option>
+        <option value="rejected">审核驳回</option>
+      </select>
+      <input v-model="keyword" class="toolbar-control" type="search" aria-label="搜索印章" placeholder="搜索印章名称 / 编号">
+      <template #actions>
+        <button class="btn sm" type="button" :disabled="busy" @click="openCreate">上传印章</button>
+      </template>
+    </RightsFilters>
 
-    <LoadState :pending="pending" :error="loadError" :retry="load" :empty="!pending && !loadError && !seals.length" empty-text="您还没有上传印章">
-      <button class="btn sm" :disabled="busy" @click="openCreate">立即上传</button>
-    </LoadState>
-
-    <ul v-if="!pending && !loadError && seals.length" class="seal-list">
-      <li v-for="item in seals" :key="item.sealId" class="seal-card" @click="openDetail(item.sealId)">
+    <TradeRecordPager v-model:page="pageNum" :page-size="pageSize" :total="filteredSeals.length" label="印章" compact
+                      :pending="pending" :error="loadError" :retry="load" :empty-text="seals.length ? '没有符合筛选条件的印章' : '您还没有上传印章'">
+      <template #empty><button v-if="!seals.length" class="btn sm" :disabled="busy" @click="openCreate">立即上传</button></template>
+      <article v-for="item in pageSeals" :key="item.sealId" class="seal-card" @click="openDetail(item.sealId)">
         <div class="seal-thumb">
           <img v-if="item.sealImageUrl" :src="srcOf(item.sealImageUrl)" alt="印章预览" @error="onImgError($event, item.sealImageUrl)" />
           <span v-else class="glyph">印</span>
@@ -25,8 +31,8 @@
           <p v-if="item.reviewStatus === 'rejected' && item.rejectReason" class="note bad seal-reject">{{ item.rejectReason }}</p>
         </div>
         <button class="btn quiet sm" type="button" @click.stop="openDetail(item.sealId)">查看</button>
-      </li>
-    </ul>
+      </article>
+    </TradeRecordPager>
 
     <PortalLayer v-model="formVisible" :title="editingId ? '编辑印章' : '上传印章'" modal big :before-close="closeForm">
       <form class="seal-form" @submit.prevent="submitForm">
@@ -131,10 +137,13 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PortalLayer from '../../../components/PortalLayer.vue'
 import LoadState from '../../../components/LoadState.vue'
+import TradeRecordPager from '../../../components/TradeRecordPager.vue'
+import RightsFilters from '../RightsFilters.vue'
+import { useWorkPageSize } from '../../../utils/workPageSize.js'
 import { usePortal } from '../../../utils/portal.js'
 import { dateText, validateFile } from '../../../utils/creator.js'
 import { mediaUrl, decodeTextBuffer } from '../../../utils/avatarUrl.js'
@@ -145,7 +154,22 @@ import {
 import { isRealtimeConnected, onRealtime } from '../../../utils/realtime-socket.js'
 
 const { api, handleError } = usePortal()
+defineProps({ embedded: Boolean })
 const seals = ref([])
+const reviewStatus = ref('')
+const keyword = ref('')
+const pageNum = ref(1)
+const pageSize = useWorkPageSize(2)
+const filteredSeals = computed(() => {
+  const key = keyword.value.trim().toLowerCase()
+  return seals.value.filter(item =>
+    (!reviewStatus.value || item.reviewStatus === reviewStatus.value) &&
+    (!key || (item.sealName || '').toLowerCase().includes(key) || String(item.sealId).includes(key))
+  )
+})
+const pageSeals = computed(() => filteredSeals.value.slice((pageNum.value - 1) * pageSize.value, pageNum.value * pageSize.value))
+watch([keyword, reviewStatus, pageSize], () => { pageNum.value = 1 })
+watch(() => filteredSeals.value.length, total => { pageNum.value = Math.min(pageNum.value, Math.max(1, Math.ceil(total / pageSize.value))) })
 const pending = ref(false)
 const loadError = ref('')
 const busy = ref(false)
@@ -540,9 +564,7 @@ onUnmounted(() => {
 
 <style scoped>
 .seal-panel .sub-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px }
-.seal-panel .sub-head .count { flex: 1 }
 .seal-panel .sub-head.sub { margin-top: 18px }
-.seal-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px }
 .seal-card { display: grid; grid-template-columns: 72px 1fr auto; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line, var(--rule)); border-radius: 10px; background: #fff; cursor: pointer }
 .seal-thumb { width: 72px; height: 72px; border-radius: 8px; overflow: hidden; background: var(--paper-3); display: grid; place-items: center }
 .seal-thumb img { width: 100%; height: 100%; object-fit: contain }
@@ -551,6 +573,10 @@ onUnmounted(() => {
 .seal-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 4px }
 .seal-top b { font-size: 15px }
 .seal-reject { margin: 8px 0 0 }
+@media (max-width: 480px) {
+  .seal-card { grid-template-columns: 52px minmax(0, 1fr) auto; gap: 8px; padding: 10px }
+  .seal-thumb { width: 52px; height: 52px }
+}
 .status-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500 }
 .tone-wait { background: var(--ochre-w); color: var(--ochre) }
 .tone-ok { background: var(--bamboo-w); color: var(--bamboo) }
