@@ -49,7 +49,7 @@
       </div>
     </PortalLayer>
 
-    <ContractSignDialog v-model="signVisible" :contract="signingContract" :user-id="userId" @signed="onSigned" />
+    <ContractSignDialog v-model="signVisible" :contract="signingContract" :user-id="userId" @signed="onSigned" @content-stale="refresh" />
 
     <PortalLayer v-model="switchVisible" title="切回平台模板" modal>
       <div class="edit-wrap">
@@ -92,8 +92,8 @@
 </template>
 
 <script setup>
-import { onMounted, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import PortalLayer from '../PortalLayer.vue'
 import TradeRecordPager from '../TradeRecordPager.vue'
 import RightsFilters from '../../views/panels/RightsFilters.vue'
@@ -105,6 +105,7 @@ import { money, asList } from '../../utils/creator.js'
 import { avatarUrl, contractHtml, countUnreachableContractImages } from '../../utils/avatarUrl.js'
 import { downloadProfileFile } from '../../utils/copyright.js'
 import { contractDocumentText } from '../../utils/contractDocument.js'
+import { onRealtime } from '../../utils/realtime-socket.js'
 
 const props = defineProps({ userId: Number })
 const { api, handleError } = usePortal()
@@ -141,7 +142,42 @@ const editVisible = ref(false)
 const editLoading = ref(false)
 const editSaving = ref(false)
 const editTemplates = ref([])
-const editForm = ref({ contractId: 0, templateId: '', clausesText: '' })
+const editForm = ref({ contractId: 0, templateId: '', clausesText: '', contentVersion: null })
+const uploadTargetVersion = ref(null)
+
+// 长连接 contract 帧：对方修改/签署/状态变更时弹窗并刷新列表与打开中的弹窗
+let offRealtimeFns = []
+onMounted(() => {
+  offRealtimeFns.push(onRealtime('contract', onContractEvent))
+  offRealtimeFns.push(onRealtime('reconnect', () => load()))
+})
+onBeforeUnmount(() => { offRealtimeFns.forEach(fn => fn()); offRealtimeFns = [] })
+
+function onContractEvent(frame) {
+  const cid = Number(frame.contractId) || 0
+  const known = contracts.value.some(c => Number(c.contractId) === cid)
+    || cid === Number(editForm.value.contractId) || cid === Number(signingContract.value?.contractId)
+  if (!known) return
+  // 自己触发的变更（如本人刚保存/签署）只静默刷新，不打扰
+  const bySelf = frame.operatorUserId != null && Number(frame.operatorUserId) === Number(props.userId)
+  if (!bySelf) {
+    if (frame.action === 'content_updated') {
+      editVisible.value = false
+      signVisible.value = false
+      ElMessageBox.alert('对方刚刚修改了合同内容，请重新查看最新版本后再编辑或签署。', '合同内容已更新', { confirmButtonText: '我知道了' }).catch(() => {})
+    } else if (frame.action === 'signed_by_party') {
+      ElMessageBox.alert('对方已完成签署，合同内容已锁定，不可再修改。请尽快完成你方签署。', '对方已签署', { confirmButtonText: '我知道了' }).catch(() => {})
+    } else if (frame.action === 'completed') {
+      signVisible.value = false
+      ElMessageBox.alert('双方均已完成签署，合同已生效。', '合同签署完成', { confirmButtonText: '我知道了' }).catch(() => {})
+    } else if (frame.action === 'status_changed') {
+      editVisible.value = false
+      signVisible.value = false
+      ElMessageBox.alert('该合同已取消或归档，页面已刷新。', '合同状态已变更', { confirmButtonText: '我知道了' }).catch(() => {})
+    }
+  }
+  load()
+}
 
 // 合同 amount 接口直接返回元（未转分），展示不除 100
 const licenseLabel = t => ({ exclusive: '独家授权', non_exclusive: '非独家授权', adaptation: '改编授权' })[t] || t || '未指定'
@@ -247,7 +283,7 @@ function defaultForTemplate(tid) {
 }
 
 async function openEdit(c) {
-  editForm.value = { contractId: c.contractId, templateId: '', clausesText: '' }
+  editForm.value = { contractId: c.contractId, templateId: '', clausesText: '', contentVersion: null }
   editTemplates.value = []
   editVisible.value = true
   editLoading.value = true
@@ -258,6 +294,7 @@ async function openEdit(c) {
     editTemplates.value = templates
     editForm.value.templateId = detail?.templateId || templates[0]?.templateId || ''
     editForm.value.clausesText = detail?.clausesText || defaultForTemplate(editForm.value.templateId)
+    editForm.value.contentVersion = detail?.contentVersion ?? null
   } catch (e) {
     await handleError(e)
     editVisible.value = false
@@ -277,6 +314,7 @@ function onUploadClick(c) {
     return
   }
   uploadTargetId.value = c.contractId
+  uploadTargetVersion.value = c.contentVersion ?? null
   if (uploadInputRef.value) uploadInputRef.value.click()
 }
 
@@ -290,7 +328,7 @@ async function onFilePicked(e) {
   }
   uploading.value = true
   try {
-    await api.value.uploadContractSourcePdf(uploadTargetId.value, file)
+    await api.value.uploadContractSourcePdf(uploadTargetId.value, file, uploadTargetVersion.value)
     ElMessage.success('合同 PDF 已上传，可进入签署拖拽定位')
     await refresh()
   } catch (err) {
@@ -322,7 +360,7 @@ async function doSwitch() {
   if (switchSaving.value || !switchTemplateId.value) return
   switchSaving.value = true
   try {
-    await api.value.switchContractToTemplate(switchContract.value.contractId, switchTemplateId.value)
+    await api.value.switchContractToTemplate(switchContract.value.contractId, switchTemplateId.value, switchContract.value?.contentVersion ?? null)
     ElMessage.success('已切回平台模板')
     switchVisible.value = false
     await refresh()
@@ -339,7 +377,11 @@ async function saveEdit() {
   if (!contractDocumentText(text).trim()) { ElMessage.warning('合同正文条款不能为空'); return }
   editSaving.value = true
   try {
-    await api.value.updateContractContent(editForm.value.contractId, { templateId: editForm.value.templateId, clausesText: text })
+    await api.value.updateContractContent(editForm.value.contractId, {
+      templateId: editForm.value.templateId,
+      clausesText: text,
+      ...(editForm.value.contentVersion != null ? { expectedVersion: String(editForm.value.contentVersion) } : {}),
+    })
     ElMessage.success('合同内容已保存')
     editVisible.value = false
     await refresh()

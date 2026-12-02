@@ -408,12 +408,14 @@ export const signContract = (contractId, formData) => data(`/api/v1/trade/contra
 export const listContractTemplates = async contractId => asList(await data('/api/v1/trade/contracts/templates' + (contractId ? '?' + new URLSearchParams({ contractId }).toString() : '')))
 export const updateContractContent = (contractId, payload) => data(`/api/v1/trade/contracts/${encodeURIComponent(contractId)}/content`, { method: 'PUT', body: payload })
 // 上传 PDF 替换模板（multipart：file）与从上传件切回平台模板（body：{ templateId }）；均在进入签署后锁定
-export const uploadContractSourcePdf = (contractId, file) => {
+// expectedVersion：调用方所见内容版本，对方已改时后端拒绝（if-match 防护）
+export const uploadContractSourcePdf = (contractId, file, expectedVersion) => {
   const body = new FormData()
   body.append('file', file, file.name || 'contract.pdf')
+  if (expectedVersion != null) body.append('expectedVersion', String(expectedVersion))
   return data(`/api/v1/trade/contracts/${encodeURIComponent(contractId)}/source-pdf`, { method: 'POST', body })
 }
-export const switchContractToTemplate = (contractId, templateId) => data(`/api/v1/trade/contracts/${encodeURIComponent(contractId)}/source-pdf/off`, { method: 'PUT', body: { templateId } })
+export const switchContractToTemplate = (contractId, templateId, expectedVersion) => data(`/api/v1/trade/contracts/${encodeURIComponent(contractId)}/source-pdf/off`, { method: 'PUT', body: { templateId, ...(expectedVersion != null ? { expectedVersion: String(expectedVersion) } : {}) } })
 
 // ──── 交易会话定型文（与 APP 同源：/users/me/chat/trade-templates） ────
 export const listTradeTemplates = async () => asList(await data('/api/v1/users/me/chat/trade-templates'))
