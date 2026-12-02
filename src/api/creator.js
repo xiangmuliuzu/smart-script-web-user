@@ -29,7 +29,7 @@ export const deleteWorkStoryboard = (workId, storyboardId) =>
 export const listReviews = async id => asList(await data(workPath(id) + '/review-records'))
 export const listVersions = async id => asList(await data(`/api/v1/content/works/${encodeURIComponent(id)}/versions`))
 export const createWork = form => data('/api/v1/content/works', { method: 'POST', body: { title: form.title.trim(), description: form.summary, scriptUrl: form.scriptUrl, scriptName: form.scriptName, scriptSize: form.scriptSize, duration: form.duration } })
-export const updateWork = (id, form) => data(workPath(id), { method: 'PUT', body: { title: form.title?.trim(), summary: form.summary, cover: form.cover, price: form.price, tradeType: form.tradeType, duration: form.duration } })
+export const updateWork = (id, form) => data(workPath(id), { method: 'PUT', body: { title: form.title?.trim(), summary: form.summary, cover: form.cover, priceNonExclusive: form.priceNonExclusive, priceExclusive: form.priceExclusive, priceAdaptation: form.priceAdaptation, duration: form.duration } })
 export const sendWorkDeletionCode = id => data(`/api/v1/content/works/${encodeURIComponent(id)}/delete-code`, { method: 'POST' })
 export const deleteWork = (id, code) => data(`/api/v1/content/works/${encodeURIComponent(id)}`, { method: 'DELETE', body: { code } })
 export const submitWork = id => data(workPath(id) + '/submit', { method: 'POST' })
