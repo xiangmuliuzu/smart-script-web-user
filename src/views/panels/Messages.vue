@@ -1,24 +1,16 @@
 <template>
-  <div :class="embedded ? 'work-page messages-page' : ''">
-    <header v-if="embedded" class="page-head">
-      <div class="page-head-copy">
-        <p class="page-kicker">工作台 · 消息</p>
-        <h1>消息</h1>
-        <p class="page-note">查看通知、交易会话、待办与最近动态。交易与版权通知可跳到对应记录。</p>
-      </div>
-      <div v-if="section !== 'session'" class="head-actions"><button type="button" class="btn quiet" :disabled="reading || !messages.some(m => !m.isRead)" @click="readAll">{{ reading ? '处理中…' : '全部标为已读' }}</button></div>
-    </header>
-
-    <PortalLayer v-model="visible" :inline="embedded" :class="{ 'messages-drawer': !embedded }" :title="drawerSessions ? '交易会话' : '会话消息'" size="min(1040px, 96vw)">
-      <template v-if="drawerSessions" #header="{ titleId, titleClass }">
+  <div>
+    <PortalLayer v-model="visible" class="messages-drawer" :title="drawerSession ? drawerSessionTitle : '会话消息'" size="min(1040px, 96vw)">
+      <template v-if="drawerSession" #header="{ titleId, titleClass }">
         <div class="drawer-session-header">
           <button ref="sessionBackButton" type="button" class="btn quiet sm" @click="backToMessages">
             <el-icon aria-hidden="true"><ArrowLeft /></el-icon>返回
           </button>
-          <h2 :id="titleId" :class="titleClass">交易会话</h2>
+          <h2 :id="titleId" :class="titleClass">{{ drawerSessionTitle }}</h2>
         </div>
       </template>
-      <CooperationPanel v-if="drawerSessions" class="drawer-sessions" embedded initial-tab="session" />
+      <CooperationPanel v-if="drawerSession" :key="drawerSession.sessionId" class="drawer-sessions" embedded initial-tab="session"
+                        :demand-sessions="drawerSession.demand" :initial-session-id="drawerSession.sessionId" />
       <div v-else class="inbox">
         <nav ref="inboxNavElement" class="inbox-nav" aria-label="消息分类">
           <button v-for="item in inboxNav" :key="item.value" type="button" :aria-selected="section === item.value" @click="pickSection(item.value)">
@@ -28,9 +20,8 @@
         <section class="inbox-card" :aria-label="currentSectionLabel">
           <div class="inbox-head">
             <h2>{{ currentSectionLabel }}<span v-if="sectionCountText" class="count">{{ sectionCountText }}</span></h2>
-            <button v-if="!embedded && section !== 'session'" type="button" class="btn quiet sm" :disabled="reading || !unreadCount" @click="readAll">{{ reading ? '处理中…' : '全部标为已读' }}</button>
+            <button type="button" class="btn quiet sm" :disabled="reading || !unreadCount" @click="readAll">{{ reading ? '处理中…' : '全部标为已读' }}</button>
           </div>
-          <CooperationPanel v-if="section === 'session'" class="inbox-sessions" embedded initial-tab="session" :initial-session-id="sessionId" />
           <LoadState v-if="section === 'all' || section === 'trade' || section === 'copyright'" :pending="pending || messagesLoading" :error="error" :retry="load" :empty="!pending && !messagesLoading && !error && !sectionMessages.length" :empty-text="emptyText" />
           <template v-if="(section === 'all' || section === 'trade' || section === 'copyright') && !pending && !error">
             <div v-for="message in sectionMessages" :key="message.messageId" class="msg" role="button" tabindex="0" :data-unread="!message.isRead" @click="openMessage(message)" @keydown.enter.prevent="openMessage(message)"><span class="top"><b>{{ message.title }}</b><time>{{ dateText(message.createTime).slice(5) }}</time></span><p>{{ message.content }}</p><button v-if="actionJumpOf(message)" class="msg-link" type="button" @click.stop="jumpAction(message)">{{ actionJumpOf(message).label }}</button></div>
@@ -54,7 +45,7 @@
 </template>
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import { usePortal } from '../../utils/portal.js'
 import { dateText, money, sortWorksDesc, workEditedAt, stateOf } from '../../utils/creator.js'
@@ -62,11 +53,9 @@ import { loadTodoOrders, orderStatusLabel, orderSteps, orderStepIndex } from '..
 import PortalLayer from '../../components/PortalLayer.vue'
 import LoadState from '../../components/LoadState.vue'
 import CooperationPanel from './Cooperation.vue'
-// embedded=工作台整页消息模块：左侧分类、右侧消息 / 待办 / 最近动态。
-const props = defineProps({ modelValue: Boolean, embedded: Boolean })
+const props = defineProps({ modelValue: Boolean, target: Object })
 const emit = defineEmits(['update:modelValue'])
-const { api, handleError, refreshUnread, tradeUnread, goWork, goWorksModule, openPanel, openRightsLanding } = usePortal()
-const route = useRoute()
+const { api, handleError, refreshUnread, tradeUnread, goWork, openPanel, openRightsLanding } = usePortal()
 const router = useRouter()
 const visible = computed({ get: () => props.modelValue, set: value => emit('update:modelValue', value) })
 const messages = ref([])
@@ -76,9 +65,9 @@ const reading = ref(false)
 const error = ref('')
 const detailVisible = ref(false)
 const selected = ref(null)
-const sessionId = computed(() => props.embedded ? String(route.query.sessionId || '') : '')
-const popupSection = ref('all')
-const drawerSessions = ref(false)
+const section = ref('all')
+const drawerSession = ref(null)
+const drawerSessionTitle = computed(() => drawerSession.value?.demand ? '任务会话' : '交易会话')
 const sessionBackButton = ref(null)
 const inboxNavElement = ref(null)
 const works = ref([])
@@ -102,14 +91,9 @@ const inboxNav = computed(() => [
   { value: 'todo', label: '待办事项', count: orderPending.value || orderError.value ? null : todos.value.length },
   { value: 'recent', label: '最近动态', count: worksPending.value ? null : recent.value.length }
 ])
-const section = computed(() => {
-  if (!props.embedded) return popupSection.value
-  return inboxNav.value.some(item => item.value === route.query.tab) ? route.query.tab : 'all'
-})
 const sectionMessages = computed(() => section.value === 'trade' ? tradeMessages.value : section.value === 'copyright' ? rightsMessages.value : messages.value)
 const currentSectionLabel = computed(() => inboxNav.value.find(item => item.value === section.value)?.label || '全部消息')
 const sectionCountText = computed(() => {
-  if (section.value === 'session') return tradeUnread.value ? `${tradeUnread.value} 条未读` : ''
   if (section.value === 'todo') return orderPending.value ? '加载中…' : `${todos.value.length} 项待办`
   if (section.value === 'recent') return worksPending.value ? '加载中…' : `${recent.value.length} 条动态`
   return `${sectionMessages.value.length} 条 · 未读 ${sectionMessages.value.filter(message => !message.isRead).length}`
@@ -120,25 +104,24 @@ const stepClass = (order, index) => { const current = orderStepIndex(order.statu
 async function load() { pending.value = true; error.value = ''; try { messages.value = await api.value.listMessages() } catch (failure) { error.value = failure.message; await handleError(failure) } finally { pending.value = false; messagesLoading.value = false } }
 // 分类切换时就地刷新消息与订单待办，避免停在旧分类上看不到最新通知。
 async function pickSection(value) {
-  if (props.embedded) return goWorksModule('inbox', value === 'all' ? '' : value)
   if (value === 'session') {
-    drawerSessions.value = true
+    drawerSession.value = {}
     await nextTick()
     sessionBackButton.value?.focus()
     return
   }
-  popupSection.value = value
-}
-async function backToMessages() {
-  drawerSessions.value = false
-  await nextTick()
-  inboxNavElement.value?.querySelector('button[aria-selected="true"]')?.focus()
-}
-watch(section, value => {
+  if (section.value === value) return
+  section.value = value
   if (value === 'all' || value === 'trade' || value === 'copyright') load()
   else if (value === 'todo' && !todos.value.length) loadTodo()
   else if (value === 'recent' && !works.value.length) loadWorks()
-})
+}
+async function backToMessages() {
+  if (messagesLoading.value || drawerSession.value?.sessionId) loadInbox()
+  drawerSession.value = null
+  await nextTick()
+  inboxNavElement.value?.querySelector('button[aria-selected="true"]')?.focus()
+}
 async function loadWorks() {
   worksPending.value = true
   try { works.value = await api.value.listWorks() }
@@ -225,12 +208,17 @@ async function jumpAction(message) {
   }
   openPanel('cooperation', jump.tab, bizNoOf(message))
 }
-watch(() => props.embedded || visible.value, open => {
-  if (!open) return
-  drawerSessions.value = false
+function loadInbox() {
   load()
   loadTodo()
   loadWorks()
+}
+watch([visible, () => props.target], ([open, target]) => {
+  if (!open) return
+  drawerSession.value = target?.section === 'session' ? target : null
+  if (drawerSession.value) return
+  if (target) section.value = inboxNav.value.some(item => item.value === target.section) ? target.section : 'all'
+  loadInbox()
 }, { immediate: true })
 </script>
 <style scoped>
@@ -249,7 +237,6 @@ watch(() => props.embedded || visible.value, open => {
 .msg-link { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--link, var(--indigo)); font-size: 12.5px; cursor: pointer }
 .msg-link:hover { text-decoration: underline }
 .inbox-card .cost { color: var(--ink-3); font-size: 12.5px; }
-.inbox-sessions { margin-top: 12px; }
 .todo-list { display: grid; gap: 9px; margin-top: 14px; max-height: none; }
 .todo-item { display: block; width: 100%; text-align: left; background: var(--paper-2); border: 1px solid var(--rule); border-radius: 8px; padding: 11px 13px; cursor: pointer; transition: border-color .15s, background .15s; }
 .todo-item:hover { border-color: var(--indigo-dim); background: var(--indigo-wash); }

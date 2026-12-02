@@ -12,7 +12,7 @@
         <div class="topbar-right">
           <button v-if="realNameStatus && realNameStatus !== 'APPROVED'" class="chip verify-chip" @click="openPanel('account', 'profile')">⚠ 实名认证{{ realNameStatus === 'PENDING' ? '审核中' : '未完成' }}</button>
           <button v-if="onDemand" type="button" class="topbar-link" @click="goMine"><el-icon aria-hidden="true"><Tickets /></el-icon><span>我的任务</span></button>
-          <button type="button" class="icon-btn" aria-label="会话消息" aria-haspopup="dialog" title="会话消息" @click="openMessages"><el-icon aria-hidden="true"><Bell /></el-icon><span v-if="messageUnread" class="badge">{{ messageUnread > 99 ? '99+' : messageUnread }}</span></button>
+          <button type="button" class="icon-btn" aria-label="会话消息" aria-haspopup="dialog" title="会话消息" @click="openMessages()"><el-icon aria-hidden="true"><Bell /></el-icon><span v-if="messageUnread" class="badge">{{ messageUnread > 99 ? '99+' : messageUnread }}</span></button>
           <button type="button" class="icon-btn" aria-label="平台客服" title="平台客服" @click="openPanel('chat')"><el-icon aria-hidden="true"><ChatDotRound /></el-icon><span v-if="chatUnread" class="badge">{{ chatUnread > 99 ? '99+' : chatUnread }}</span></button>
           <el-dropdown trigger="click" @command="accountCommand">
             <button class="avatar-btn" aria-label="账号菜单"><el-avatar class="avatar" :size="28" :src="avatarUrl(user.avatar)" :alt="displayName + '的头像'">{{ displayName.slice(0, 1) }}</el-avatar><em>{{ displayName }}</em><el-icon><ArrowDown /></el-icon></button>
@@ -44,7 +44,7 @@
         </aside>
         <main class="portal-main" :class="{ 'portal-main-editor': route.meta.editor }"><router-view v-slot="{ Component }"><component :is="Component" :key="route.path" ref="workspace" /></router-view></main>
       </div>
-      <MessagesPanel v-if="panel === 'messages'" v-model="panelVisible" />
+      <MessagesPanel v-if="panel === 'messages'" v-model="panelVisible" :target="messageTarget" />
       <PlatformChatPanel v-if="panel === 'chat'" v-model="panelVisible" />
       <AccountPanel v-if="panel === 'account'" v-model="panelVisible" :initial-tab="panelTab" />
       <RechargePanel v-if="panel === 'recharge'" v-model="panelVisible" />
@@ -85,6 +85,8 @@ const realNameStatus = ref('')
 const panel = ref('')
 const panelTab = ref('')
 const panelVisible = ref(false)
+const messageTarget = shallowRef(null)
+let messageOpenRequest = 0
 const workspace = ref(null)
 const displayName = computed(() => user.value?.nickname || user.value?.userName || '用户')
 const canCreate = computed(() => user.value?.authorCapability === true)
@@ -98,7 +100,7 @@ const showRail = computed(() => onWorks.value && !route.meta.editor)
 const activeModule = computed(() => {
   if (route.params.id) return 'scripts'
   const module = String(route.query.module || 'scripts')
-  return ['scripts', 'videos', 'copyright', 'finance', 'orders', 'inbox'].includes(module) ? module : 'scripts'
+  return ['scripts', 'videos', 'copyright', 'finance', 'orders'].includes(module) ? module : 'scripts'
 })
 const canWarmOrders = computed(() => !pending.value && user.value && showRail.value && activeModule.value !== 'orders')
 watch([canWarmOrders, orderPageSize], ([ready, size], _, onCleanup) => {
@@ -133,7 +135,7 @@ function goWorksModule(module, tab = '', extra = {}) {
 function openPanel(name, tab, keyword = '') {
   if (name === 'messages') return openMessages()
   if (name === 'cooperation') {
-    if (tab === 'session') return goWorksModule('inbox', 'session')
+    if (tab === 'session') return openTradeSession()
     const valid = ['order', 'contract', 'inquiry'].includes(tab) ? tab : 'order'
     return goWorksModule('orders', valid, keyword ? { q: keyword } : {})
   }
@@ -144,10 +146,39 @@ function openPanel(name, tab, keyword = '') {
   if (name === 'seal') return goWorksModule('orders', 'seal')
   panelVisible.value = false; panel.value = name; panelTab.value = tab || ''; panelVisible.value = true
 }
-function openMessages() {
+function openMessages(target = null) {
+  ++messageOpenRequest
+  messageTarget.value = target
   panel.value = 'messages'
   panelVisible.value = true
 }
+function openTradeSession(sessionId) {
+  openMessages({ section: 'session', sessionId: String(sessionId || '') })
+}
+async function openDemandChat(demandId) {
+  const request = ++messageOpenRequest
+  const source = route.fullPath
+  try {
+    const session = await api.value.demandChatSession(demandId)
+    if (request !== messageOpenRequest || route.fullPath !== source) return
+    if (!session?.sessionId) throw new Error('任务会话暂时无法打开')
+    openMessages({ section: 'session', sessionId: String(session.sessionId), demand: true })
+  } catch (failure) {
+    if (request === messageOpenRequest && route.fullPath === source) await handleError(failure)
+  }
+}
+// 旧消息链接回到工作台，按原分类或会话打开抽屉。
+watch([() => route.fullPath, pending], async ([source, loading]) => {
+  if (loading || !user.value || error.value || route.path !== basePath) return
+  const { module, tab, sessionId, ...query } = route.query
+  if (module !== 'inbox' && !(module === 'orders' && tab === 'session')) return
+  const request = ++messageOpenRequest
+  const id = tab === 'session' && typeof sessionId === 'string' && /^\d+$/.test(sessionId) ? sessionId : ''
+  const session = id ? await api.value.getSessionDetail(id).catch(() => null) : null
+  if (request !== messageOpenRequest || route.fullPath !== source) return
+  openMessages({ section: tab || 'all', sessionId: id, demand: session?.sessionType === 'DEMAND' })
+  await router.replace({ path: basePath, query, hash: route.hash })
+})
 async function openDeliveryByOrder(orderId) {
   if (!orderId) return
   panelVisible.value = false
@@ -205,7 +236,7 @@ async function accountCommand(command) {
   catch { ElMessage.warning('服务端退出未成功，已清理本地登录状态') }
   finally { user.value = null; panelVisible.value = false; await router.replace('/login'); leaving.value = false }
 }
-provide(portalKey, { api, user, canCreate, basePath, openPanel, openDeliveryByOrder, openRightsLanding, goWork, goWorks, goWorksModule, goHome, goMine, goDemand, goDemandDetail, handleError, refreshUnread, tradeUnread, orderFirstPage })
+provide(portalKey, { api, user, canCreate, basePath, openPanel, openDemandChat, openTradeSession, openDeliveryByOrder, openRightsLanding, goWork, goWorks, goWorksModule, goHome, goMine, goDemand, goDemandDetail, handleError, refreshUnread, tradeUnread, orderFirstPage })
 async function refreshRealName() { try { realNameStatus.value = (await api.value.getRealName())?.status || '' } catch (failure) { if (isAuthFailure(failure)) await handleError(failure) } }
 onMounted(load)
 

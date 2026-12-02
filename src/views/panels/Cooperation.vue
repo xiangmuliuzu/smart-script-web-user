@@ -34,7 +34,7 @@
                 <div class="foot-actions">
                   <button v-if="isSellerOf(inq) && inq.status === 'pending'" class="btn sm" @click="doAcceptInquiry(inq)">接受</button>
                   <button v-if="isSellerOf(inq) && inq.status === 'pending'" class="btn sm ghost" @click="doRejectInquiry(inq)">拒绝</button>
-                  <button v-if="['quoted','deal'].includes(inq.status)" class="btn sm quiet" @click="openSessionForInquiry(inq)">{{ inq._hasSession ? '进入交易会话' : '创建交易会话' }}</button>
+                  <button v-if="['quoted','deal'].includes(inq.status)" class="btn sm quiet" :disabled="inq._openingSession" @click="openSessionForInquiry(inq)">{{ inq._hasSession ? '进入交易会话' : '创建交易会话' }}</button>
                 </div>
               </div>
             </div>
@@ -50,10 +50,10 @@
               <button ref="sessionSearchToggle" type="button" class="session-search-toggle" :aria-label="sessionSearchOpen ? '收起搜索' : '搜索会话'" :aria-expanded="sessionSearchOpen" :aria-controls="sessionSearchId" @click="toggleSessionSearch">
                 <el-icon aria-hidden="true"><Search /></el-icon>
               </button>
-              <input v-show="sessionSearchOpen" :id="sessionSearchId" ref="sessionSearchInput" v-model="sessionKeyword" class="filter-input session-search-input" type="search" aria-label="搜索交易会话" placeholder="搜索会话/对方/消息">
+              <input v-show="sessionSearchOpen" :id="sessionSearchId" ref="sessionSearchInput" v-model="sessionKeyword" class="filter-input session-search-input" type="search" :aria-label="demandSessions ? '搜索任务会话' : '搜索交易会话'" placeholder="搜索会话/对方/消息">
             </div>
-            <LoadState :pending="sessionListPending" :error="sessionListError" :retry="loadTradeSessions" />
-            <div v-if="!sessionListPending && !sessions.length" class="load-state"><p>暂无交易会话</p></div>
+            <LoadState :pending="sessionListPending" :error="sessionListError" :retry="loadSessions" />
+            <div v-if="!sessionListPending && !sessionListError && !sessions.length" class="load-state"><p>{{ demandSessions ? '暂无任务会话' : '暂无交易会话' }}</p></div>
             <div v-else-if="!sessionListPending && sessions.length && !filteredSessions.length" class="load-state"><p>无匹配会话</p></div>
             <button v-for="s in filteredSessions" :key="s.sessionId" type="button" class="session-item" :class="{ active: chatSessionId === s.sessionId }" :aria-pressed="chatSessionId === s.sessionId" @click="selectSession(s)">
               <span class="session-top"><b>《{{ s.businessName || '会话#' + s.sessionId }}》</b><span v-if="s.unread" class="unread-badge">{{ s.unread }}</span></span>
@@ -85,7 +85,7 @@
                       <span><b>{{ dealAmount ? '已成交 · ' + dealAmount : '订单已生成' }}</b><small v-if="order.orderNo">{{ order.orderNo }}</small></span>
                       <span>查看订单 ›</span>
                     </button>
-                    <div v-else-if="isQuoteSysMsg(msg)" class="quote-sys-msg" :class="'qsys-' + parseQuoteSysMsg(msg.content).tag">{{ parseQuoteSysMsg(msg.content).label }}</div>
+                    <div v-else-if="!demandSessions && isQuoteSysMsg(msg)" class="quote-sys-msg" :class="'qsys-' + parseQuoteSysMsg(msg.content).tag">{{ parseQuoteSysMsg(msg.content).label }}</div>
                     <div v-else-if="msg.recalled" class="recalled-msg">{{ Number(msg.senderId) === userId ? '你撤回了一条消息' : '对方撤回了一条消息' }}</div>
                     <div v-else class="chat-bubble" :class="Number(msg.senderId) === userId ? 'me' : 'them'">
                       <div v-if="Number(msg.senderId) !== userId" class="bubble-name cost">{{ msg.senderName || '用户' + msg.senderId }}</div>
@@ -102,7 +102,7 @@
                 </template>
               </div>
               <div class="chat-composer" @keydown.esc="closeComposerPanel">
-                <div v-show="templateVisible" :id="templatePanelId" class="chat-popover">
+                <div v-if="!demandSessions" v-show="templateVisible" :id="templatePanelId" class="chat-popover">
                   <TradeTemplatePanel :key="chatSessionId" v-model:visible="templateVisible" :session-id="chatSessionId" :inquiry-id="activeSessionInquiryId" :is-buyer="isCurrentBuyer" :license-type="currentLicenseType" :allow-quote="canQuoteTrade" @sent="onTemplateSent" />
                 </div>
                 <form v-show="quoteVisible" :id="quotePanelId" class="chat-popover quote-popover" :aria-label="quoteAction" @submit.prevent="sendTradeQuote">
@@ -118,7 +118,7 @@
                   <button type="button" aria-label="取消引用" @click="chatQuoting = null">×</button>
                 </div>
                 <form class="chat-input-row" @submit.prevent="sendFreeText">
-                  <button ref="templateToggle" type="button" class="template-toggle-btn" :class="{ active: templateVisible }" :aria-expanded="templateVisible" :aria-controls="templatePanelId" @click="toggleTemplates">常用语</button>
+                  <button v-if="!demandSessions" ref="templateToggle" type="button" class="template-toggle-btn" :class="{ active: templateVisible }" :aria-expanded="templateVisible" :aria-controls="templatePanelId" @click="toggleTemplates">常用语</button>
                   <textarea v-model="chatInput" class="chat-textarea" rows="1" aria-label="消息内容" placeholder="输入消息" @keydown.enter.exact.prevent="sendFreeText"></textarea>
                   <button type="submit" class="send-btn" :disabled="chatSending || !chatInput.trim()">发送</button>
                 </form>
@@ -229,9 +229,9 @@ import { orderStatusLabel } from '../../utils/orderTodo.js'
 import { isRealtimeConnected, onRealtime } from '../../utils/realtime-socket.js'
 import { downloadProfileFile } from '../../utils/copyright.js'
 
-const props = defineProps({ modelValue: Boolean, initialTab: String, initialSessionId: String, initialOrderRole: String, initialOrderId: String, orderSearch: { type: String, default: '' }, initialKeyword: { type: String, default: '' }, embedded: Boolean })
+const props = defineProps({ modelValue: Boolean, initialTab: String, initialSessionId: String, demandSessions: Boolean, initialOrderRole: String, initialOrderId: String, orderSearch: { type: String, default: '' }, initialKeyword: { type: String, default: '' }, embedded: Boolean })
 const emit = defineEmits(['update:modelValue'])
-const { api, user, handleError, goWorksModule, openDeliveryByOrder, refreshUnread, orderFirstPage } = usePortal()
+const { api, user, handleError, goWorksModule, openTradeSession, openDeliveryByOrder, refreshUnread, orderFirstPage } = usePortal()
 const visible = computed({ get: () => props.modelValue, set: v => emit('update:modelValue', v) })
 const SELLER_TABS = ['inquiry', 'session', 'order', 'contract']
 const tab = ref(props.initialTab || (props.embedded ? 'order' : 'inquiry'))
@@ -313,12 +313,17 @@ async function doRejectInquiry(inq) {
 }
 
 async function openSessionForInquiry(inq) {
+  if (inq._openingSession) return
+  inq._openingSession = true
   try {
     const sessionId = inq._sessionId || (await api.value.createTradeChat(inq.inquiryId))?.sessionId
-    inq._hasSession = Boolean(sessionId)
+    if (disposed || tab.value !== 'inquiry') return
+    if (!sessionId) throw new Error('暂时无法打开交易会话，请重试')
+    inq._hasSession = true
     inq._sessionId = sessionId
-    await goWorksModule('inbox', 'session', sessionId ? { sessionId } : {})
-  } catch (e) { await handleError(e) }
+    openTradeSession(sessionId)
+  } catch (e) { if (!disposed) await handleError(e) }
+  finally { inq._openingSession = false }
 }
 
 // ── 订单跳转：接受报价动作、议价栏「查看订单」、消息流 [订单] 卡片共用 ──
@@ -418,10 +423,10 @@ const filteredSessions = computed(() => {
     || String(s.lastMessage || '').toLowerCase().includes(kw))
 })
 
-async function loadTradeSessions() {
+async function loadSessions() {
   sessionListPending.value = true; sessionListError.value = ''
   try {
-    const result = await api.value.listTradeSessions()
+    const result = await (props.demandSessions ? api.value.listDemandSessions() : api.value.listTradeSessions())
     sessions.value = asList(result)
     syncSessionFlags()
   } catch (e) { sessionListError.value = e.message }
@@ -430,9 +435,23 @@ async function loadTradeSessions() {
 }
 
 async function selectRequestedSession() {
-  if (!requestedSessionId.value) return
-  const session = sessions.value.find(item => String(item.sessionId) === requestedSessionId.value)
-  if (!session) return
+  const id = requestedSessionId.value
+  if (!id || disposed || sessionListPending.value) return
+  let session = sessions.value.find(item => String(item.sessionId) === id)
+  if (!session && !props.demandSessions) {
+    // 新建成功后列表还没显示该会话时，按创建返回的编号打开详情。
+    const detail = await api.value.getSessionDetail(id).catch(() => null)
+    if (disposed || requestedSessionId.value !== id) return
+    session = sessions.value.find(item => String(item.sessionId) === id)
+    if (!session && detail?.sessionType === 'TRADE' && String(detail.sessionId) === id) {
+      session = detail
+      sessions.value.unshift(session)
+    }
+  }
+  if (!session) {
+    if (!sessionListError.value) sessionListError.value = props.demandSessions ? '暂时找不到该任务会话，请重试' : '暂时找不到该交易会话，请重试'
+    return
+  }
   requestedSessionId.value = ''
   await selectSession(session)
 }
@@ -479,6 +498,7 @@ const chatSessionId = ref(null)
 const chatSessionDetail = ref(null)
 const chatMessages = ref([])
 const tradeTimeline = computed(() => {
+  if (props.demandSessions) return chatTimeline(chatMessages.value).map(({ message, marker }) => ({ msg: message, marker }))
   const messages = chatMessages.value.flatMap((msg, index, rows) => {
     const order = orderCardOf(msg)
     if (!order && dealAmountOf(msg) && orderCardOf(rows[index + 1])) return []
@@ -1042,7 +1062,7 @@ watch(tab, v => {
   templateVisible.value = false
   quoteVisible.value = false
   if (v === 'inquiry') loadInquiries()
-  else if (v === 'session') loadTradeSessions()
+  else if (v === 'session') loadSessions()
   else if (v === 'contract') nextTick(() => contractPanelRef.value?.refresh())
   else if (v === 'order') openOrders()
 })
@@ -1073,7 +1093,7 @@ watch(() => props.modelValue, v => { if (v) { tab.value = props.initialTab || 'i
 let realtimeOff = []
 onMounted(() => {
   applyOrderSearch(props.orderSearch)
-  if (tab.value === 'session') loadTradeSessions()
+  if (tab.value === 'session') loadSessions()
   else if (tab.value === 'order') openOrders()
   else if (tab.value === 'inquiry') loadInquiries()
   realtimeOff = [
@@ -1082,7 +1102,7 @@ onMounted(() => {
     onRealtime('chat', frame => {
       if (tab.value !== 'session') return
       if (chatSessionId.value && String(frame?.sessionId || '') === String(chatSessionId.value)) pollNewMessages()
-      else loadTradeSessions()
+      else loadSessions()
     })
   ]
 })

@@ -71,9 +71,6 @@
     <CooperationPanel v-else embedded :initial-tab="orderTab" :order-search="orderTab === 'order' ? orderSearch : ''" :initial-keyword="orderTab === 'inquiry' ? orderSearch : ''" :initial-order-role="orderTab === 'order' && route.query.role === 'buyer' ? 'buyer' : 'seller'" :initial-order-id="orderTab === 'order' ? String(route.query.orderId || '') : ''" />
   </div>
 
-  <!-- 消息：系统消息、待办与最近动态 -->
-  <MessagesPanel v-else-if="activeModule === 'inbox'" embedded />
-
   <StartCreateDialog ref="startDialog" v-model="startCreate" />
 </template>
 <script setup>
@@ -90,7 +87,6 @@ import { useWorkPageSize } from '../../utils/workPageSize.js'
 import RightsPanel from '../panels/Rights.vue'
 import RightsFilters from '../panels/RightsFilters.vue'
 import CooperationPanel from '../panels/Cooperation.vue'
-import MessagesPanel from '../panels/Messages.vue'
 import SealPanel from '../panels/seal/SealPanel.vue'
 import VideosPanel from './VideosPanel.vue'
 import StartCreateDialog from './StartCreateDialog.vue'
@@ -99,7 +95,7 @@ const route = useRoute()
 const router = useRouter()
 const WORKS_PATH = '/works'
 // module 由 /works 的 query 驱动，默认剧本；详情页 /works/:id 的高亮由 layout 目录处理。
-const MODULES = ['scripts', 'videos', 'copyright', 'finance', 'orders', 'inbox']
+const MODULES = ['scripts', 'videos', 'copyright', 'finance', 'orders']
 const activeModule = computed(() => MODULES.includes(String(route.query.module)) ? String(route.query.module) : 'scripts')
 const panelTab = fallback => {
   const tab = String(route.query.tab || '')
