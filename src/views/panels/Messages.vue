@@ -98,7 +98,7 @@ const inboxNav = computed(() => [
   { value: 'all', label: '全部消息', count: messages.value.length },
   { value: 'session', label: '交易会话', count: tradeUnread.value || null },
   { value: 'trade', label: '交易通知', count: tradeMessages.value.length },
-  { value: 'copyright', label: '版权通知', count: rightsMessages.value.length },
+  { value: 'copyright', label: '版权印章', count: rightsMessages.value.length },
   { value: 'todo', label: '待办事项', count: orderPending.value || orderError.value ? null : todos.value.length },
   { value: 'recent', label: '最近动态', count: worksPending.value ? null : recent.value.length }
 ])
