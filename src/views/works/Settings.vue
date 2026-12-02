@@ -21,10 +21,21 @@
           <label class="field">书名<input v-model="form.title" maxlength="100" placeholder="请输入作品名称" /></label>
           <label class="field">简介<textarea v-model="form.summary" placeholder="介绍你的故事、人物或看点" /></label>
           <div class="settings-pricing">
-            <label class="field">定价（元）<input v-model.trim="form.price" type="text" inputmode="decimal" placeholder="请输入定价" /></label>
-            <label class="field">合作方式<select v-model="form.tradeType"><option value="" disabled>请选择合作方式</option><option v-if="form.tradeType && !tradeTypes.includes(form.tradeType)" :value="form.tradeType">当前值：{{ form.tradeType }}</option><option value="exclusive">独家授权</option><option value="non_exclusive">非独家授权</option><option value="adaptation">改编授权</option></select></label>
+            <div class="pricing-head"><span>合作方式</span><span>定价（元）</span></div>
+            <label class="price-row">
+              <span class="price-row__name"><b>非独家授权</b><small>仅授权一次，不可转授第三方</small></span>
+              <input v-model.trim="form.priceNonExclusive" type="text" inputmode="decimal" placeholder="请输入价格" aria-label="非独家授权价格" />
+            </label>
+            <label class="price-row">
+              <span class="price-row__name"><b>独家授权</b><small>同类型独家，不可再授权他人</small></span>
+              <input v-model.trim="form.priceExclusive" type="text" inputmode="decimal" placeholder="请输入价格" aria-label="独家授权价格" />
+            </label>
+            <label class="price-row">
+              <span class="price-row__name"><b>改编授权</b><small>含改编权，可进行短剧/影视等二次创作</small></span>
+              <input v-model.trim="form.priceAdaptation" type="text" inputmode="decimal" placeholder="请输入价格" aria-label="改编授权价格" />
+            </label>
           </div>
-          <p class="settings-hint">定价最多保留两位小数。实际交易的授权范围以双方达成的协议为准。</p>
+          <p class="settings-hint">三档需同时填写；作品详情页展示三档最低价「¥xx 起」，发起询盘时按所选授权类型展示对应价格。实际交易的授权范围以双方达成的协议为准。</p>
         </section>
       </div>
       <div class="settings-errors">
@@ -49,9 +60,20 @@ const props = defineProps({ modelValue: Boolean, work: Object })
 const emit = defineEmits(['update:modelValue', 'saved'])
 const { api, user, handleError } = usePortal()
 const visible = computed({ get: () => props.modelValue, set: value => emit('update:modelValue', value) })
-const form = reactive({ title: props.work.title, summary: props.work.summary || '', cover: props.work.cover || '', price: props.work.price == null ? '' : String(props.work.price), tradeType: props.work.tradeType || '' })
+const form = reactive({
+  title: props.work.title,
+  summary: props.work.summary || '',
+  cover: props.work.cover || '',
+  priceNonExclusive: props.work.priceNonExclusive == null ? '' : String(props.work.priceNonExclusive),
+  priceExclusive: props.work.priceExclusive == null ? '' : String(props.work.priceExclusive),
+  priceAdaptation: props.work.priceAdaptation == null ? '' : String(props.work.priceAdaptation),
+})
 const original = JSON.stringify(form)
-const tradeTypes = ['exclusive', 'non_exclusive', 'adaptation']
+const priceFields = () => [
+  ['非独家授权', form.priceNonExclusive],
+  ['独家授权', form.priceExclusive],
+  ['改编授权', form.priceAdaptation],
+]
 const error = ref('')
 const saving = ref(false)
 const uploading = ref(false)
@@ -86,10 +108,18 @@ async function uploadCover(file) {
 async function save() {
   if (saving.value || uploading.value || generating.value || !canEdit(user.value, props.work)) return
   error.value = validateWork(form)
-  if (!error.value && (!/^\d{1,10}(?:\.\d{1,2})?$/.test(form.price) || Number(form.price) > 9999999999.99)) error.value = '定价须为 0 到 9999999999.99，最多两位小数'
+  if (!error.value) {
+    for (const [label, value] of priceFields()) {
+      if (value === '' || value == null) { error.value = `请填写${label}价格`; break }
+      if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(value) || Number(value) > 9999999999.99) {
+        error.value = `${label}价格须为 0 到 9999999999.99，最多两位小数`
+        break
+      }
+    }
+  }
   if (error.value) return
   saving.value = true
-  try { await api.value.updateWork(props.work.workId, { ...form, price: form.price === '' ? undefined : form.price, tradeType: tradeTypes.includes(form.tradeType) ? form.tradeType : undefined }); ElMessage.success('作品设置已保存'); emit('saved'); visible.value = false }
+  try { await api.value.updateWork(props.work.workId, { title: form.title, summary: form.summary, cover: form.cover, priceNonExclusive: form.priceNonExclusive, priceExclusive: form.priceExclusive, priceAdaptation: form.priceAdaptation }); ElMessage.success('作品设置已保存'); emit('saved'); visible.value = false }
   catch (failure) { error.value = failure.message; await handleError(failure) }
   finally { saving.value = false }
 }
@@ -120,8 +150,18 @@ async function save() {
 .work-settings .field { margin: 0 0 18px; color: var(--ink-2); font-size: 13px; }
 .work-settings .field input, .work-settings .field select, .work-settings .field textarea { margin-top: 7px; padding: 10px 11px; border-radius: 4px; }
 .work-settings .field textarea { min-height: 110px; line-height: 1.7; }
-.settings-pricing { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
-.settings-pricing .field { margin-bottom: 0; }
+.settings-pricing { border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; background: var(--paper); }
+.pricing-head { display: flex; justify-content: space-between; padding: 8px 12px; color: var(--ink-3); font-size: 12px; border-bottom: 1px solid var(--rule); }
+.price-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--rule); }
+.price-row:last-of-type { border-bottom: 0; }
+.price-row__name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--ink-2); }
+.price-row__name b { font-weight: 500; }
+.price-row__name small { color: var(--ink-3); font-size: 11px; }
+.price-row input { width: 160px; flex: none; margin-top: 0; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper-2); }
+@media (max-width: 520px) {
+  .price-row { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .price-row input { width: 100%; }
+}
 .settings-hint { margin: 12px 0 0; color: var(--ink-3); font-size: 12px; line-height: 1.6; }
 .settings-errors:not(:empty) { padding: 0 24px; }
 .settings-footer { display: flex; justify-content: flex-end; gap: 12px; padding: 16px 24px; border-top: 1px solid var(--rule); }
@@ -136,5 +176,5 @@ async function save() {
   .settings-intro { padding-left: 18px; padding-right: 18px; }
   .settings-footer { padding: 14px 18px; }
 }
-@media (max-width: 360px) { .settings-pricing { grid-template-columns: 1fr; } }
+@media (max-width: 360px) { .price-row input { width: 100%; } }
 </style>
