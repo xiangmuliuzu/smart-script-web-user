@@ -1,6 +1,6 @@
 <template>
   <div class="relation-wrap">
-    <div v-if="nodes.length" class="relation-board" :style="{ minHeight: boardHeight + 'px' }">
+    <div v-if="nodes.length" class="relation-board">
       <svg viewBox="0 0 1000 420" preserveAspectRatio="none" aria-hidden="true">
         <line
           v-for="edge in drawableEdges"
@@ -11,15 +11,24 @@
           :y2="edge.to.y * 4.2"
           :stroke="edge.color"
           stroke-width="2"
+          vector-effect="non-scaling-stroke"
           :stroke-dasharray="edge.dash ? '6 6' : undefined"
         />
       </svg>
-      <div
+      <el-tooltip
         v-for="edge in drawableEdges"
         :key="'label-' + edge.id"
-        class="edge-label"
-        :style="{ left: edge.labelX + '%', top: edge.labelY + '%' }"
-      >{{ edge.label }}</div>
+        :content="edge.label"
+        :popper-style="{ maxWidth: 'min(320px, calc(100vw - 32px))', overflowWrap: 'anywhere' }"
+        trigger="click"
+      >
+        <button
+          type="button"
+          class="edge-label"
+          :style="{ left: edge.labelX + '%', top: edge.labelY + '%' }"
+          :aria-label="`${edge.from.name}与${edge.to.name}：${edge.label}`"
+        >{{ edge.label }}</button>
+      </el-tooltip>
       <button
         v-for="node in nodes"
         :key="node.key"
@@ -30,7 +39,7 @@
         @click="emit('select', node.key)"
       >
         <CharacterAvatar :name="node.name" :color="node.color" :src="node.portraitUrl" />
-        <span>{{ node.name }} · {{ node.role || '身份待补充' }}</span>
+        <span class="node-name">{{ node.name }}</span>
       </button>
     </div>
     <div v-else class="relation-empty">
@@ -39,7 +48,7 @@
     <div class="rel-legend">
       <span><i></i>合作 / 信任</span>
       <span><i class="dash"></i>质疑 / 隐瞒</span>
-      <span>虚线为未公开或推断的关系；点击人物查看三视图档案</span>
+      <span>虚线为未公开或推断的关系。点击连线标签查看完整关系，点击人物查看档案。</span>
     </div>
   </div>
 </template>
@@ -63,7 +72,6 @@ const nodes = computed(() => {
   return list.map((character, index) => ({
     key: character.key,
     name: character.name || `人物${index + 1}`,
-    role: character.role || '',
     color: character.color || '#244e6b',
     portraitUrl: character.portraitUrl || '',
     x: positions[index].x,
@@ -90,8 +98,6 @@ const drawableEdges = computed(() => {
   }).filter(Boolean)
 })
 
-const boardHeight = computed(() => nodes.value.length ? 400 : 0)
-
 // 3 人沿用原型三角；2 人对置；4 人以上为「圆心 + 均分圆环」。
 function layout(count) {
   if (count === 2) return [{ x: 30, y: 50 }, { x: 70, y: 50 }]
@@ -105,3 +111,34 @@ function layout(count) {
   return positions
 }
 </script>
+<style scoped>
+.relation-wrap { max-width: 1000px; margin: auto; container-type: inline-size; }
+.relation-board {
+  --avatar-size: clamp(40px, 12cqw, 64px);
+  position: relative;
+  min-height: 400px;
+  border: 1px solid var(--rule);
+  background: radial-gradient(circle at 1px 1px, var(--rule-2) 1px, transparent 0) 0 0 / 22px 22px;
+}
+.relation-board > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.node, .edge-label { position: absolute; transform: translate(-50%, -50%); }
+.node { width: var(--avatar-size); height: var(--avatar-size); padding: 0; border: 0; background: none; border-radius: 50%; }
+.node :deep(.character-avatar) { width: 100%; height: 100%; display: grid; border: 4px solid #fff; box-shadow: 0 4px 12px rgb(23 30 38 / 13%); font-size: 22px; }
+.node:hover :deep(.character-avatar) { border-color: var(--indigo-wash); }
+.node-name, .edge-label {
+  border: 1px solid var(--rule);
+  background: #fff;
+  color: var(--ink-2);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.node-name { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(120px, 24cqw); padding: 3px 8px; font-size: 11px; }
+.edge-label { max-width: min(150px, 27%); padding: 2px 6px; color: var(--ink-3); font-size: 10px; }
+.node:focus-visible, .edge-label:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.rel-legend { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 14px; font-size: 11px; color: var(--ink-3); }
+.rel-legend i { display: inline-block; width: 22px; height: 0; border-top: 2px solid var(--indigo-dim); margin-right: 6px; vertical-align: middle; }
+.rel-legend i.dash { border-top-style: dashed; border-color: var(--ochre); }
+.relation-empty { display: grid; place-items: center; min-height: 200px; border: 1px dashed var(--rule-2); color: var(--ink-3); font-size: 12.5px; text-align: center; padding: 24px; }
+</style>

@@ -16,7 +16,7 @@ export const asList = data => Array.isArray(data) ? data : data?.list || data?.r
 
 /**
  * 「我的作品」排序兜底：更新时间（缺失回退创建时间）倒序，时间相同或都缺失时按 workId 倒序。
- * 后端 selectWorkListByAuthor 已按同样口径排序；前端再兜一层，保证新建作品紧跟「创作与上传」。
+ * 后端 selectWorkListByAuthor 已按同样口径排序；前端合并起稿记录后也按同样顺序展示。
  */
 export const workEditedAt = work => work?.lastEditedAt || work?.updateTime || work?.createTime
 export function sortWorksDesc(works) {

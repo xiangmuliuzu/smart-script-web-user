@@ -42,14 +42,12 @@
       </div>
     </WorkPager>
 
-    <PortalLayer v-model="detailVisible" title="版权资产详情" modal big>
+    <PortalLayer v-model="detailVisible" title="版权资产详情" class="asset-detail-dialog" modal size="min(760px, 94vw)">
       <LoadState :pending="detailPending" :error="detailError" :retry="() => openDetail(detail?.workId)" />
-      <template v-if="detail && !detailPending && !detailError">
+      <template v-if="detailReady">
         <div class="detail-hero">
           <h3>{{ detail.title || ('作品#' + detail.workId) }}</h3>
-          <p>
-            <span class="status-tag" :class="'tone-' + shelfStatusTone(detail.status)">{{ shelfStatusLabel(detail.status) }}</span>
-          </p>
+          <span class="status-tag" :class="'tone-' + shelfStatusTone(detail.status)">{{ shelfStatusLabel(detail.status) }}</span>
         </div>
         <ul class="rows detail-rows">
           <li><span class="k">作品编号</span><span class="v muted">{{ detail.workId || '—' }}</span></li>
@@ -62,11 +60,13 @@
           <h4>作品简介</h4>
           <p>{{ detail.summary || '暂无简介' }}</p>
         </section>
+      </template>
+      <template v-if="detailReady" #footer>
         <div class="action-bar">
-          <button class="btn quiet sm" type="button" @click="openHistory(detail)">授权历史</button>
+          <button class="btn quiet" type="button" @click="openHistory(detail)">授权历史</button>
           <button
             v-if="canToggleShelf(detail)"
-            class="btn sm"
+            class="btn"
             type="button"
             :disabled="busyWorkId !== null"
             @click="toggleShelf(detail)"
@@ -152,6 +152,7 @@ const detailVisible = ref(false)
 const detail = ref(null)
 const detailPending = ref(false)
 const detailError = ref('')
+const detailReady = computed(() => detail.value && !detailPending.value && !detailError.value)
 
 const historyVisible = ref(false)
 const historyWorkId = ref(null)
@@ -285,15 +286,24 @@ onMounted(load)
 .tone-ok { background: var(--bamboo-w); color: var(--bamboo) }
 .tone-off { background: var(--paper-3); color: var(--ink-3) }
 
-.detail-hero { margin-bottom: 12px }
-.detail-hero h3 { margin: 0 0 8px }
-.detail-rows { margin-top: 8px }
+:global(.portal-modal.asset-detail-dialog) { --asset-detail-padding: clamp(14px, 3vw, 22px); }
+:global(.portal-modal.asset-detail-dialog .el-dialog__header) { padding-inline-start: var(--asset-detail-padding); }
+:global(.portal-modal.asset-detail-dialog .el-dialog__body) { padding: 16px var(--asset-detail-padding) 8px; }
+:global(.portal-modal.asset-detail-dialog .el-dialog__footer) { flex: none; padding: 16px var(--asset-detail-padding) 10px; }
+.detail-hero { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-bottom: 14px }
+.detail-hero h3 { min-width: 0; margin: 0; overflow-wrap: anywhere }
+.detail-rows li { padding: 10px 14px }
+.detail-rows .v { max-width: 65%; text-align: right; overflow-wrap: anywhere }
 .summary-block {
   margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rule);
 }
 .summary-block h4 { margin: 0 0 8px; font-size: 13px; color: var(--ink-2); font-weight: 500 }
 .summary-block p { margin: 0; line-height: 1.6; white-space: pre-wrap; word-break: break-word }
-.action-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px }
+.action-bar { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px }
+.action-bar .btn { justify-content: center; min-height: 36px; min-width: 72px; padding: 6px 12px; font-size: 13px }
+@media (max-width: 480px) {
+  .action-bar .btn { min-height: 40px }
+}
 
 .pager {
   display: flex; align-items: center; justify-content: flex-end; gap: 10px;

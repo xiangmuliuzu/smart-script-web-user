@@ -345,10 +345,6 @@
             .workitem .work-meta{ margin-right:auto; font-size:12px; color:var(--ink-3); }
             .workitem[data-reviewing="true"]{ background:#fff; border-color:var(--rule); filter:none; opacity:1; }
             .workitem[data-reviewing="true"]:hover{ transform:none; border-color:#9ab1c1; }
-            .workitem.new-work{ min-height:126px; border-style:dashed; border-color:#92afc3; background:#f5faff; }
-            .workitem.new-work .work-cover{ min-height:126px; background:#e8f2f9; border-right:1px dashed #92afc3; }
-            .workitem.new-work .plus{ width:52px; height:52px; display:grid; place-items:center; border:1px solid #92afc3; border-radius:50%; font-size:34px; font-weight:300; color:var(--indigo); line-height:1; }
-            .workitem.new-work .work-title h3,.workitem.new-work .work-synopsis{ color:var(--indigo); }
             .desk-workspace{ position:sticky; top:84px; min-width:0; border-left:1px solid var(--rule); padding-left:22px; }
             .desk-workspace .aside-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:2px 0 13px; border-bottom:1px solid var(--rule); }
             .desk-workspace .aside-head h2{ font-size:16px; }
@@ -384,8 +380,6 @@
             .workitem .work-synopsis{ margin-top:8px; -webkit-line-clamp:3; line-clamp:3; }
             .workitem .work-foot{ padding-top:11px; gap:8px; }
             .workitem .work-foot .btn{ padding:5px 11px; font-size:12.5px; }
-            .workitem.new-work .work-cover{ min-height:0; border-right:1px dashed var(--indigo-dim); border-bottom:1px dashed var(--indigo-dim); }
-            .workitem.new-work .plus{ width:44px; height:44px; font-size:28px; }
             @media (max-width:1100px){
               .worklist{ grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px; }
               .workitem{ grid-template-columns:124px minmax(0,1fr); }
@@ -586,8 +580,6 @@
 :is(.workspace-main, .scripts-page) .workitem .work-title h3 { font-weight: 700; }
 :is(.workspace-main, .scripts-page) .workitem :is(.work-kind, .work-foot .btn) { font-weight: 600; }
 :is(.workspace-main, .scripts-page) .workitem:has(.stamp[data-s="revise"]) .work-foot .btn { background: var(--cinnabar); border-color: var(--cinnabar); color: #fff; }
-:is(.workspace-main, .scripts-page) .workitem.new-work:hover { border-color: var(--indigo); }
-:is(.workspace-main, .scripts-page) .workitem.new-work .btn { background: var(--indigo); border-color: var(--indigo); color: #fff; }
 .desk-workspace .todo-order-head b,
 .activity-list .aside-log > li { font-weight: 700; }
 .activity-list .aside-log time { font-weight: 400; }

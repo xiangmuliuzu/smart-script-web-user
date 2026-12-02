@@ -168,14 +168,15 @@ const filtered = computed(() => {
     (!status.value || work.status === status.value || (status.value === 'revision' && work.status === 'rejected'))
   )
 })
-const pageCount = computed(() => Math.ceil(filtered.value.length / pageSize.value))
+// 无作品时也保留 1 页，避免分页器塌陷；起始下标再兜一层负数保护。
+const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize.value)))
 const pageWorks = computed(() => {
   const size = pageSize.value
   const start = Math.max(0, (page.value - 1) * size)
   return filtered.value.slice(start, start + size)
 })
 watch([keyword, status, recency, pageSize], () => { page.value = 1 })
-watch(pageCount, count => { page.value = Math.min(Math.max(1, page.value), Math.max(1, count)) })
+watch(pageCount, count => { page.value = Math.min(page.value, count) })
 // 旧编辑页 /works/create?entry=import 重定向后会带 ?start=import：自动打开导入表单并清掉 query。
 function consumeStart() {
   const requested = String(route.query.start || '')
@@ -206,6 +207,7 @@ async function consumeLanding() {
 let jobTimer
 let jobVersion = 0
 async function loadBlueprintJobs() {
+  if (activeModule.value !== 'scripts') return
   clearTimeout(jobTimer)
   const version = ++jobVersion
   try {
@@ -238,8 +240,20 @@ function goModuleTab(tab) {
 watch(() => route.query.start, consumeStart)
 watch([() => route.query.module, () => route.query.tab, () => route.query.applyId, () => route.query.certId, () => route.query.deliveryOrderId, () => route.query.sealId], consumeLanding)
 watch([rightsRef, sealPanelRef], consumeLanding)
+let worksRequested = false
+watch(activeModule, module => {
+  if (!worksRequested && ['scripts', 'copyright', 'finance'].includes(module)) {
+    worksRequested = true
+    load()
+  }
+  if (module === 'scripts') loadBlueprintJobs()
+  else {
+    ++jobVersion
+    clearTimeout(jobTimer)
+  }
+}, { immediate: true })
 onMounted(() => {
-  load(); loadBlueprintJobs(); consumeStart(); consumeLanding()
+  consumeStart(); consumeLanding()
   window.addEventListener('blueprint-jobs-changed', loadBlueprintJobs)
 })
 onBeforeUnmount(() => {

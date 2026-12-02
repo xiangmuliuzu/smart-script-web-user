@@ -295,9 +295,9 @@ try {
   await page.getByLabel('书名').waitFor()
   assert.equal(await page.getByLabel('计划集数').count(), 0)
   assert.equal(await page.getByLabel('单集时长').count(), 0)
-  // 新作品排在「创作与上传」之后的第一位（updateTime 缺失时按创建时间/workId 倒序兜底）。
+  // 新作品排在列表第一位（updateTime 缺失时按创建时间/workId 倒序兜底）。
   await page.goto(`${origin}/works`)
-  const firstWork = page.locator('.worklist .workitem:not(.new-work)').first()
+  const firstWork = page.locator('.worklist .workitem').first()
   await firstWork.waitFor()
   assert.equal(await firstWork.locator('h3').innerText(), '降级测试')
   assert.equal(await jobCard.count(), 1)
