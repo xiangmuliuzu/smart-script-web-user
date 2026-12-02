@@ -16,10 +16,10 @@
 import { inject, ref, useId } from 'vue'
 import FilterToggle from '../../components/FilterToggle.vue'
 
-defineProps({ inline: Boolean })
+const props = defineProps({ inline: Boolean, defaultOpen: Boolean })
 const target = inject('rightsToolbar', null)
 const inHeader = inject('rightsToolbarInHeader', false)
-const open = ref(false)
+const open = ref(props.defaultOpen)
 const fieldsId = useId()
 </script>
 

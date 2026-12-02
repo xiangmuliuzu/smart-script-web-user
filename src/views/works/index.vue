@@ -8,7 +8,7 @@
         <p class="page-note">所有稿件都在这里：继续写下一章、查看审核进度，或从空白作品与已完成草稿开始。</p>
       </div>
       <div class="head-actions">
-        <RightsFilters inline>
+        <RightsFilters inline default-open>
           <form class="toolbar script-filter-form" role="search" @submit.prevent>
             <div class="script-filter-options">
               <div class="field"><select v-model="status" aria-label="作品状态"><option value="">全部状态</option><option value="generating">生成中</option><option value="draft">草稿</option><option value="failed">生成失败</option><option value="reviewing">审核中</option><option value="revision">待修改</option><option value="published">审核通过</option></select></div>
@@ -32,7 +32,6 @@
     <LoadState :pending="pending" :error="error" :retry="load" />
     <WorkPager v-if="!pending && !error" v-model:page="page" :page-count="pageCount">
       <div class="worklist">
-        <button v-if="page === 1" class="workitem new-work" :disabled="!canCreate" @click="startCreate = true"><span class="work-cover"><span class="plus" aria-hidden="true">＋</span></span><span class="work-copy"><span class="work-title"><h3>创作与上传</h3><span class="work-kind">新建作品</span></span><span class="work-synopsis">AI 起稿会先确认作品资料，再进入工作台逐章创作；也可以导入已完成的剧本，或从空白作品开始。</span><span class="work-foot"><span class="work-meta">AI 起稿 / 导入剧本 / 自己编辑</span><span class="btn sm">开始创作</span></span></span></button>
         <button v-for="work in pageWorks" :key="work.workId" class="workitem" :data-reviewing="work.status === 'reviewing'" @click="openWorkCard(work)">
           <span class="work-cover" :class="{ 'script-cover': !hasCover(work) }">
             <img v-if="hasCover(work)" :src="avatarUrl(work.cover)" alt="" @error="failedCovers[work.workId] = work.cover" />
@@ -40,7 +39,7 @@
             <span v-if="work.status === 'generating'" class="cover-spinner" role="img" aria-label="生成中"></span>
             <span v-else class="stamp" :data-s="work.status === 'published' && work.shelfStatus === 'on_shelf' ? 'passed' : cardState(work).stamp">{{ work.status === 'published' && work.shelfStatus === 'on_shelf' ? '已上架' : cardState(work).label }}</span>
           </span>
-          <span class="work-copy"><span class="work-title"><h3>{{ work.title }}</h3><span class="work-kind">{{ work.blueprintSessionId ? 'AI 起稿' : workType(work.workType) }} · {{ work.genreName || '未分类' }}</span></span><span class="work-synopsis">{{ work.summary || (work.blueprintSessionId ? cardState(work).label : '故事还在酝酿中，继续写下你的下一章。') }}</span><span class="work-foot"><span class="work-meta">{{ work.episodeCount != null ? work.episodeCount + ' 章 · ' : '' }}{{ work.blueprintSessionId ? '' : words(work.wordCount) + ' · ' }}更新于 {{ dateText(workEditedAt(work)).slice(5) }}</span><span class="btn sm" :class="{ quiet: !['revision', 'rejected', 'failed'].includes(work.status) }">{{ cardState(work).action }}</span></span></span>
+          <span class="work-copy"><span class="work-title"><h3>《{{ work.title }}》</h3><span class="work-kind">{{ work.blueprintSessionId ? 'AI 起稿' : workType(work.workType) }} · {{ work.genreName || '未分类' }}</span></span><span class="work-synopsis">{{ work.summary || (work.blueprintSessionId ? cardState(work).label : '故事还在酝酿中，继续写下你的下一章。') }}</span><span class="work-foot"><span class="work-meta">{{ work.episodeCount != null ? work.episodeCount + ' 章 · ' : '' }}{{ work.blueprintSessionId ? '' : words(work.wordCount) + ' · ' }}更新于 {{ dateText(workEditedAt(work)).slice(5) }}</span><span class="btn sm" :class="{ quiet: !['revision', 'rejected', 'failed'].includes(work.status) }">{{ cardState(work).action }}</span></span></span>
         </button>
         <LoadState v-if="!filtered.length" class="grid-empty" empty :empty-text="shelfWorks.length ? '没有找到符合当前筛选的作品' : '你的故事，从第一部作品开始。'">
           <button v-if="shelfWorks.length && recency" class="btn sm quiet" type="button" @click="recency = 0">查看全部时间</button>
@@ -169,12 +168,11 @@ const filtered = computed(() => {
     (!status.value || work.status === status.value || (status.value === 'revision' && work.status === 'rejected'))
   )
 })
-// 首页的「创作与上传」占一个位置。
-const pageCount = computed(() => Math.ceil((filtered.value.length + 1) / pageSize.value))
+const pageCount = computed(() => Math.ceil(filtered.value.length / pageSize.value))
 const pageWorks = computed(() => {
   const size = pageSize.value
-  const start = Math.max(0, (page.value - 1) * size - 1)
-  return filtered.value.slice(start, page.value === 1 ? size - 1 : start + size)
+  const start = Math.max(0, (page.value - 1) * size)
+  return filtered.value.slice(start, start + size)
 })
 watch([keyword, status, recency, pageSize], () => { page.value = 1 })
 watch(pageCount, count => { page.value = Math.min(Math.max(1, page.value), Math.max(1, count)) })

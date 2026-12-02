@@ -19,7 +19,7 @@
             </div>
             <div class="wh-body">
               <div class="detail-heading">
-                <h1 class="detail-title">{{ work.title }}</h1>
+                <h1 class="detail-title">《{{ work.title }}》</h1>
                 <span class="tag detail-status" :class="workDisplayState.tone">{{ workDisplayState.label }}</span>
               </div>
               <p class="work-info">短剧 · {{ work.genreName || '未分类' }} ｜ {{ work.episodeCount ?? chapters.length }} 章 ｜ {{ words(work.wordCount) }} ｜ 最近更新 {{ dateText(work.updateTime).slice(5) }}</p>
