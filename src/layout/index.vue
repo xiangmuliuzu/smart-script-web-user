@@ -52,12 +52,14 @@
   </div>
 </template>
 <script setup>
-import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowDown, Bell, ChatDotRound, Tickets } from '@element-plus/icons-vue'
-import { getInfo, isAuthFailure, logout } from '../auth.js'
+import { getInfo, getToken, isAuthFailure, logout } from '../auth.js'
 import { portalKey } from '../utils/portal.js'
+import { createOrderFirstPage } from '../utils/orderFirstPage.js'
+import { useWorkPageSize } from '../utils/workPageSize.js'
 import { avatarUrl } from '../utils/avatarUrl.js'
 import { friendlyErrorMessage } from '../utils/friendly-error.js'
 import { connectRealtime, disconnectRealtime, isRealtimeConnected, onRealtime } from '../utils/realtime-socket.js'
@@ -71,6 +73,8 @@ const route = useRoute()
 const api = shallowRef(null)
 const user = ref(null)
 const pending = ref(true)
+const orderFirstPage = createOrderFirstPage(params => api.value.listOrders(params), getToken)
+const orderPageSize = useWorkPageSize(2)
 const error = ref('')
 const leaving = ref(false)
 const unread = ref(0)
@@ -95,6 +99,12 @@ const activeModule = computed(() => {
   if (route.params.id) return 'scripts'
   const module = String(route.query.module || 'scripts')
   return ['scripts', 'videos', 'copyright', 'finance', 'orders', 'inbox'].includes(module) ? module : 'scripts'
+})
+const canWarmOrders = computed(() => !pending.value && user.value && showRail.value && activeModule.value !== 'orders')
+watch([canWarmOrders, orderPageSize], ([ready, size], _, onCleanup) => {
+  if (!ready) return
+  const timer = setTimeout(() => orderFirstPage.warm({ role: 'seller', pageNum: 1, pageSize: size }), 350)
+  onCleanup(() => clearTimeout(timer))
 })
 const railGroups = [
   { label: '创作', items: [
@@ -177,6 +187,7 @@ async function refreshUnread() {
   if (authFailure) await handleError(authFailure.reason)
 }
 async function load() {
+  orderFirstPage.clear()
   pending.value = true; error.value = ''; user.value = null
   try {
     const info = await getInfo(); user.value = info.user; api.value = await import('../api/creator.js')
@@ -189,11 +200,12 @@ async function accountCommand(command) {
   if (command !== 'logout') { openPanel('account', command); return }
   if (leaving.value) return
   leaving.value = true
+  orderFirstPage.clear()
   try { await logout() }
   catch { ElMessage.warning('服务端退出未成功，已清理本地登录状态') }
   finally { user.value = null; panelVisible.value = false; await router.replace('/login'); leaving.value = false }
 }
-provide(portalKey, { api, user, canCreate, basePath, openPanel, openDeliveryByOrder, openRightsLanding, goWork, goWorks, goWorksModule, goHome, goMine, goDemand, goDemandDetail, handleError, refreshUnread, tradeUnread })
+provide(portalKey, { api, user, canCreate, basePath, openPanel, openDeliveryByOrder, openRightsLanding, goWork, goWorks, goWorksModule, goHome, goMine, goDemand, goDemandDetail, handleError, refreshUnread, tradeUnread, orderFirstPage })
 async function refreshRealName() { try { realNameStatus.value = (await api.value.getRealName())?.status || '' } catch (failure) { if (isAuthFailure(failure)) await handleError(failure) } }
 onMounted(load)
 

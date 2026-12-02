@@ -21,13 +21,15 @@ function studioUrl(workId, query) {
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const state = await mockCreatorApi(context)
+  const editedAt = new Date().toISOString()
+  for (const work of state.works) work.updateTime = editedAt
   await context.addInitScript(() => localStorage.setItem('PcUser-Token', 'browser-test-only'))
   const page = await context.newPage()
   page.on('pageerror', error => errors.push(error.message))
 
   await check('作品卡片进入作品详情页，详情页不再出现旧编辑页入口', async () => {
     await page.goto(base + '/works')
-    const card = page.locator('.worklist .workitem:not(.new-work)').first()
+    const card = page.locator('.worklist .workitem').first()
     await card.waitFor()
     await card.click()
     await page.waitForURL(base + '/works/4')
@@ -85,7 +87,7 @@ try {
 
   await check('「自己编辑」在弹窗内创建空白作品并进入第 1 章正文', async () => {
     await page.goto(base + '/works')
-    await page.locator('.new-work').click()
+    await page.getByRole('button', { name: '创作与上传', exact: true }).click()
     await page.getByRole('dialog').getByRole('button', { name: /自己编辑/ }).click()
     await page.getByRole('dialog').getByLabel('书名', { exact: true }).fill('空白开篇')
     await page.getByRole('dialog').getByLabel('简介', { exact: true }).fill('从一段空白开始。')
@@ -103,7 +105,7 @@ try {
 
   await check('「导入剧本」上传原文件并把正文写入第 1 章', async () => {
     await page.goto(base + '/works')
-    await page.locator('.new-work').click()
+    await page.getByRole('button', { name: '创作与上传', exact: true }).click()
     await page.getByRole('dialog').getByRole('button', { name: /导入剧本/ }).click()
     await page.getByRole('dialog').locator('.start-upload input[type="file"]').setInputFiles({ name: '雨夜来信.txt', mimeType: 'text/plain', buffer: Buffer.from('雨夜，她拆开了那封信。\n\n信里只有一句话。') })
     await page.getByRole('dialog').getByText(/已读取 \d+ 字/).waitFor()
@@ -120,13 +122,13 @@ try {
 
   await check('弹窗可返回选择，重新打开时步骤与表单已重置', async () => {
     await page.goto(base + '/works')
-    await page.locator('.new-work').click()
+    await page.getByRole('button', { name: '创作与上传', exact: true }).click()
     await page.getByRole('dialog').getByRole('button', { name: /自己编辑/ }).click()
     await page.getByRole('dialog').getByLabel('书名', { exact: true }).fill('会被丢弃的书名')
     await page.getByRole('dialog').getByRole('button', { name: '← 返回选择' }).click()
     await page.getByRole('dialog').getByRole('button', { name: /AI 起稿/ }).waitFor()
     await page.getByRole('dialog').getByRole('button', { name: '关闭此对话框', exact: true }).click()
-    await page.locator('.new-work').click()
+    await page.getByRole('button', { name: '创作与上传', exact: true }).click()
     await page.getByRole('dialog').getByRole('button', { name: /自己编辑/ }).click()
     assert.equal(await page.getByRole('dialog').getByLabel('书名', { exact: true }).inputValue(), '')
     await page.getByRole('dialog').getByRole('button', { name: '关闭此对话框', exact: true }).click()
@@ -135,7 +137,7 @@ try {
   await check('/works/create 重定向到我的作品，工作台数据仍然可用', async () => {
     await page.goto(base + '/works/create')
     await page.waitForURL(base + '/works')
-    await page.locator('.worklist .workitem:not(.new-work)').first().waitFor()
+    await page.locator('.worklist .workitem').first().waitFor()
     assert.equal(await page.locator('.creation-workspace').count(), 0)
   })
 

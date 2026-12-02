@@ -32,7 +32,6 @@
     <LoadState :pending="pending" :error="error" :retry="load" />
     <WorkPager v-if="!pending && !error" v-model:page="page" :page-count="pageCount">
       <div class="worklist">
-        <button v-if="page === 1" class="workitem new-work" :disabled="!canCreate" @click="startCreate = true"><span class="work-cover"><span class="plus" aria-hidden="true">＋</span></span><span class="work-copy"><span class="work-title"><h3>创作与上传</h3><span class="work-kind">新建作品</span></span><span class="work-synopsis">AI 起稿会先确认作品资料，再进入工作台逐章创作；也可以导入已完成的剧本，或从空白作品开始。</span><span class="work-foot"><span class="work-meta">AI 起稿 / 导入剧本 / 自己编辑</span><span class="btn sm">开始创作</span></span></span></button>
         <button v-for="work in pageWorks" :key="work.workId" class="workitem" :data-reviewing="work.status === 'reviewing'" @click="openWorkCard(work)">
           <span class="work-cover" :class="{ 'script-cover': !hasCover(work) }">
             <img v-if="hasCover(work)" :src="avatarUrl(work.cover)" alt="" @error="failedCovers[work.workId] = work.cover" />
@@ -169,15 +168,14 @@ const filtered = computed(() => {
     (!status.value || work.status === status.value || (status.value === 'revision' && work.status === 'rejected'))
   )
 })
-// 首页的「创作与上传」占一个位置。
-const pageCount = computed(() => Math.ceil((filtered.value.length + 1) / pageSize.value))
+const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize.value)))
 const pageWorks = computed(() => {
   const size = pageSize.value
-  const start = Math.max(0, (page.value - 1) * size - 1)
-  return filtered.value.slice(start, page.value === 1 ? size - 1 : start + size)
+  const start = (page.value - 1) * size
+  return filtered.value.slice(start, start + size)
 })
 watch([keyword, status, recency, pageSize], () => { page.value = 1 })
-watch(pageCount, count => { page.value = Math.min(Math.max(1, page.value), Math.max(1, count)) })
+watch(pageCount, count => { page.value = Math.min(page.value, count) })
 // 旧编辑页 /works/create?entry=import 重定向后会带 ?start=import：自动打开导入表单并清掉 query。
 function consumeStart() {
   const requested = String(route.query.start || '')
@@ -208,6 +206,7 @@ async function consumeLanding() {
 let jobTimer
 let jobVersion = 0
 async function loadBlueprintJobs() {
+  if (activeModule.value !== 'scripts') return
   clearTimeout(jobTimer)
   const version = ++jobVersion
   try {
@@ -240,8 +239,20 @@ function goModuleTab(tab) {
 watch(() => route.query.start, consumeStart)
 watch([() => route.query.module, () => route.query.tab, () => route.query.applyId, () => route.query.certId, () => route.query.deliveryOrderId, () => route.query.sealId], consumeLanding)
 watch([rightsRef, sealPanelRef], consumeLanding)
+let worksRequested = false
+watch(activeModule, module => {
+  if (!worksRequested && ['scripts', 'copyright', 'finance'].includes(module)) {
+    worksRequested = true
+    load()
+  }
+  if (module === 'scripts') loadBlueprintJobs()
+  else {
+    ++jobVersion
+    clearTimeout(jobTimer)
+  }
+}, { immediate: true })
 onMounted(() => {
-  load(); loadBlueprintJobs(); consumeStart(); consumeLanding()
+  consumeStart(); consumeLanding()
   window.addEventListener('blueprint-jobs-changed', loadBlueprintJobs)
 })
 onBeforeUnmount(() => {
