@@ -7,7 +7,7 @@
         <p class="page-note">这里是你接下的任务。每轮交付后由平台验收，验收通过即放出该轮款项并进入你的待结算余额。</p>
       </div>
       <div class="head-actions">
-        <button class="btn quiet" type="button" @click="router.push('/demand')">返回任务广场</button>
+        <button type="button" class="back-icon-btn" aria-label="返回任务广场" title="返回任务广场" @click="router.push('/demand')"><el-icon aria-hidden="true"><Back /></el-icon></button>
         <FilterToggle vertical :expanded="filtersVisible" :controls="filterPanelId" @click="filtersVisible = !filtersVisible" />
       </div>
     </header>
@@ -57,6 +57,7 @@
   </div>
 </template>
 <script setup>
+import { Back } from '@element-plus/icons-vue'
 import { computed, onMounted, reactive, ref, useId } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePortal } from '../../utils/portal.js'

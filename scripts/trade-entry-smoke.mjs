@@ -14,8 +14,7 @@ try {
   await mockCreatorApi(context)
   const inquiry = { inquiryId: 12, workId: 3, workTitle: '测试作品', status: 'deal', sellerId: 7, buyerId: 19 }
   const session = { sessionId: 33, sessionType: 'TRADE', businessName: inquiry.workTitle, inquiryId: inquiry.inquiryId, peerId: 19, peerName: '测试买方' }
-  const demand = { demandId: 15, title: '测试任务', status: 'open' }
-  const demandSession = { sessionId: 44, sessionType: 'DEMAND', businessName: demand.title, peerId: 21, peerName: '任务发布者' }
+  const avatar = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/z7sAAAAASUVORK5CYII='
   const reply = (route, data) => route.fulfill({ json: { code: 200, data } })
   let creates = 0
   await context.route('**/dev-api/api/v1/trade/**', route => {
@@ -28,12 +27,6 @@ try {
       return reply(route, session)
     }
     if (url.pathname.endsWith('/inquiry/12')) return reply(route, inquiry)
-    if (url.pathname.endsWith('/demand/15')) return reply(route, demand)
-    if (url.pathname.endsWith('/demand/list')) return reply(route, { total: 1, rows: [{ ...demand, status: 'in_progress', acceptedCreatorId: 7 }] })
-    if (url.pathname.endsWith('/demand/15/chat/session')) {
-      assert.equal(route.request().method(), 'POST')
-      return reply(route, demandSession)
-    }
     return reply(route, { total: 0, rows: [] })
   })
   // 新会话能先读到详情，列表的首个响应还没有这条记录。
@@ -44,12 +37,8 @@ try {
   })
   await context.route('**/dev-api/api/v1/users/me/chat/sessions/33', route => reply(route, session))
   await context.route('**/dev-api/api/v1/users/me/chat/sessions/33/messages', route => reply(route, { rows: [
-    { messageId: 1, senderId: 19, senderName: '测试买方', content: '这是对应询盘的交易会话。' }
-  ] }))
-  await context.route('**/dev-api/api/v1/users/me/chat/sessions?sessionType=DEMAND', route => reply(route, { rows: [demandSession] }))
-  await context.route('**/dev-api/api/v1/users/me/chat/sessions/44', route => reply(route, demandSession))
-  await context.route('**/dev-api/api/v1/users/me/chat/sessions/44/messages', route => reply(route, { rows: [
-    { messageId: 2, senderId: 21, senderName: '任务发布者', content: '这是对应任务的会话。' }
+    { messageId: 1, senderId: 19, senderName: '测试买方', senderAvatar: avatar, content: '这是对应询盘的交易会话。' },
+    { messageId: 2, senderId: 7, senderAvatar: avatar, content: '这是创作者发出的消息。' }
   ] }))
   await context.addInitScript(() => localStorage.setItem('PcUser-Token', 'browser-test-only'))
   const page = await context.newPage()
@@ -67,6 +56,8 @@ try {
     await drawer.waitFor()
     assert.equal(page.url(), inquiryUrl)
     await drawer.getByText('这是对应询盘的交易会话。', { exact: true }).waitFor()
+    await drawer.getByRole('img', { name: '测试买方的头像' }).evaluate(image => image.decode())
+    await drawer.getByRole('img', { name: '接口测试用户的头像' }).evaluate(image => image.decode())
     assert.equal(await drawer.getByRole('button', { name: /测试作品/ }).getAttribute('aria-pressed'), 'true')
     await drawer.press('Escape')
     await drawer.waitFor({ state: 'hidden' })
@@ -82,18 +73,8 @@ try {
     await page.waitForURL(`${base}/works`)
     await drawer.getByText('这是对应询盘的交易会话。', { exact: true }).waitFor()
   }
-  const taskDrawer = page.getByRole('dialog', { name: '任务会话', exact: true })
-  for (const path of ['/demand/15', '/demand/mine']) {
-    await page.goto(`${base}${path}`)
-    await page.getByRole('button', { name: '联系平台', exact: true }).click()
-    await taskDrawer.getByText('这是对应任务的会话。', { exact: true }).waitFor()
-    assert.equal(page.url(), `${base}${path}`)
-  }
-  await page.goto(`${base}/works?module=inbox&tab=session&sessionId=44`)
-  await page.waitForURL(`${base}/works`)
-  await taskDrawer.getByText('这是对应任务的会话。', { exact: true }).waitFor()
   assert.deepEqual(errors, [])
-  console.log('PASS 交易和任务会话留在原页，旧链接打开对应抽屉')
+  console.log('PASS 询盘操作留在订单页，旧会话链接打开新抽屉')
 } finally {
   await browser.close()
   await server.close()

@@ -6,6 +6,7 @@ import { asList } from '../utils/creator.js'
 const data = async (path, options) => (await request(path, options)).data
 const workPath = id => '/api/v1/users/me/works/' + encodeURIComponent(id)
 export const listWorks = async () => asList(await data('/api/v1/users/me/works'))
+export const listRecentWorks = ({ pageNum, pageSize }) => data('/api/v1/users/me/works/recent' + qs({ pageNum, pageSize }))
 export const getWork = async id => {
   const detail = await data(workPath(id))
   // 作品审核状态由 work.status 派生；上架状态由详情顶层 shelfStatus 返回。
@@ -326,7 +327,12 @@ export const createRechargeOrder = ({ userId, yuan, channel }) => data('/api/v1/
 export const mockPayRecharge = ({ userId, orderNo }) => data('/api/v1/welfare/recharge/mock-pay', { method: 'POST', body: { userId, orderNo } })
 export const listRechargeOrders = (userId, limit = 20) => data(`/api/v1/welfare/recharge/orders?userId=${encodeURIComponent(userId)}&limit=${encodeURIComponent(limit)}`)
 // 创作者端=卖方门户：交易通知只取 SELLER/BOTH（及无受众的通用通知），买方视角通知（如询盘已被接受）不进此端。
-export const listMessages = async () => asList(await data('/api/v1/messages' + qs({ pageSize: 100, portalRole: 'SELLER' }))).map(item => ({ ...item, isRead: item.read, content: item.summary, createTime: item.createdAt }))
+export async function listMessagePage({ pageNum = 1, pageSize = 10, type } = {}) {
+  const result = await data('/api/v1/messages' + qs({ pageNum, pageSize, type, portalRole: 'SELLER' }))
+  const list = asList(result).map(item => ({ ...item, isRead: item.read, content: item.summary, createTime: item.createdAt }))
+  return { total: Number(result?.total ?? list.length), list }
+}
+export const listMessages = async () => (await listMessagePage({ pageSize: 100 })).list
 export const getMessage = id => data(`/api/v1/messages/${encodeURIComponent(id)}`)
 export const unreadCount = async () => (await data('/api/v1/messages/unread-count' + qs({ portalRole: 'SELLER' }))).total
 export const readMessage = id => data(`/api/v1/messages/${encodeURIComponent(id)}/read`, { method: 'PUT' })

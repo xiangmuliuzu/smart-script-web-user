@@ -105,7 +105,7 @@
       <button class="btn quiet sm" type="button" :disabled="pageNum * pageSize >= total || listPending" @click="nextPage">下一页</button>
     </div>
 
-    <PortalLayer v-model="settleVisible" title="结算确认" modal big>
+    <PortalLayer v-model="settleVisible" title="结算确认" class="settle-confirm-dialog" modal size="min(1040px, 94vw)">
       <LoadState :pending="detailPending" :error="detailError" :retry="() => openSettle(settleDetail?.settleId)" />
       <template v-if="settleDetail && !detailPending && !detailError">
         <div class="detail-hero">
@@ -130,9 +130,9 @@
           <li><span class="k">确认时间</span><span class="v muted">{{ dateText(settleDetail.confirmTime) }}</span></li>
           <li><span class="k">关联账单</span><span class="v muted">{{ settleDetail.billId ? '#' + settleDetail.billId : '—' }}</span></li>
         </ul>
-        <div class="action-bar">
-          <button v-if="canConfirmSettle(settleDetail.status)" class="btn sm" type="button" :disabled="busy" @click="confirmSettle">确认入账</button>
-        </div>
+      </template>
+      <template v-if="settleDetail && !detailPending && !detailError && canConfirmSettle(settleDetail.status)" #footer>
+        <button class="btn settle-confirm-button" type="button" :disabled="busy" @click="confirmSettle">{{ busy ? '入账中…' : '确认入账' }}</button>
       </template>
     </PortalLayer>
 
@@ -357,7 +357,15 @@ onBeforeUnmount(() => { ++listRequest })
 .detail-hero h3 { margin: 0 0 4px; font-size: 26px }
 .detail-rows { margin-top: 8px }
 .block-title { margin: 18px 0 8px; font-size: 13px; color: var(--ink-2); font-weight: 500 }
-.action-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px }
+:global(.portal-modal.settle-confirm-dialog .detail-rows li) { padding-block: 10px }
+:global(.portal-modal.settle-confirm-dialog > .el-dialog__footer) {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: 12px 22px 16px;
+  border-top: 1px solid var(--rule);
+}
+.settle-confirm-button { justify-content: center; min-width: 112px; min-height: 44px }
 .pager { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 14px }
 .pager-info { font-size: 12.5px; color: var(--ink-3) }
 </style>

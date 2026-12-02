@@ -8,7 +8,7 @@
         <p class="page-note">所有稿件都在这里：继续写下一章、查看审核进度，或从空白作品与已完成草稿开始。</p>
       </div>
       <div class="head-actions">
-        <RightsFilters inline default-open>
+        <RightsFilters inline>
           <form class="toolbar script-filter-form" role="search" @submit.prevent>
             <div class="script-filter-options">
               <div class="field"><select v-model="status" aria-label="作品状态"><option v-for="option in scriptStatusOptions" :key="option.value" :value="option.value">{{ option.value ? option.label : '全部状态' }}</option></select></div>
@@ -39,7 +39,7 @@
             <span v-if="work.status === 'generating'" class="cover-spinner" role="img" aria-label="生成中"></span>
             <span v-else class="stamp" :data-s="work.status === 'published' && work.shelfStatus === 'on_shelf' ? 'passed' : cardState(work).stamp">{{ work.status === 'published' && work.shelfStatus === 'on_shelf' ? '已上架' : cardState(work).label }}</span>
           </span>
-          <span class="work-copy"><span class="work-title"><h3>《{{ work.title }}》</h3><span class="work-kind">{{ work.blueprintSessionId ? 'AI 起稿' : workType(work.workType) }} · {{ work.genreName || '未分类' }}</span></span><span class="work-synopsis">{{ work.summary || (work.blueprintSessionId ? cardState(work).label : '故事还在酝酿中，继续写下你的下一章。') }}</span><span class="work-foot"><span class="work-meta">{{ work.episodeCount != null ? work.episodeCount + ' 章 · ' : '' }}{{ work.blueprintSessionId ? '' : words(work.wordCount) + ' · ' }}更新于 {{ dateText(workEditedAt(work)).slice(5) }}</span><span class="btn sm" :class="{ quiet: !['revision', 'rejected', 'failed'].includes(work.status) }">{{ cardState(work).action }}</span></span></span>
+          <span class="work-copy"><span class="work-title"><h3>{{ work.title }}</h3><span class="work-kind">{{ work.blueprintSessionId ? 'AI 起稿' : workType(work.workType) }} · {{ work.genreName || '未分类' }}</span></span><span class="work-synopsis">{{ work.summary || (work.blueprintSessionId ? cardState(work).label : '故事还在酝酿中，继续写下你的下一章。') }}</span><span class="work-foot"><span class="work-meta">{{ work.episodeCount != null ? work.episodeCount + ' 章 · ' : '' }}{{ work.blueprintSessionId ? '' : words(work.wordCount) + ' · ' }}更新于 {{ dateText(workEditedAt(work)).slice(5) }}</span><span class="btn sm" :class="{ quiet: !['revision', 'rejected', 'failed'].includes(work.status) }">{{ cardState(work).action }}</span></span></span>
         </button>
         <LoadState v-if="!filtered.length" class="grid-empty" empty :empty-text="shelfWorks.length ? '没有找到符合当前筛选的作品' : '你的故事，从第一部作品开始。'">
           <button v-if="shelfWorks.length && recency" class="btn sm quiet" type="button" @click="recency = 0">查看全部时间</button>
@@ -167,11 +167,10 @@ const statsItems = computed(() => scriptStatusOptions.map(option => ({
   count: matchingWorks.value.filter(work => matchesStatus(work, option.value)).length
 })))
 const filtered = computed(() => sortWorksDesc(matchingWorks.value.filter(work => matchesStatus(work, status.value))))
-// 无作品时也保留 1 页，避免分页器塌陷；起始下标再兜一层负数保护。
 const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize.value)))
 const pageWorks = computed(() => {
   const size = pageSize.value
-  const start = Math.max(0, (page.value - 1) * size)
+  const start = (page.value - 1) * size
   return filtered.value.slice(start, start + size)
 })
 watch([keyword, status, recency, pageSize], () => { page.value = 1 })

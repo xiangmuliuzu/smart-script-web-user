@@ -102,6 +102,14 @@ button.workitem { text-align: left; padding: 0; width: 100%; font: inherit; colo
 .field input:disabled, .field input:read-only, .field select:disabled { background: var(--paper); color: var(--ink-3); }
 .text-button { border: 0; background: none; color: var(--indigo); padding: 0 4px; font-size: 12.5px; }
 .text-button:hover { text-decoration: underline; }
+.back-icon-btn {
+  display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; padding: 0;
+  border: 1px solid var(--rule-2); border-radius: var(--radius); background: var(--paper-2);
+  color: var(--indigo); font-size: 18px; line-height: 1; text-decoration: none; cursor: pointer;
+}
+.back-icon-btn:hover:not(:disabled) { background: var(--indigo-wash); }
+.back-icon-btn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.back-icon-btn:disabled { opacity: .5; cursor: not-allowed; }
 .capability-note { margin-top: 16px; flex-wrap: wrap; }
 .filters { display: flex; align-items: end; gap: 14px; padding: 18px 0 0; flex-wrap: wrap; }
 .filters .field { flex: 1 1 180px; margin: 0; }
@@ -117,8 +125,6 @@ button.workitem { text-align: left; padding: 0; width: 100%; font: inherit; colo
 .rights-panel .work-pager { --work-pager-row-height: 188px; --work-pager-row-gap: 12px; }
 .rights-panel .worklist {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-auto-rows: auto;
-  align-items: start;
   gap: 12px;
   margin: 0;
 }

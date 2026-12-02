@@ -35,8 +35,7 @@ try {
   assert.equal(await count('草稿'), 1)
   assert.equal(await count('待修改'), 0)
 
-  const filterToggle = page.getByRole('button', { name: '筛选 / 搜索' })
-  if (await filterToggle.getAttribute('aria-expanded') === 'false') await filterToggle.click()
+  await page.getByRole('button', { name: '筛选 / 搜索' }).click()
   const status = page.getByRole('combobox', { name: '作品状态' })
   const recency = page.getByRole('combobox', { name: '最近编辑时间' })
   const keyword = page.getByRole('searchbox', { name: '搜索作品' })
@@ -48,11 +47,11 @@ try {
   assert.equal(await count('全部剧本'), 12)
 
   await status.selectOption('generating')
-  await cards.getByRole('heading', { name: /生成中的作品资料/ }).waitFor()
+  await cards.getByRole('heading', { name: '生成中的作品资料' }).waitFor()
   assert.equal(await count('生成中'), 1)
   assert.equal(await stat('生成中').getAttribute('aria-selected'), 'true')
   await stat('生成失败').click()
-  await cards.getByRole('heading', { name: /生成失败的作品资料/ }).waitFor()
+  await cards.getByRole('heading', { name: '生成失败的作品资料' }).waitFor()
   assert.equal(await status.inputValue(), 'failed')
 
   await keyword.fill('谜案')
@@ -60,8 +59,7 @@ try {
   assert.equal(await count('待修改'), 2)
   await stat('待修改').click()
   assert.equal(await status.inputValue(), 'revision')
-  const titles = await cards.getByRole('heading').allTextContents()
-  assert.deepEqual(titles.map(title => title.replace(/^《|》$/g, '')), ['归途列车', '旧案重审'])
+  assert.deepEqual(await cards.getByRole('heading').allTextContents(), ['归途列车', '旧案重审'])
   assert.equal(await count('草稿'), 1)
   await recency.selectOption({ label: '近三天' })
   assert.equal(await count('待修改'), 0)

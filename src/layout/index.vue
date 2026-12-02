@@ -20,14 +20,14 @@
           </el-dropdown>
         </div>
       </header>
-      <div class="portal-shell" :class="{ 'has-rail': showRail, 'portal-shell-editor': route.meta.editor }">
+      <div class="portal-shell" :class="{ 'has-rail': showRail, 'rail-collapsed': railCollapsed, 'portal-shell-editor': route.meta.editor }">
         <aside v-if="showRail" class="rail" aria-label="工作台目录">
           <div class="rail-panel">
-            <div class="rail-head">
+            <div v-show="!railCollapsed" class="rail-head">
               <p class="rail-title">目录</p>
               <p class="rail-sub">{{ displayName }} · 创作者</p>
             </div>
-            <nav class="rail-nav" aria-label="工作台模块">
+            <nav v-show="!railCollapsed" id="creator-workbench-nav" class="rail-nav" aria-label="工作台模块">
               <template v-for="group in railGroups" :key="group.label">
                 <p class="rail-group">{{ group.label }}</p>
                 <button v-for="item in group.items" :key="item.module" type="button" class="rail-item" :aria-current="activeModule === item.module ? 'page' : undefined" @click="goWorksModule(item.module)">
@@ -35,10 +35,15 @@
                 </button>
               </template>
             </nav>
-            <div class="rail-foot">
-              <p>创作者服务</p>
-              <span>作品、版权与收益遇到问题时，可直接联系平台客服跟进。</span>
-              <button type="button" class="rail-service" @click="openPanel('chat')">联系平台客服</button>
+            <div class="rail-bottom">
+              <div v-show="!railCollapsed" class="rail-foot">
+                <p>创作者服务</p>
+                <span>作品、版权与收益遇到问题时，可直接联系平台客服跟进。</span>
+                <button type="button" class="rail-service" @click="openPanel('chat')">联系平台客服</button>
+              </div>
+              <button class="back-icon-btn rail-toggle" type="button" aria-controls="creator-workbench-nav" :aria-expanded="!railCollapsed" :aria-label="railToggleLabel" :title="railToggleLabel" @click="railCollapsed = !railCollapsed">
+                <el-icon aria-hidden="true"><ArrowRight v-if="railCollapsed" /><ArrowLeft v-else /></el-icon>
+              </button>
             </div>
           </div>
         </aside>
@@ -55,7 +60,7 @@
 import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ArrowDown, Bell, ChatDotRound, Tickets } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowLeft, ArrowRight, Bell, ChatDotRound, Tickets } from '@element-plus/icons-vue'
 import { getInfo, getToken, isAuthFailure, logout } from '../auth.js'
 import { portalKey } from '../utils/portal.js'
 import { createOrderFirstPage } from '../utils/orderFirstPage.js'
@@ -88,6 +93,8 @@ const panelVisible = ref(false)
 const messageTarget = shallowRef(null)
 let messageOpenRequest = 0
 const workspace = ref(null)
+const railCollapsed = ref(false)
+const railToggleLabel = computed(() => railCollapsed.value ? '展开侧目录' : '收起侧目录')
 const displayName = computed(() => user.value?.nickname || user.value?.userName || '用户')
 const canCreate = computed(() => user.value?.authorCapability === true)
 const basePath = '/works'
@@ -236,7 +243,7 @@ async function accountCommand(command) {
   catch { ElMessage.warning('服务端退出未成功，已清理本地登录状态') }
   finally { user.value = null; panelVisible.value = false; await router.replace('/login'); leaving.value = false }
 }
-provide(portalKey, { api, user, canCreate, basePath, openPanel, openDemandChat, openTradeSession, openDeliveryByOrder, openRightsLanding, goWork, goWorks, goWorksModule, goHome, goMine, goDemand, goDemandDetail, handleError, refreshUnread, tradeUnread, orderFirstPage })
+provide(portalKey, { api, user, canCreate, basePath, openPanel, openDemandChat, openTradeSession, openDeliveryByOrder, openRightsLanding, goWork, goWorks, goWorksModule, goHome, goMine, goDemand, goDemandDetail, handleError, refreshUnread, unread, tradeUnread, orderFirstPage })
 async function refreshRealName() { try { realNameStatus.value = (await api.value.getRealName())?.status || '' } catch (failure) { if (isAuthFailure(failure)) await handleError(failure) } }
 onMounted(load)
 

@@ -1,7 +1,9 @@
 <template>
   <div class="work-page detail-page">
     <div class="detail-top">
-      <button type="button" class="back" @click="goWorks">← 返回剧本列表</button>
+      <button type="button" class="back-icon-btn" aria-label="返回剧本列表" title="返回剧本列表" @click="goWorks">
+        <el-icon aria-hidden="true"><Back /></el-icon>
+      </button>
       <div v-if="work" class="head-actions">
         <button class="btn studio-entry" @click="enterStudio">进入创作工作台</button>
         <button type="button" class="btn quiet" :disabled="!editable" @click="settingsVisible = true"><el-icon aria-hidden="true"><Setting /></el-icon>作品设置</button>
@@ -87,7 +89,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Delete, Setting } from '@element-plus/icons-vue'
+import { Back, Delete, Setting } from '@element-plus/icons-vue'
 import { chapterReviewState, canSetChapterTrial } from '../../utils/chapterReview.js'
 import { usePortal } from '../../utils/portal.js'
 import { avatarUrl } from '../../utils/avatarUrl.js'
