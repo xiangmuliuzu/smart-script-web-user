@@ -60,6 +60,12 @@
     <div class="rel-head">
       <h3>关键物品</h3>
       <span>让 AI 梳理章节里新增的道具与物品状态；三视图与人物一致，点击可放大翻页查看。</span>
+      <label v-if="imageStyles.length" class="style-pick">画风提示词组
+        <select v-model.number="imageStyleId">
+          <option :value="0">默认（系统提示词）</option>
+          <option v-for="s in imageStyles" :key="s.styleId" :value="s.styleId">{{ s.styleName }}</option>
+        </select>
+      </label>
       <button class="btn light sm head-action" type="button" :disabled="regenerating" @click="emit('regenerate', 'items')">{{ regenerating ? '正在整理…' : '让 AI 重新整理' }}</button>
     </div>
     <div class="card-grid">
@@ -134,7 +140,7 @@
   </section>
 </template>
 <script setup>
-import { computed, reactive } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import CharacterAvatar from '../../../components/blueprint/CharacterAvatar.vue'
 import ItemGlyph from '../../../components/blueprint/ItemGlyph.vue'
@@ -142,6 +148,7 @@ import RelationBoard from '../../../components/blueprint/RelationBoard.vue'
 import ThreeViewGlyph from '../../../components/blueprint/ThreeViewGlyph.vue'
 import { minutesText } from '../../../utils/blueprint.js'
 import { ITEM_VIEWS, itemViewUrls, generateItemViews } from '../../../utils/assetImage.js'
+import { loadImageStyles } from '../../../utils/imageStyles.js'
 
 // 作品级四个只读视图（简介 / 人物 / 物品 / 大纲），工作台第三栏复用。
 const props = defineProps({
@@ -158,6 +165,9 @@ const itemIconText = icon => ({ tape: '▤', radio: '◇', note: '▧', key: '�
 const hasItemViews = item => ITEM_VIEWS.some(view => itemViewUrls(item)[view.key])
 const itemGen = reactive({})
 const itemViewState = reactive({})
+const imageStyles = ref([])
+const imageStyleId = ref(0)
+onMounted(async () => { imageStyles.value = await loadImageStyles() })
 const itemProgress = key => `${ITEM_VIEWS.filter(view => itemViewState[`${key}:${view.key}`] === 'done').length}/${ITEM_VIEWS.length}`
 
 async function genItem(item) {
@@ -167,6 +177,7 @@ async function genItem(item) {
   try {
     const urls = await generateItemViews(item, {
       style: props.blueprint.storyCore?.narrativeStyle || '',
+      styleId: imageStyleId.value,
       onProgress: (viewKey, state) => { itemViewState[`${item.key}:${viewKey}`] = state }
     })
     emit('images', { kind: 'item', key: item.key, patch: { threeViewUrls: { ...item.threeViewUrls, ...urls }, imageUrl: urls.front } })
@@ -177,3 +188,7 @@ async function genItem(item) {
   }
 }
 </script>
+<style scoped>
+.style-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: inherit; }
+.style-pick select { padding: 4px 8px; border: 1px solid var(--line, #d8d3c8); border-radius: 8px; background: #fff; font: inherit; }
+</style>

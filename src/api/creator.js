@@ -198,7 +198,22 @@ export const listAiSkills = async () => asList(await data('/api/v1/content/ai/sk
 export const listAiModels = async () => asList(await data('/api/v1/content/ai/models'))
 
 // 生图提示词模板（管理端「提示词配置」可编辑，运行时取当前生效版本；失败由调用方回落内置默认）
-export const listImagePrompts = async () => asList(await data('/api/v1/content/ai/image-prompts'))
+// styleId 传入时取该画风的提示词组（仅已配置 key），缺省取全局默认组
+export const listImagePrompts = async (styleId) => {
+  const query = styleId ? `?styleId=${encodeURIComponent(styleId)}` : ''
+  return asList(await data(`/api/v1/content/ai/image-prompts${query}`))
+}
+
+// 生图画风列表（管理端自建，仅启用项），供三视图生成选择提示词组
+export const listAiImageStyles = async () => asList(await data('/api/v1/content/ai/image-styles'))
+
+// 图库免费人物三视图素材（管理端通用图库 type=character；整图为三视图拼图，前端拆用，不扣积分）
+export const listGalleryAssets = async ({ style = '', keyword = '', page = 1, pageSize = 50 } = {}) => {
+  const params = new URLSearchParams({ page, pageSize })
+  if (style) params.set('style', style)
+  if (keyword) params.set('keyword', keyword)
+  return asList(await data(`/api/v1/content/ai/gallery-assets?${params}`))
+}
 
 // ──── AI 流式生成（SSE，逐块回调 delta）────
 // 协议与后端 AppAiController 一致：data:{"delta":"..."} 逐块下发，

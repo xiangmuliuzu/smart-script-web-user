@@ -48,22 +48,32 @@ const CROP_HINT = '\n重要修正：上一次取景过近，身体被画面边�
 const str = value => (typeof value === 'string' ? value.trim() : value == null ? '' : String(value))
 
 /* ───────── 提示词模板（管理端可编辑，运行时取词，失败回落内置默认） ───────── */
-// key -> content。generate* 入口先 ensureImageTemplates() 预热，构建函数据此渲染。
-const templateCache = new Map()
-let templateLoading = null
-function ensureImageTemplates() {
-  if (templateLoading) return templateLoading
-  templateLoading = (async () => {
+// styleId=0 为全局默认组；选择画风时优先该画风组，缺 key 回落默认组，再回落内置。
+const templateBuckets = new Map()
+const templateLoading = new Map()
+function ensureBucket(sid) {
+  if (templateLoading.has(sid)) return templateLoading.get(sid)
+  const task = (async () => {
+    const bucket = new Map()
     try {
-      const rows = await listImagePrompts()
-      for (const row of rows || []) if (row?.promptKey) templateCache.set(row.promptKey, String(row.content || ''))
+      const rows = await listImagePrompts(sid || undefined)
+      for (const row of rows || []) if (row?.promptKey) bucket.set(row.promptKey, String(row.content || ''))
     } catch { /* 取词失败不打断生图，下面全走内置默认 */ }
+    templateBuckets.set(sid, bucket)
     return true
   })()
-  return templateLoading
+  templateLoading.set(sid, task)
+  return task
 }
-function templateOf(key) {
-  const text = templateCache.get(key)
+function ensureImageTemplates(styleId = 0) {
+  const sid = Number(styleId) || 0
+  const tasks = [ensureBucket(0)]
+  if (sid) tasks.push(ensureBucket(sid))
+  return Promise.all(tasks)
+}
+function templateOf(key, styleId = 0) {
+  const sid = Number(styleId) || 0
+  const text = (sid ? templateBuckets.get(sid)?.get(key) : '') || templateBuckets.get(0)?.get(key)
   return text && text.trim() ? text : ''
 }
 /** 渲染 {{name}} 占位符；替换后清掉因空值而只剩标签（以冒号结尾）的空行，与内置拼接产物一致。 */
@@ -97,16 +107,16 @@ function itemVars(item, view, meta, style, notes) {
     notes
   }
 }
-/** 负向词同样取管理端模板，缺失回落内置。 */
-function negativeOf(key, fallback) {
-  return templateOf(key) || fallback
+/** 负向词同样取管理端模板（画风组优先），缺失回落内置。 */
+function negativeOf(key, fallback, styleId = 0) {
+  return templateOf(key, styleId) || fallback
 }
 
 /** 人物单视角提示词：view 为 front 时无参考图，其余视角必须附正面参考图。 */
-export function characterViewPrompt(character, view, { style = '', notes = '' } = {}) {
+export function characterViewPrompt(character, view, { style = '', notes = '', styleId = 0 } = {}) {
   const meta = CHARACTER_VIEWS.find(item => item.key === view)
   if (!meta) throw new Error(`未知视角：${view}`)
-  const remote = templateOf(view === 'front' ? 'ai.image.character_front' : 'ai.image.character_ref')
+  const remote = templateOf(view === 'front' ? 'ai.image.character_front' : 'ai.image.character_ref', styleId)
   if (remote) return renderTemplate(remote, characterVars(character, view, meta, style, notes))
   const identity = [str(character.age), str(character.gender)].filter(Boolean).join('/')
   const withRef = view !== 'front'
@@ -128,10 +138,10 @@ export function characterViewPrompt(character, view, { style = '', notes = '' } 
 }
 
 /** 物品单视角提示词：view 为 front 时无参考图，其余视角必须附主视图参考图锁同款。 */
-export function itemViewPrompt(item, view, { style = '', notes = '' } = {}) {
+export function itemViewPrompt(item, view, { style = '', notes = '', styleId = 0 } = {}) {
   const meta = ITEM_VIEWS.find(item2 => item2.key === view)
   if (!meta) throw new Error(`未知视角：${view}`)
-  const remote = templateOf(view === 'front' ? 'ai.image.item_front' : 'ai.image.item_ref')
+  const remote = templateOf(view === 'front' ? 'ai.image.item_front' : 'ai.image.item_ref', styleId)
   if (remote) return renderTemplate(remote, itemVars(item, view, meta, style, notes))
   const withRef = view !== 'front'
   return [
@@ -262,15 +272,15 @@ async function refFor(shot) {
  * 入库地址走服务器转存，参考图走方舟直链/data URL（/api/generate 不接受 /outputs 裸路径）。
  * onProgress(viewKey, done|failed) 供 UI 展示逐张进度。
  */
-export async function generateCharacterViews(character, { style = '', notes = '', onProgress } = {}) {
-  await ensureImageTemplates()
+export async function generateCharacterViews(character, { style = '', notes = '', styleId = 0, onProgress } = {}) {
+  await ensureImageTemplates(styleId)
   const urls = {}
   const prompts = {}
   for (const meta of CHARACTER_VIEWS) {
-    prompts[meta.key] = characterViewPrompt(character, meta.key, { style, notes })
+    prompts[meta.key] = characterViewPrompt(character, meta.key, { style, notes, styleId })
   }
   const slug = str(character.key) || str(character.name) || 'character'
-  const negative = negativeOf('ai.image.character_negative', VIEW_NEGATIVE)
+  const negative = negativeOf('ai.image.character_negative', VIEW_NEGATIVE, styleId)
   async function generateView(key, refs) {
     for (let attempt = 1; attempt <= 2; attempt++) {
       const shot = await callGenerate({
@@ -307,15 +317,15 @@ export async function generateCharacterViews(character, { style = '', notes = ''
  * 物品三视图：主视 → 侧视/背视（各带主视图参考图），链路与人物三视图一致。
  * onProgress(viewKey, running|done|failed) 供 UI 展示逐张进度。
  */
-export async function generateItemViews(item, { style = '', notes = '', onProgress } = {}) {
-  await ensureImageTemplates()
+export async function generateItemViews(item, { style = '', notes = '', styleId = 0, onProgress } = {}) {
+  await ensureImageTemplates(styleId)
   const urls = {}
   const prompts = {}
   for (const meta of ITEM_VIEWS) {
-    prompts[meta.key] = itemViewPrompt(item, meta.key, { style, notes })
+    prompts[meta.key] = itemViewPrompt(item, meta.key, { style, notes, styleId })
   }
   const slug = str(item.key) || str(item.name) || 'item'
-  const negative = negativeOf('ai.image.item_negative', ITEM_NEGATIVE)
+  const negative = negativeOf('ai.image.item_negative', ITEM_NEGATIVE, styleId)
   try {
     onProgress?.('front', 'running')
     const front = await callGenerate({ prompt: prompts.front, refs: [], size: VIEW_SIZE, negative })
@@ -367,6 +377,32 @@ export async function generateIdPhoto(character) {
   const dataUrl = await toDataUrl(mediaUrl(front))
   const blob = await cropToIdPhoto(dataUrl)
   return uploadBlob(blob, `${str(character.key) || str(character.name) || 'character'}-idphoto.jpg`)
+}
+
+/**
+ * 图库免费素材：把三视图拼图按横向三等分拆开（左=正面、中=侧面、右=背面），
+ * 每份单独转存服务器，返回与 AI 生成同构的 {front, side, back}。
+ * 纯本地裁切 + 上传，不调用生图服务、不消耗积分。
+ */
+export async function galleryViewsFromSheet(sheetUrl, slug = 'character') {
+  const img = await loadImage(mediaUrl(sheetUrl))
+  if (img.naturalWidth < 90 || img.naturalHeight < 60) throw new Error('素材图太小，无法拆分为三视图')
+  const partWidth = Math.floor(img.naturalWidth / 3)
+  const keys = ['front', 'side', 'back']
+  const urls = {}
+  for (let i = 0; i < keys.length; i++) {
+    const canvas = document.createElement('canvas')
+    canvas.width = i === keys.length - 1 ? img.naturalWidth - partWidth * i : partWidth
+    canvas.height = img.naturalHeight
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(img, partWidth * i, 0, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height)
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.92))
+    if (!blob) throw new Error('三视图拼图拆分失败')
+    urls[keys[i]] = await uploadBlob(blob, `${slug}-${keys[i]}.jpg`)
+  }
+  return urls
 }
 
 function loadImage(src) {

@@ -10,6 +10,14 @@
           <button class="close" type="button" aria-label="关闭" @click="close">×</button>
         </header>
         <div class="modal-body">
+          <div v-if="allowGen && imageStyles.length && ['characters', 'character', 'items', 'item'].includes(kind)" class="style-bar">
+            <span class="style-bar-label">画风提示词组</span>
+            <select v-model.number="imageStyleId" class="style-select">
+              <option :value="0">默认（系统提示词）</option>
+              <option v-for="s in imageStyles" :key="s.styleId" :value="s.styleId">{{ s.styleName }}</option>
+            </select>
+            <span class="style-bar-hint">三视图按所选画风的提示词组生成；未配置的环节自动回落默认提示词。</span>
+          </div>
           <template v-if="kind === 'characters' || kind === 'character'">
             <article v-for="character in shownCharacters" :key="character.key" class="char-detail">
               <div class="char-media">
@@ -19,6 +27,7 @@
                   <button class="btn sm" type="button" :disabled="Boolean(gen['c:' + character.key])" @click="genCharacterViews(character)">
                     {{ gen['c:' + character.key] ? '生成中 ' + viewProgressLabel(character.key) : (hasViews(character) ? '重新生成三视图' : 'AI 生成三视图') }}
                   </button>
+                  <button class="btn sm ghost" type="button" :disabled="Boolean(gen['c:' + character.key])" @click="openGallery(character)">从图库选择</button>
                   <button class="btn sm" type="button" :disabled="Boolean(gen['c:' + character.key + ':id'])" @click="genIdPhoto(character)">
                     {{ gen['c:' + character.key + ':id'] ? '证件照生成中…' : (character.portraitUrl ? '重新生成证件照' : '生成证件照') }}
                   </button>
@@ -161,13 +170,56 @@
         </footer>
       </div>
     </div>
+
+    <!-- 图库免费素材选择：整张三视图拼图，确认后前端三等分拆成 正/侧/背 并转存，不花积分 -->
+    <div v-if="gallery.open" class="modal-mask show" @click.self="closeGallery">
+      <div class="modal blueprint-modal gallery-modal" role="dialog" aria-modal="true" aria-label="图库素材">
+        <header class="modal-head">
+          <div>
+            <h2>从图库选择三视图素材</h2>
+            <p>用于「{{ gallery.character?.name || '人物' }}」· 素材为三视图拼图，将按左=正面、中=侧面、右=背面拆分</p>
+          </div>
+          <button class="close" type="button" aria-label="关闭" @click="closeGallery">×</button>
+        </header>
+        <div class="modal-body">
+          <div class="gallery-filter">
+            <select v-model="gallery.style" @change="loadGallery()">
+              <option value="">全部风格</option>
+              <option value="2d">二维</option>
+              <option value="3d_anime">三维动漫</option>
+              <option value="photorealistic">写实</option>
+              <option value="semi_realistic">半写实</option>
+            </select>
+            <input v-model="gallery.keyword" type="text" maxlength="50" placeholder="按素材名称搜索…" @keyup.enter="loadGallery()" />
+            <button class="btn sm" type="button" :disabled="gallery.loading" @click="loadGallery()">搜索</button>
+          </div>
+          <p v-if="gallery.loading" class="blue-empty">素材加载中…</p>
+          <p v-else-if="gallery.error" class="gen-error">{{ gallery.error }}</p>
+          <p v-else-if="!gallery.rows.length" class="blue-empty">图库暂无可用的人物三视图素材，可换个风格或关键词，或改用 AI 生成。</p>
+          <div v-else class="gallery-grid">
+            <button v-for="row in gallery.rows" :key="row.id" type="button" class="gallery-item" :class="{ picked: gallery.picked?.id === row.id }" @click="gallery.picked = row">
+              <img :src="resolveImage(row.imageUrl)" :alt="row.name" loading="lazy" />
+              <span>{{ row.name }}</span>
+            </button>
+          </div>
+        </div>
+        <footer class="modal-foot">
+          <button class="btn quiet" type="button" :disabled="gallery.applying" @click="closeGallery">取消</button>
+          <button class="btn light" type="button" :disabled="!gallery.picked || gallery.applying" @click="applyGallery">
+            {{ gallery.applying ? '拆分保存中…' : '用它作为三视图' }}
+          </button>
+        </footer>
+      </div>
+    </div>
   </Teleport>
 </template>
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import ThreeViewGlyph from './ThreeViewGlyph.vue'
-import { CHARACTER_VIEWS, ITEM_VIEWS, itemViewUrls, generateCharacterViews as runThreeViews, generateIdPhoto as runIdPhoto, generateItemViews as runItemViews } from '../../utils/assetImage.js'
+import { CHARACTER_VIEWS, ITEM_VIEWS, itemViewUrls, generateCharacterViews as runThreeViews, generateIdPhoto as runIdPhoto, generateItemViews as runItemViews, galleryViewsFromSheet } from '../../utils/assetImage.js'
+import { listGalleryAssets } from '../../api/creator.js'
+import { loadImageStyles } from '../../utils/imageStyles.js'
 import { mediaUrl } from '../../utils/avatarUrl.js'
 
 // 资料详情弹窗：Blueprint 四张卡与工作台「查看完整资料」共用同一套版式。
@@ -189,6 +241,9 @@ const resolveImage = url => mediaUrl(url)
 const gen = reactive({})
 const viewState = reactive({})
 const artStyle = computed(() => props.blueprint.storyCore.narrativeStyle || '')
+const imageStyles = ref([])
+const imageStyleId = ref(0)
+onMounted(async () => { imageStyles.value = await loadImageStyles() })
 
 const hasViews = character => CHARACTER_VIEWS.some(view => character.threeViewUrls?.[view.key])
 const hasItemViews = item => ITEM_VIEWS.some(view => itemViewUrls(item)[view.key])
@@ -205,6 +260,7 @@ async function genCharacterViews(character) {
   try {
     const urls = await runThreeViews(character, {
       style: artStyle.value,
+      styleId: imageStyleId.value,
       onProgress: (viewKey, state) => { viewState[`${character.key}:${viewKey}`] = state }
     })
     emit('images', { kind: 'character', key: character.key, patch: { threeViewUrls: { ...character.threeViewUrls, ...urls } } })
@@ -238,6 +294,7 @@ async function genItem(item) {
   try {
     const urls = await runItemViews(item, {
       style: artStyle.value,
+      styleId: imageStyleId.value,
       onProgress: (viewKey, state) => { viewState[`item:${item.key}:${viewKey}`] = state }
     })
     emit('images', { kind: 'item', key: item.key, patch: { threeViewUrls: { ...item.threeViewUrls, ...urls }, imageUrl: urls.front } })
@@ -245,6 +302,55 @@ async function genItem(item) {
     gen[`${slot}:error`] = error?.message || '生图失败，请稍后重试'
   } finally {
     gen[slot] = false
+  }
+}
+
+/* ───────── 图库免费素材 ───────── */
+const gallery = reactive({ open: false, loading: false, applying: false, rows: [], style: '', keyword: '', picked: null, character: null, error: '' })
+
+function openGallery(character) {
+  gallery.open = true
+  gallery.character = character
+  gallery.picked = null
+  gallery.error = ''
+  if (!gallery.rows.length) loadGallery()
+}
+function closeGallery() {
+  if (gallery.applying) return
+  gallery.open = false
+}
+async function loadGallery() {
+  gallery.loading = true
+  gallery.picked = null
+  gallery.error = ''
+  try {
+    gallery.rows = await listGalleryAssets({ style: gallery.style, keyword: gallery.keyword.trim() })
+  } catch (error) {
+    gallery.error = error?.message || '图库素材加载失败，请稍后重试'
+    gallery.rows = []
+  } finally {
+    gallery.loading = false
+  }
+}
+async function applyGallery() {
+  const character = gallery.character
+  const asset = gallery.picked
+  if (!character || !asset || gallery.applying) return
+  gallery.applying = true
+  const slot = 'c:' + character.key
+  gen[slot] = true
+  try {
+    const slug = character.key || character.name || 'character'
+    const urls = await galleryViewsFromSheet(asset.imageUrl, slug)
+    emit('images', { kind: 'character', key: character.key, patch: { threeViewUrls: { ...character.threeViewUrls, ...urls } } })
+    await genIdPhoto({ ...character, threeViewUrls: { ...character.threeViewUrls, ...urls } })
+    gallery.open = false
+    ElMessage.success('已使用图库素材生成三视图（未消耗积分）')
+  } catch (error) {
+    ElMessage.error(error?.message || '图库素材应用失败，请稍后重试')
+  } finally {
+    gen[slot] = false
+    gallery.applying = false
   }
 }
 
@@ -320,10 +426,24 @@ function regenerate() { emit('regenerate', instruction.value.trim()) }
 
 <style scoped>
 .gen-bar { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.style-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 12px; border: 1px dashed var(--line, #d8d3c8); border-radius: 10px; background: var(--paper-2, #faf8f4); }
+.style-bar-label { font-weight: 600; }
+.style-select { padding: 6px 10px; border: 1px solid var(--line, #d8d3c8); border-radius: 8px; background: #fff; font: inherit; }
+.style-bar-hint { color: var(--muted, #8a8577); font-size: 12px; }
 .gen-error { font-size: 12px; color: var(--cinnabar); }
 .gen-hint { font-size: 12px; color: var(--ink-3); margin: 4px 0 0; }
 .item-image { max-width: 100%; border-radius: 8px; border: 1px solid var(--el-border-color-lighter, var(--rule)); }
 .id-photo { margin-top: 10px; }
 .id-photo .id-image { width: 148px; }
 .id-photo .tv-cap { text-align: center; }
+.gallery-modal { width: min(860px, 94vw); }
+.gallery-filter { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.gallery-filter select, .gallery-filter input { height: 32px; padding: 0 8px; border: 1px solid var(--el-border-color, var(--rule)); border-radius: 6px; background: var(--paper, #fff); color: inherit; }
+.gallery-filter input { flex: 1; min-width: 160px; }
+.gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.gallery-item { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--el-border-color-lighter, var(--rule)); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; text-align: left; }
+.gallery-item:hover { border-color: var(--el-color-primary, var(--cinnabar)); }
+.gallery-item.picked { border-color: var(--cinnabar, #c0392b); box-shadow: 0 0 0 2px var(--cinnabar, #c0392b) inset; }
+.gallery-item img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 4px; background: #fff; }
+.gallery-item span { font-size: 12px; color: var(--ink-2, inherit); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
