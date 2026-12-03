@@ -3,7 +3,7 @@
     <div v-if="success" class="account-result">
       <p class="result-title">{{ resultTitle }}</p>
       <p class="result-desc">{{ resultDesc }}</p>
-      <el-button type="primary" class="result-back" @click="emit('back')">返回登录</el-button>
+      <button type="button" class="back-icon-btn" aria-label="返回登录" title="返回登录" @click="emit('back')"><el-icon aria-hidden="true"><Back /></el-icon></button>
     </div>
     <el-form v-else ref="formRef" :model="form" :rules="rules" label-position="top" class="account-form" @submit.prevent="submit">
       <el-form-item label="手机号或邮箱" prop="phone">
@@ -36,7 +36,7 @@
     </el-form>
     <AgreementDialog :agreement="activeAgreement" @close="activeAgreement = null" />
     <p v-if="!success" class="account-switch">
-      <button type="button" class="switch-link" @click="emit('back')">返回登录</button>
+      <button type="button" class="back-icon-btn" aria-label="返回登录" title="返回登录" @click="emit('back')"><el-icon aria-hidden="true"><Back /></el-icon></button>
       <span class="switch-divider">·</span>
       <button type="button" class="switch-link" @click="switchMode">{{ mode === 'register' ? '忘记密码' : '注册个人账号' }}</button>
     </p>
@@ -44,6 +44,7 @@
 </template>
 
 <script setup>
+import { Back } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getAgreements, register, resetPassword, sendSmsCode, sendEmailCode } from '../auth.js'
@@ -225,5 +226,4 @@ onBeforeUnmount(stopCountdown)
 .account-result { padding: 4px 0 0; }
 .result-title { margin: 0 0 10px; font-size: 16px; font-weight: 600; color: var(--ink); }
 .result-desc { margin: 0 0 20px; font-size: 13px; line-height: 1.9; color: var(--ink-3); }
-.result-back { width: 100%; }
 </style>

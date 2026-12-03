@@ -6,6 +6,7 @@ import { asList } from '../utils/creator.js'
 const data = async (path, options) => (await request(path, options)).data
 const workPath = id => '/api/v1/users/me/works/' + encodeURIComponent(id)
 export const listWorks = async () => asList(await data('/api/v1/users/me/works'))
+export const listRecentWorks = ({ pageNum, pageSize }) => data('/api/v1/users/me/works/recent' + qs({ pageNum, pageSize }))
 export const getWork = async id => {
   const detail = await data(workPath(id))
   // 作品审核状态由 work.status 派生；上架状态由详情顶层 shelfStatus 返回。
@@ -29,7 +30,7 @@ export const deleteWorkStoryboard = (workId, storyboardId) =>
 export const listReviews = async id => asList(await data(workPath(id) + '/review-records'))
 export const listVersions = async id => asList(await data(`/api/v1/content/works/${encodeURIComponent(id)}/versions`))
 export const createWork = form => data('/api/v1/content/works', { method: 'POST', body: { title: form.title.trim(), description: form.summary, scriptUrl: form.scriptUrl, scriptName: form.scriptName, scriptSize: form.scriptSize, duration: form.duration } })
-export const updateWork = (id, form) => data(workPath(id), { method: 'PUT', body: { title: form.title?.trim(), summary: form.summary, cover: form.cover, price: form.price, tradeType: form.tradeType, duration: form.duration } })
+export const updateWork = (id, form) => data(workPath(id), { method: 'PUT', body: { title: form.title?.trim(), summary: form.summary, cover: form.cover, priceNonExclusive: form.priceNonExclusive, priceExclusive: form.priceExclusive, priceAdaptation: form.priceAdaptation, duration: form.duration } })
 export const sendWorkDeletionCode = id => data(`/api/v1/content/works/${encodeURIComponent(id)}/delete-code`, { method: 'POST' })
 export const deleteWork = (id, code) => data(`/api/v1/content/works/${encodeURIComponent(id)}`, { method: 'DELETE', body: { code } })
 export const submitWork = id => data(workPath(id) + '/submit', { method: 'POST' })
@@ -326,7 +327,12 @@ export const createRechargeOrder = ({ userId, yuan, channel }) => data('/api/v1/
 export const mockPayRecharge = ({ userId, orderNo }) => data('/api/v1/welfare/recharge/mock-pay', { method: 'POST', body: { userId, orderNo } })
 export const listRechargeOrders = (userId, limit = 20) => data(`/api/v1/welfare/recharge/orders?userId=${encodeURIComponent(userId)}&limit=${encodeURIComponent(limit)}`)
 // 创作者端=卖方门户：交易通知只取 SELLER/BOTH（及无受众的通用通知），买方视角通知（如询盘已被接受）不进此端。
-export const listMessages = async () => asList(await data('/api/v1/messages' + qs({ pageSize: 100, portalRole: 'SELLER' }))).map(item => ({ ...item, isRead: item.read, content: item.summary, createTime: item.createdAt }))
+export async function listMessagePage({ pageNum = 1, pageSize = 10, type } = {}) {
+  const result = await data('/api/v1/messages' + qs({ pageNum, pageSize, type, portalRole: 'SELLER' }))
+  const list = asList(result).map(item => ({ ...item, isRead: item.read, content: item.summary, createTime: item.createdAt }))
+  return { total: Number(result?.total ?? list.length), list }
+}
+export const listMessages = async () => (await listMessagePage({ pageSize: 100 })).list
 export const getMessage = id => data(`/api/v1/messages/${encodeURIComponent(id)}`)
 export const unreadCount = async () => (await data('/api/v1/messages/unread-count' + qs({ portalRole: 'SELLER' }))).total
 export const readMessage = id => data(`/api/v1/messages/${encodeURIComponent(id)}/read`, { method: 'PUT' })
@@ -336,6 +342,7 @@ export const getSessionDetail = id => data(`/api/v1/users/me/chat/sessions/${enc
 // 「与平台沟通」只列与管理员/平台的会话（sessionType=ADMIN，后端含 ADMIN/CHAT），过滤掉与交易对手的个人会话（TRADE）。
 export const listSessions = async () => asList(await data('/api/v1/users/me/chat/sessions' + qs({ sessionType: 'ADMIN' })))
 export const listTradeSessions = () => data('/api/v1/users/me/chat/sessions?sessionType=TRADE')
+export const listDemandSessions = () => data('/api/v1/users/me/chat/sessions?sessionType=DEMAND')
 export const listChat = async id => asList(await data(`/api/v1/users/me/chat/sessions/${encodeURIComponent(id)}/messages`))
 export const sendChat = (id, content, quoteMessageId) => data(`/api/v1/users/me/chat/sessions/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { msgType: 'TEXT', content, ...(quoteMessageId ? { quoteMessageId } : {}) } })
 export const recallChat = (id, messageId) => data(`/api/v1/users/me/chat/sessions/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}/recall`, { method: 'PUT' })
@@ -408,12 +415,14 @@ export const signContract = (contractId, formData) => data(`/api/v1/trade/contra
 export const listContractTemplates = async contractId => asList(await data('/api/v1/trade/contracts/templates' + (contractId ? '?' + new URLSearchParams({ contractId }).toString() : '')))
 export const updateContractContent = (contractId, payload) => data(`/api/v1/trade/contracts/${encodeURIComponent(contractId)}/content`, { method: 'PUT', body: payload })
 // 上传 PDF 替换模板（multipart：file）与从上传件切回平台模板（body：{ templateId }）；均在进入签署后锁定
-export const uploadContractSourcePdf = (contractId, file) => {
+// expectedVersion：调用方所见内容版本，对方已改时后端拒绝（if-match 防护）
+export const uploadContractSourcePdf = (contractId, file, expectedVersion) => {
   const body = new FormData()
   body.append('file', file, file.name || 'contract.pdf')
+  if (expectedVersion != null) body.append('expectedVersion', String(expectedVersion))
   return data(`/api/v1/trade/contracts/${encodeURIComponent(contractId)}/source-pdf`, { method: 'POST', body })
 }
-export const switchContractToTemplate = (contractId, templateId) => data(`/api/v1/trade/contracts/${encodeURIComponent(contractId)}/source-pdf/off`, { method: 'PUT', body: { templateId } })
+export const switchContractToTemplate = (contractId, templateId, expectedVersion) => data(`/api/v1/trade/contracts/${encodeURIComponent(contractId)}/source-pdf/off`, { method: 'PUT', body: { templateId, ...(expectedVersion != null ? { expectedVersion: String(expectedVersion) } : {}) } })
 
 // ──── 交易会话定型文（与 APP 同源：/users/me/chat/trade-templates） ────
 export const listTradeTemplates = async () => asList(await data('/api/v1/users/me/chat/trade-templates'))

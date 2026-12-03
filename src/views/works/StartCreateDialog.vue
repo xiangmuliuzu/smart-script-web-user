@@ -31,7 +31,7 @@
     </template>
 
     <form v-else class="start-form" @submit.prevent="submit">
-      <button type="button" class="start-back" :disabled="busy" @click="back">← 返回选择</button>
+      <button type="button" class="back-icon-btn start-back" aria-label="返回选择" title="返回选择" :disabled="busy" @click="back"><el-icon aria-hidden="true"><Back /></el-icon></button>
       <h3 class="start-form-title">{{ step === 'import' ? '导入本地剧本' : '新建空白作品' }}</h3>
 
       <label class="field">
@@ -76,6 +76,7 @@
   </el-dialog>
 </template>
 <script setup>
+import { Back } from '@element-plus/icons-vue'
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -244,10 +245,7 @@ async function submit() {
 .start-option:hover .start-go, .start-option:focus-visible .start-go { transform: translateX(4px); color: var(--indigo); }
 
 .start-form { display: flex; flex-direction: column; gap: 14px; }
-.start-back { align-self: flex-start; border: 0; padding: 0; background: none; color: var(--ink-3); font: inherit; font-size: 12.5px; cursor: pointer; }
-.start-back:hover:not(:disabled) { color: var(--indigo); }
-.start-back:disabled { cursor: not-allowed; opacity: .5; }
-.start-back:focus-visible { outline: 2px solid var(--indigo); outline-offset: 3px; }
+.start-back { align-self: flex-start; }
 .start-form-title { margin: 0; font-family: var(--serif); font-size: 16px; font-weight: 600; color: var(--ink); }
 .start-form .field { display: flex; flex-direction: column; gap: 6px; margin: 0; font-size: 12.5px; color: var(--ink-2); }
 .start-form .field-label { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }

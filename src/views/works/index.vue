@@ -8,10 +8,10 @@
         <p class="page-note">所有稿件都在这里：继续写下一章、查看审核进度，或从空白作品与已完成草稿开始。</p>
       </div>
       <div class="head-actions">
-        <RightsFilters inline default-open>
+        <RightsFilters inline>
           <form class="toolbar script-filter-form" role="search" @submit.prevent>
             <div class="script-filter-options">
-              <div class="field"><select v-model="status" aria-label="作品状态"><option value="">全部状态</option><option value="generating">生成中</option><option value="draft">草稿</option><option value="failed">生成失败</option><option value="reviewing">审核中</option><option value="revision">待修改</option><option value="published">审核通过</option></select></div>
+              <div class="field"><select v-model="status" aria-label="作品状态"><option v-for="option in scriptStatusOptions" :key="option.value" :value="option.value">{{ option.value ? option.label : '全部状态' }}</option></select></div>
               <div class="field"><select v-model="recency" aria-label="最近编辑时间"><option v-for="option in workRecencyOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select></div>
               <button type="button" class="btn quiet sm" @click="resetFilters">重置</button>
             </div>
@@ -23,7 +23,7 @@
     </header>
 
     <div class="stats" role="group" aria-label="剧本统计">
-      <button v-for="item in statsItems" :key="item.key" type="button" class="stat" :aria-selected="status === item.status ? 'true' : 'false'" @click="pickStatus(item.status)">
+      <button v-for="item in statsItems" :key="item.value" type="button" class="stat" :aria-selected="status === item.value ? 'true' : 'false'" @click="pickStatus(item.value)">
         <span class="k">{{ item.label }}</span><span class="n">{{ item.count }}<small> 部</small></span>
       </button>
     </div>
@@ -39,7 +39,7 @@
             <span v-if="work.status === 'generating'" class="cover-spinner" role="img" aria-label="生成中"></span>
             <span v-else class="stamp" :data-s="work.status === 'published' && work.shelfStatus === 'on_shelf' ? 'passed' : cardState(work).stamp">{{ work.status === 'published' && work.shelfStatus === 'on_shelf' ? '已上架' : cardState(work).label }}</span>
           </span>
-          <span class="work-copy"><span class="work-title"><h3>《{{ work.title }}》</h3><span class="work-kind">{{ work.blueprintSessionId ? 'AI 起稿' : workType(work.workType) }} · {{ work.genreName || '未分类' }}</span></span><span class="work-synopsis">{{ work.summary || (work.blueprintSessionId ? cardState(work).label : '故事还在酝酿中，继续写下你的下一章。') }}</span><span class="work-foot"><span class="work-meta">{{ work.episodeCount != null ? work.episodeCount + ' 章 · ' : '' }}{{ work.blueprintSessionId ? '' : words(work.wordCount) + ' · ' }}更新于 {{ dateText(workEditedAt(work)).slice(5) }}</span><span class="btn sm" :class="{ quiet: !['revision', 'rejected', 'failed'].includes(work.status) }">{{ cardState(work).action }}</span></span></span>
+          <span class="work-copy"><span class="work-title"><h3>{{ work.title }}</h3><span class="work-kind">{{ work.blueprintSessionId ? 'AI 起稿' : workType(work.workType) }} · {{ work.genreName || '未分类' }}</span></span><span class="work-synopsis">{{ work.summary || (work.blueprintSessionId ? cardState(work).label : '故事还在酝酿中，继续写下你的下一章。') }}</span><span class="work-foot"><span class="work-meta">{{ work.episodeCount != null ? work.episodeCount + ' 章 · ' : '' }}{{ work.blueprintSessionId ? '' : words(work.wordCount) + ' · ' }}更新于 {{ dateText(workEditedAt(work)).slice(5) }}</span><span class="btn sm" :class="{ quiet: !['revision', 'rejected', 'failed'].includes(work.status) }">{{ cardState(work).action }}</span></span></span>
         </button>
         <LoadState v-if="!filtered.length" class="grid-empty" empty :empty-text="shelfWorks.length ? '没有找到符合当前筛选的作品' : '你的故事，从第一部作品开始。'">
           <button v-if="shelfWorks.length && recency" class="btn sm quiet" type="button" @click="recency = 0">查看全部时间</button>
@@ -71,9 +71,6 @@
     <CooperationPanel v-else embedded :initial-tab="orderTab" :order-search="orderTab === 'order' ? orderSearch : ''" :initial-keyword="orderTab === 'inquiry' ? orderSearch : ''" :initial-order-role="orderTab === 'order' && route.query.role === 'buyer' ? 'buyer' : 'seller'" :initial-order-id="orderTab === 'order' ? String(route.query.orderId || '') : ''" />
   </div>
 
-  <!-- 消息：系统消息、待办与最近动态 -->
-  <MessagesPanel v-else-if="activeModule === 'inbox'" embedded />
-
   <StartCreateDialog ref="startDialog" v-model="startCreate" />
 </template>
 <script setup>
@@ -90,7 +87,6 @@ import { useWorkPageSize } from '../../utils/workPageSize.js'
 import RightsPanel from '../panels/Rights.vue'
 import RightsFilters from '../panels/RightsFilters.vue'
 import CooperationPanel from '../panels/Cooperation.vue'
-import MessagesPanel from '../panels/Messages.vue'
 import SealPanel from '../panels/seal/SealPanel.vue'
 import VideosPanel from './VideosPanel.vue'
 import StartCreateDialog from './StartCreateDialog.vue'
@@ -99,7 +95,7 @@ const route = useRoute()
 const router = useRouter()
 const WORKS_PATH = '/works'
 // module 由 /works 的 query 驱动，默认剧本；详情页 /works/:id 的高亮由 layout 目录处理。
-const MODULES = ['scripts', 'videos', 'copyright', 'finance', 'orders', 'inbox']
+const MODULES = ['scripts', 'videos', 'copyright', 'finance', 'orders']
 const activeModule = computed(() => MODULES.includes(String(route.query.module)) ? String(route.query.module) : 'scripts')
 const panelTab = fallback => {
   const tab = String(route.query.tab || '')
@@ -128,6 +124,15 @@ const error = ref('')
 const keyword = ref('')
 const status = ref('')
 const recency = ref(defaultWorkRecency)
+const scriptStatusOptions = [
+  { value: '', label: '全部剧本' },
+  { value: 'draft', label: '草稿' },
+  { value: 'reviewing', label: '审核中' },
+  { value: 'published', label: '审核通过' },
+  { value: 'revision', label: '待修改' },
+  { value: 'generating', label: '生成中' },
+  { value: 'failed', label: '生成失败' }
+]
 const pageSize = useWorkPageSize()
 const page = ref(1)
 const workType = value => ({ short_drama: '短剧', novel: '小说', script: '剧本' })[value] || '短剧'
@@ -146,33 +151,26 @@ function openWorkCard(work) {
   if (work.blueprintSessionId) return router.push({ path: '/works/create/ai', query: { generation: work.blueprintSessionId } })
   return goWork(work.workId)
 }
-// 统计条读取全部真实作品，不随搜索/筛选变化，避免点开状态后数量被自己过滤掉。
-const statsItems = computed(() => {
-  const items = shelfWorks.value
-  return [
-    { key: 'all', label: '全部剧本', status: '', count: items.length },
-    { key: 'draft', label: '草稿', status: 'draft', count: items.filter(work => work.status === 'draft').length },
-    { key: 'reviewing', label: '审核中', status: 'reviewing', count: items.filter(work => work.status === 'reviewing').length },
-    { key: 'published', label: '审核通过', status: 'published', count: items.filter(work => work.status === 'published').length },
-    { key: 'revision', label: '待修改', status: 'revision', count: items.filter(work => ['revision', 'rejected'].includes(work.status)).length }
-  ]
-})
 function pickStatus(value) { status.value = value; page.value = 1 }
 function resetFilters() { keyword.value = ''; status.value = ''; recency.value = defaultWorkRecency; page.value = 1 }
-const filtered = computed(() => {
+const matchingWorks = computed(() => {
   const query = keyword.value.trim()
   const inPeriod = workRecencyFilter(recency.value)
-  return sortWorksDesc(shelfWorks.value).filter(work =>
+  return shelfWorks.value.filter(work =>
     inPeriod(workEditedAt(work)) &&
-    (!query || (work.title + ' ' + (work.summary || '')).includes(query)) &&
-    (!status.value || work.status === status.value || (status.value === 'revision' && work.status === 'rejected'))
+    (!query || (work.title + ' ' + (work.summary || '')).includes(query))
   )
 })
-// 无作品时也保留 1 页，避免分页器塌陷；起始下标再兜一层负数保护。
+const matchesStatus = (work, value) => !value || (work.status === 'rejected' ? 'revision' : work.status) === value
+const statsItems = computed(() => scriptStatusOptions.map(option => ({
+  ...option,
+  count: matchingWorks.value.filter(work => matchesStatus(work, option.value)).length
+})))
+const filtered = computed(() => sortWorksDesc(matchingWorks.value.filter(work => matchesStatus(work, status.value))))
 const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize.value)))
 const pageWorks = computed(() => {
   const size = pageSize.value
-  const start = Math.max(0, (page.value - 1) * size)
+  const start = (page.value - 1) * size
   return filtered.value.slice(start, start + size)
 })
 watch([keyword, status, recency, pageSize], () => { page.value = 1 })

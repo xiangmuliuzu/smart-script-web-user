@@ -53,14 +53,14 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import PortalLayer from '../PortalLayer.vue'
 import PdfPlacementPad from './PdfPlacementPad.vue'
 import { usePortal } from '../../utils/portal.js'
 import { avatarUrl, contractHtml } from '../../utils/avatarUrl.js'
 
 const props = defineProps({ modelValue: Boolean, contract: Object, userId: Number })
-const emit = defineEmits(['update:modelValue', 'signed'])
+const emit = defineEmits(['update:modelValue', 'signed', 'content-stale'])
 const { api, handleError } = usePortal()
 
 const loading = ref(false)
@@ -74,6 +74,8 @@ const sourceType = ref('template')
 const pageImageUrls = ref([])
 const signaturePreview = ref('')
 const placementPadRef = ref(null)
+// 打开弹窗时读到的内容版本：签署按此版本 if-match，对方已改则后端拒绝
+const contractVersion = ref(null)
 
 const isUploaded = computed(() => sourceType.value === 'uploaded')
 const sealPreview = computed(() => {
@@ -110,6 +112,7 @@ async function loadContent() {
     sourceType.value = detail?.sourceType || 'template'
     pageImageUrls.value = Array.isArray(detail?.pageImageUrls) ? detail.pageImageUrls : []
     content.value = contractHtml(detail?.content)
+    contractVersion.value = detail?.contentVersion ?? null
   } catch (e) {
     await handleError(e)
   } finally {
@@ -227,13 +230,21 @@ async function submit() {
       }
       form.append('placements', JSON.stringify(placements))
     }
+    if (contractVersion.value != null) form.append('expectedVersion', String(contractVersion.value))
     await api.value.signContract(contractId.value, form)
     ElMessage.success('签署成功')
     emit('signed')
     close()
   } catch (e) {
-    // 后端业务错误（如实名未完成、重复签署）直接展示 message
-    ElMessage.error(e.message || '签署失败')
+    if (e?.message && e.message.includes('已被对方修改')) {
+      // 所见非所签：关闭弹窗请父级刷新，让用户重看最新内容再签
+      ElMessageBox.alert('对方已修改合同条款，你看到的不是最新版本。请重新查看合同后再签署。', '合同内容有更新', { confirmButtonText: '我知道了' }).catch(() => {})
+      emit('content-stale')
+      close()
+    } else {
+      // 后端业务错误（如实名未完成、重复签署）直接展示 message
+      ElMessage.error(e.message || '签署失败')
+    }
   } finally {
     submitting.value = false
   }

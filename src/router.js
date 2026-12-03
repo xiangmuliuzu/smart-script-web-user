@@ -21,9 +21,6 @@ const router = createRouter({ history: createWebHistory(import.meta.env.BASE_URL
   { path: '/:pathMatch(.*)*', redirect: '/works' }
 ] })
 router.beforeEach(to => {
-  if (to.path === '/works' && to.query.module === 'orders' && to.query.tab === 'session') {
-    return { path: '/works', query: { ...to.query, module: 'inbox' }, replace: true }
-  }
   document.title = '剧云策 · ' + (to.meta.title || portal.label)
   if (!getToken() && to.path !== '/login' && (!to.meta.public || to.meta.requiresAuth)) return { path: '/login', query: { redirect: safeRedirect(to.fullPath) } }
   if (getToken() && to.path === '/login') return safeRedirect(to.query.redirect)

@@ -5,7 +5,7 @@
       <el-icon><Right /></el-icon>
     </button>
     <aside class="login-aside">
-      <RouterLink class="home-link" to="/" aria-label="返回首页">← <span>首页</span></RouterLink>
+      <RouterLink class="back-icon-btn home-link" to="/" aria-label="返回首页" title="返回首页"><el-icon aria-hidden="true"><Back /></el-icon></RouterLink>
       <div class="brand"><b>剧云策</b><span>创作者中心</span></div>
       <blockquote>好故事值得一份<br />盖章的凭证。<footer>创作 · 审核 · 确权 · 收益</footer></blockquote>
       <picture>
@@ -66,7 +66,7 @@
 import { computed, reactive, ref, onMounted } from 'vue'
 import creatorIllustration from '../assets/images/login-creator-v2.webp'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { User, Lock, Right } from '@element-plus/icons-vue'
+import { Back, User, Lock, Right } from '@element-plus/icons-vue'
 import { getCaptcha, login, safeRedirect } from '../auth.js'
 import { portal, portalSwitch, portalSwitchHref } from '../portal.js'
 import AccountPanel from '../components/AccountPanel.vue'
@@ -196,9 +196,7 @@ onMounted(refreshCaptcha)
   color: var(--ink);
   border-right: 1px solid var(--rule);
 }
-.home-link{display:inline-flex;align-items:center;gap:7px;margin:-10px 0 18px;padding:6px 9px;border-radius:7px;color:var(--ink-3);text-decoration:none;font-size:13px;transition:background .15s,color .15s}
-.home-link:hover{background:var(--indigo-wash);color:var(--indigo)}
-.home-link span{font-size:13px}
+.home-link{margin:-10px 0 18px}
 .login-aside .brand b { color: var(--ink); font-size: 28px; }
 .login-aside .brand span { font-size: 14px; }
 .login-aside blockquote {

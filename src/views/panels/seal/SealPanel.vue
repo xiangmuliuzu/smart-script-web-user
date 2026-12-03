@@ -34,8 +34,8 @@
       </article>
     </TradeRecordPager>
 
-    <PortalLayer v-model="formVisible" :title="editingId ? '编辑印章' : '上传印章'" modal big :before-close="closeForm">
-      <form class="seal-form" @submit.prevent="submitForm">
+    <PortalLayer v-model="formVisible" :title="editingId ? '编辑印章' : '上传印章'" class="seal-dialog" modal big :before-close="closeForm">
+      <form :id="sealFormId" class="seal-form" @submit.prevent="submitForm">
         <div class="field">
           <span class="field-label">印章名称</span>
           <input v-model="form.sealName" maxlength="50" placeholder="例如：个人印章" required :disabled="formBusy" @input="formDirty = true" />
@@ -63,13 +63,17 @@
         </div>
         <p class="cost">提交后由平台审核；编辑已通过的印章会重新进入审核。启用中的印章需先停用再编辑。</p>
         <p v-if="formError" class="note bad" role="alert">{{ formError }}</p>
-        <button class="btn" :disabled="formBusy">{{ formBusy ? '提交中…' : (editingId ? '保存并重新提交审核' : '提交审核') }}</button>
       </form>
+      <template #footer>
+        <div class="action-bar">
+          <button type="submit" :form="sealFormId" class="btn" :disabled="formBusy">{{ formBusy ? '提交中…' : (editingId ? '保存并重新提交审核' : '提交审核') }}</button>
+        </div>
+      </template>
     </PortalLayer>
 
-    <PortalLayer v-model="detailVisible" title="印章详情" modal big>
+    <PortalLayer v-model="detailVisible" title="印章详情" class="seal-dialog seal-detail-dialog" modal big>
       <LoadState :pending="detailPending" :error="detailError" :retry="() => openDetail(detail?.sealId)" />
-      <template v-if="detail && !detailPending && !detailError">
+      <template v-if="detailReady">
         <div class="seal-detail-hero">
           <button v-if="detail.sealImageUrl" type="button" class="seal-detail-image" @click="openPreview(detail.sealImageUrl, detail.sealName || '印章图片')">
             <img :src="srcOf(detail.sealImageUrl)" alt="印章" @error="onImgError($event, detail.sealImageUrl)" />
@@ -105,11 +109,13 @@
           </li>
         </ul>
         <p v-else class="cost">暂无操作记录</p>
+      </template>
+      <template v-if="detailReady" #footer>
         <div class="action-bar">
-          <button v-if="canEnable(detail)" class="btn sm" :disabled="busy" @click="doEnable">启用</button>
-          <button v-if="canDisable(detail)" class="btn sm ghost" :disabled="busy" @click="doDisable">停用</button>
-          <button class="btn sm" :disabled="busy" @click="startEdit">编辑印章</button>
-          <button class="btn sm ghost" :disabled="busy" @click="doDelete">删除</button>
+          <button v-if="canEnable(detail)" type="button" class="btn sm" :disabled="busy" @click="doEnable">启用</button>
+          <button v-if="canDisable(detail)" type="button" class="btn sm ghost" :disabled="busy" @click="doDisable">停用</button>
+          <button type="button" class="btn sm" :disabled="busy" @click="startEdit">编辑印章</button>
+          <button type="button" class="btn sm ghost" :disabled="busy" @click="doDelete">删除</button>
         </div>
       </template>
     </PortalLayer>
@@ -137,7 +143,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, useId, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PortalLayer from '../../../components/PortalLayer.vue'
 import LoadState from '../../../components/LoadState.vue'
@@ -175,6 +181,7 @@ const loadError = ref('')
 const busy = ref(false)
 
 const formVisible = ref(false)
+const sealFormId = useId()
 const editingId = ref(null)
 const form = reactive({ sealName: '', sealImageUrl: '', materials: [] })
 const formError = ref('')
@@ -187,6 +194,7 @@ const detailVisible = ref(false)
 const detail = ref(null)
 const detailPending = ref(false)
 const detailError = ref('')
+const detailReady = computed(() => Boolean(detail.value) && !detailPending.value && !detailError.value)
 const detailMaterials = computed(() => materialItems(detail.value?.materialUrls))
 
 const previewVisible = ref(false)
@@ -616,7 +624,13 @@ onUnmounted(() => {
 .seal-detail-image img { width: 100%; height: 100%; object-fit: contain; display: block }
 .seal-detail-hero h3 { margin: 0 0 8px }
 .seal-detail-hero .status-tag { margin-right: 6px }
-.action-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px }
+:global(.portal-modal.seal-detail-dialog) { height: auto }
+:global(.portal-modal.seal-detail-dialog .el-dialog__body) { flex: 0 1 auto; padding-bottom: 18px }
+.action-bar { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px }
+:global(.portal-modal.seal-dialog .el-dialog__footer) { flex: none; padding: 8px 26px 20px }
+@media (max-width: 520px) {
+  :global(.portal-modal.seal-dialog .el-dialog__footer) { padding: 8px 18px 16px }
+}
 
 .preview-body { min-height: 240px }
 .preview-frame { display: grid; place-items: center; min-height: 360px; background: var(--paper-3); border-radius: 8px; padding: 12px }

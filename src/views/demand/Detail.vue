@@ -1,6 +1,6 @@
 <template>
   <div class="demand-detail">
-    <button class="btn sm quiet back" @click="$router.push('/demand')">← 返回任务广场</button>
+    <button type="button" class="back-icon-btn back" aria-label="返回任务广场" title="返回任务广场" @click="$router.push('/demand')"><el-icon aria-hidden="true"><Back /></el-icon></button>
     <LoadState :pending="pending" :error="error" :retry="load" />
     <template v-if="!pending && !error && demand">
       <header class="dd-head">
@@ -50,7 +50,7 @@
       <section v-if="!isOwner" class="dd-actions">
         <template v-if="canClaim">
           <button class="btn" :disabled="busy" @click="doClaim">{{ busy ? '接单中…' : '我要接单' }}</button>
-          <button class="btn ghost" :disabled="busy" @click="openChat">联系平台</button>
+          <button class="btn ghost" type="button" :disabled="busy" @click="openDemandChat(demand.demandId)">联系平台</button>
           <p class="note">接单后按轮次交付，每轮通过验收即结算该轮款项。</p>
         </template>
         <p v-else-if="demand.status === 'open'" class="note">该任务当前不可接单，请另选其他任务。</p>
@@ -93,6 +93,7 @@
   </div>
 </template>
 <script setup>
+import { Back } from '@element-plus/icons-vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -102,7 +103,7 @@ import PortalLayer from '../../components/PortalLayer.vue'
 import DemandStagePanel from '../../components/demand/DemandStagePanel.vue'
 import { demandStatusLabel, money, dateText, timeText, genreLabel, formatHours, taskTypeLabel, taskTypeDeliverHint } from '../../utils/demand.js'
 import { mediaUrl } from '../../utils/avatarUrl.js'
-const { api, user, goWorksModule, handleError } = usePortal()
+const { api, user, openDemandChat, handleError } = usePortal()
 const route = useRoute()
 const demandId = computed(() => Number(route.params.id))
 const demand = ref(null)
@@ -141,13 +142,6 @@ async function doClaim() {
     if (failure?.code === 403) ElMessage.warning('请先开通创作者资格再接单')
     else await handleError(failure)
   } finally { busy.value = false }
-}
-async function openChat() {
-  try {
-    const session = await api.value.demandChatSession(demand.value.demandId)
-    await goWorksModule('inbox', 'session', session?.sessionId ? { sessionId: session.sessionId } : {})
-  }
-  catch (failure) { if (failure?.code === 403) ElMessage.warning('请先开通创作者资格再沟通'); else await handleError(failure) }
 }
 // 源剧本正文按行分段渲染：后端已转纯文本，这里用文本插值而非 v-html，不把正文当 HTML 执行
 const paragraphs = chapter => String(chapter?.content || '').split(/\n+/).map(line => line.trim()).filter(Boolean)

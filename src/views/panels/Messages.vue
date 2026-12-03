@@ -1,24 +1,16 @@
 <template>
-  <div :class="embedded ? 'work-page messages-page' : ''">
-    <header v-if="embedded" class="page-head">
-      <div class="page-head-copy">
-        <p class="page-kicker">工作台 · 消息</p>
-        <h1>消息</h1>
-        <p class="page-note">查看通知、交易会话、待办与最近动态。交易与版权通知可跳到对应记录。</p>
-      </div>
-      <div v-if="section !== 'session'" class="head-actions"><button type="button" class="btn quiet" :disabled="reading || !messages.some(m => !m.isRead)" @click="readAll">{{ reading ? '处理中…' : '全部标为已读' }}</button></div>
-    </header>
-
-    <PortalLayer v-model="visible" :inline="embedded" :class="{ 'messages-drawer': !embedded }" :title="drawerSessions ? '交易会话' : '会话消息'" size="min(1040px, 96vw)">
-      <template v-if="drawerSessions" #header="{ titleId, titleClass }">
+  <div>
+    <PortalLayer v-model="visible" class="messages-drawer" :title="drawerSession ? drawerSessionTitle : '会话消息'" size="min(1040px, 96vw)">
+      <template v-if="drawerSession" #header="{ titleId, titleClass }">
         <div class="drawer-session-header">
-          <button ref="sessionBackButton" type="button" class="btn quiet sm" @click="backToMessages">
-            <el-icon aria-hidden="true"><ArrowLeft /></el-icon>返回
+          <button ref="sessionBackButton" type="button" class="back-icon-btn" aria-label="返回会话消息" title="返回会话消息" @click="backToMessages">
+            <el-icon aria-hidden="true"><Back /></el-icon>
           </button>
-          <h2 :id="titleId" :class="titleClass">交易会话</h2>
+          <h2 :id="titleId" :class="titleClass">{{ drawerSessionTitle }}</h2>
         </div>
       </template>
-      <CooperationPanel v-if="drawerSessions" class="drawer-sessions" embedded initial-tab="session" />
+      <CooperationPanel v-if="drawerSession" :key="drawerSession.sessionId" class="drawer-sessions" embedded initial-tab="session"
+                        :demand-sessions="drawerSession.demand" :initial-session-id="drawerSession.sessionId" />
       <div v-else class="inbox">
         <nav ref="inboxNavElement" class="inbox-nav" aria-label="消息分类">
           <button v-for="item in inboxNav" :key="item.value" type="button" :aria-selected="section === item.value" @click="pickSection(item.value)">
@@ -28,24 +20,21 @@
         <section class="inbox-card" :aria-label="currentSectionLabel">
           <div class="inbox-head">
             <h2>{{ currentSectionLabel }}<span v-if="sectionCountText" class="count">{{ sectionCountText }}</span></h2>
-            <button v-if="!embedded && section !== 'session'" type="button" class="btn quiet sm" :disabled="reading || !unreadCount" @click="readAll">{{ reading ? '处理中…' : '全部标为已读' }}</button>
+            <button type="button" class="btn quiet sm" :disabled="reading || !unreadCount" @click="readAll">{{ reading ? '处理中…' : '全部标为已读' }}</button>
           </div>
-          <CooperationPanel v-if="section === 'session'" class="inbox-sessions" embedded initial-tab="session" :initial-session-id="sessionId" />
-          <LoadState v-if="section === 'all' || section === 'trade' || section === 'copyright'" :pending="pending || messagesLoading" :error="error" :retry="load" :empty="!pending && !messagesLoading && !error && !sectionMessages.length" :empty-text="emptyText" />
-          <template v-if="(section === 'all' || section === 'trade' || section === 'copyright') && !pending && !error">
-            <div v-for="message in sectionMessages" :key="message.messageId" class="msg" role="button" tabindex="0" :data-unread="!message.isRead" @click="openMessage(message)" @keydown.enter.prevent="openMessage(message)"><span class="top"><b>{{ message.title }}</b><time>{{ dateText(message.createTime).slice(5) }}</time></span><p>{{ message.content }}</p><button v-if="actionJumpOf(message)" class="msg-link" type="button" @click.stop="jumpAction(message)">{{ actionJumpOf(message).label }}</button></div>
-          </template>
-          <template v-if="section === 'todo'">
-            <LoadState v-if="orderPending || orderError" :pending="orderPending" :error="orderError" :retry="loadTodo" loading-text="正在加载订单…" />
-            <div v-if="!orderPending && !orderError && todos.length" class="todo-list" role="region" aria-label="订单待办列表" tabindex="0">
-              <button v-for="order in todos" :key="order.orderId" class="todo-item order-todo" :data-tone="orderTone(order.status)" @click="openPanel('cooperation', 'order', order.orderNo || order.workTitle || '')"><span class="todo-order-head"><b>《{{ order.workTitle || '订单#' + order.orderId }}》</b><em>{{ orderStatusLabel(order.status) }}</em></span><span>订单号：{{ order.orderNo || '#' + order.orderId }} · {{ money(Number(order.amount || 0) / 100) }}</span><span class="todo-progress"><span v-for="(step, i) in orderSteps" :key="step" :class="stepClass(order, i)">{{ step }}</span></span></button>
+          <div ref="inboxItems" class="inbox-items" :style="{ '--inbox-row-height': rowHeight(section) + 'px' }">
+            <LoadState :pending="pending" :error="error" :retry="retryPage" :empty="!pending && !error && !rows.length" :empty-text="emptyText" />
+            <template v-if="isMessageSection && !pending && !error">
+              <div v-for="message in sectionMessages" :key="message.messageId" class="msg" role="button" tabindex="0" :data-unread="!message.isRead" @click="openMessage(message)" @keydown.enter.prevent="openMessage(message)"><span class="top"><b :title="message.title">{{ message.title }}</b><time>{{ dateText(message.createTime).slice(5) }}</time></span><p>{{ message.content }}</p><button v-if="actionJumpOf(message)" class="msg-link" type="button" @click.stop="jumpAction(message)">{{ actionJumpOf(message).label }}</button></div>
+            </template>
+            <div v-if="section === 'todo' && !pending && !error && rows.length" class="todo-list" role="region" aria-label="订单待办列表" tabindex="0">
+              <button v-for="order in rows" :key="order.orderId" class="todo-item order-todo" :data-tone="orderTone(order.status)" @click="openPanel('cooperation', 'order', order.orderNo || order.workTitle || '')"><span class="todo-order-head"><b :title="order.workTitle">《{{ order.workTitle || '订单#' + order.orderId }}》</b><em>{{ orderStatusLabel(order.status) }}</em></span><span class="todo-meta">订单号：{{ order.orderNo || '#' + order.orderId }} · {{ money(Number(order.amount || 0) / 100) }}</span><span class="todo-progress"><span v-for="(step, i) in orderSteps" :key="step" :class="stepClass(order, i)">{{ step }}</span></span></button>
             </div>
-            <p v-if="!orderPending && !orderError && !todos.length" class="cost">暂无待处理订单。</p>
-          </template>
-          <template v-if="section === 'recent'">
-            <ul class="aside-log recent-log"><li v-for="work in recent" :key="work.workId" role="button" tabindex="0" @click="openRecent(work)" @keydown.enter.prevent="openRecent(work)"><time>{{ dateText(workEditedAt(work)) }}</time>{{ work.title }} · {{ stateOf(work.status).label }}</li></ul>
-            <p v-if="!pending && !recent.length" class="cost">暂无最近动态</p>
-          </template>
+            <ul v-if="section === 'recent' && !pending && !error && rows.length" class="aside-log recent-log"><li v-for="work in rows" :key="work.workId" role="button" tabindex="0" @click="openRecent(work)" @keydown.enter.prevent="openRecent(work)"><time>{{ dateText(workEditedAt(work)) }}</time><span class="recent-summary"><span :title="work.title">{{ work.title }}</span><span>· {{ stateOf(work.status).label }}</span></span></li></ul>
+          </div>
+          <div class="inbox-page-controls">
+            <el-pagination v-if="pageSize && activeTotal > pageSize" :aria-label="currentSectionLabel + '分页'" small layout="prev, pager, next" :pager-count="5" :disabled="pending" :current-page="page" :page-size="pageSize" :total="activeTotal" @update:current-page="changePage" />
+          </div>
         </section>
       </div>
     </PortalLayer>
@@ -54,108 +43,87 @@
 </template>
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft } from '@element-plus/icons-vue'
+import { useRouter } from 'vue-router'
+import { Back } from '@element-plus/icons-vue'
 import { usePortal } from '../../utils/portal.js'
-import { dateText, money, sortWorksDesc, workEditedAt, stateOf } from '../../utils/creator.js'
-import { loadTodoOrders, orderStatusLabel, orderSteps, orderStepIndex } from '../../utils/orderTodo.js'
+import { dateText, money, workEditedAt, stateOf } from '../../utils/creator.js'
+import { loadTodoOrderPage, orderStatusLabel, orderSteps, orderStepIndex } from '../../utils/orderTodo.js'
+import { useInboxPages } from '../../utils/useInboxPages.js'
 import PortalLayer from '../../components/PortalLayer.vue'
 import LoadState from '../../components/LoadState.vue'
 import CooperationPanel from './Cooperation.vue'
-// embedded=工作台整页消息模块：左侧分类、右侧消息 / 待办 / 最近动态。
-const props = defineProps({ modelValue: Boolean, embedded: Boolean })
+const props = defineProps({ modelValue: Boolean, target: Object })
 const emit = defineEmits(['update:modelValue'])
-const { api, handleError, refreshUnread, tradeUnread, goWork, goWorksModule, openPanel, openRightsLanding } = usePortal()
-const route = useRoute()
+const { api, handleError, refreshUnread, unread, tradeUnread, goWork, openPanel, openRightsLanding } = usePortal()
 const router = useRouter()
 const visible = computed({ get: () => props.modelValue, set: value => emit('update:modelValue', value) })
-const messages = ref([])
-const pending = ref(false)
-const messagesLoading = ref(true)
 const reading = ref(false)
-const error = ref('')
 const detailVisible = ref(false)
 const selected = ref(null)
-const sessionId = computed(() => props.embedded ? String(route.query.sessionId || '') : '')
-const popupSection = ref('all')
-const drawerSessions = ref(false)
+const section = ref('all')
+const drawerSession = ref(null)
+const drawerSessionTitle = computed(() => drawerSession.value?.demand ? '任务会话' : '交易会话')
 const sessionBackButton = ref(null)
 const inboxNavElement = ref(null)
-const works = ref([])
-const worksPending = ref(true)
-const todos = ref([])
-const orderPending = ref(true)
-const orderError = ref('')
-const TRADE_TYPES = ['ORDER', 'INQUIRY', 'CONTRACT', 'TRADE', 'QUOTE']
-const RIGHTS_TYPES = ['COPYRIGHT', 'SEAL', 'COPYRIGHT_APPLY', 'COPYRIGHT_CERT']
-const isTradeMessage = message => message.type === 'TRANSACTION' || TRADE_TYPES.includes(message.businessType)
-const isRightsMessage = message => ['COPYRIGHT', 'SEAL'].includes(message.type) || RIGHTS_TYPES.includes(message.businessType)
-const tradeMessages = computed(() => messages.value.filter(isTradeMessage))
-const rightsMessages = computed(() => messages.value.filter(isRightsMessage))
-const unreadCount = computed(() => messages.value.filter(message => !message.isRead).length)
-const recent = computed(() => sortWorksDesc(works.value).slice(0, 6))
+const inboxItems = ref(null)
+const rowHeight = category => category === 'todo' ? 112 : category === 'recent' ? 64 : 104
+const messageTypes = { trade: 'TRADE_NOTICES', copyright: 'RIGHTS_NOTICES' }
+const { rows, totals, page, pageSize, pending, error, load, cancel } = useInboxPages((category, params) => {
+  if (category === 'todo') return loadTodoOrderPage(api.value, 'seller', params)
+  if (category === 'recent') return api.value.listRecentWorks(params)
+  return api.value.listMessagePage({ ...params, type: messageTypes[category] })
+}, handleError, inboxItems, rowHeight)
+const isMessageSection = computed(() => ['all', 'trade', 'copyright'].includes(section.value))
+const sectionMessages = computed(() => isMessageSection.value ? rows.value : [])
+const pageUnread = computed(() => sectionMessages.value.filter(message => !message.isRead).length)
+const unreadCount = computed(() => Math.max(unread.value, pageUnread.value))
+const activeTotal = computed(() => totals.value[section.value] ?? 0)
 const inboxNav = computed(() => [
-  { value: 'all', label: '全部消息', count: messages.value.length },
+  { value: 'all', label: '全部消息', count: totals.value.all },
   { value: 'session', label: '交易会话', count: tradeUnread.value || null },
-  { value: 'trade', label: '交易通知', count: tradeMessages.value.length },
-  { value: 'copyright', label: '版权通知', count: rightsMessages.value.length },
-  { value: 'todo', label: '待办事项', count: orderPending.value || orderError.value ? null : todos.value.length },
-  { value: 'recent', label: '最近动态', count: worksPending.value ? null : recent.value.length }
+  { value: 'trade', label: '交易通知', count: totals.value.trade },
+  { value: 'copyright', label: '版权印章', count: totals.value.copyright },
+  { value: 'todo', label: '待办事项', count: totals.value.todo },
+  { value: 'recent', label: '最近动态', count: totals.value.recent }
 ])
-const section = computed(() => {
-  if (!props.embedded) return popupSection.value
-  return inboxNav.value.some(item => item.value === route.query.tab) ? route.query.tab : 'all'
-})
-const sectionMessages = computed(() => section.value === 'trade' ? tradeMessages.value : section.value === 'copyright' ? rightsMessages.value : messages.value)
 const currentSectionLabel = computed(() => inboxNav.value.find(item => item.value === section.value)?.label || '全部消息')
 const sectionCountText = computed(() => {
-  if (section.value === 'session') return tradeUnread.value ? `${tradeUnread.value} 条未读` : ''
-  if (section.value === 'todo') return orderPending.value ? '加载中…' : `${todos.value.length} 项待办`
-  if (section.value === 'recent') return worksPending.value ? '加载中…' : `${recent.value.length} 条动态`
-  return `${sectionMessages.value.length} 条 · 未读 ${sectionMessages.value.filter(message => !message.isRead).length}`
+  if (pending.value || error.value) return ''
+  if (section.value === 'todo') return `${activeTotal.value} 项待办`
+  if (section.value === 'recent') return `${activeTotal.value} 条动态`
+  return `${activeTotal.value} 条 · 本页未读 ${pageUnread.value}`
 })
-const emptyText = computed(() => section.value === 'trade' ? '暂无交易通知' : section.value === 'copyright' ? '暂无版权通知' : '还没有新的通知')
+const emptyText = computed(() => ({ trade: '暂无交易通知', copyright: '暂无版权印章通知', todo: '暂无待处理订单。', recent: '暂无最近动态' })[section.value] || '还没有新的通知')
 const orderTone = status => status === 'delivering' ? 'ochre' : status === 'completed' ? 'indigo' : 'cinnabar'
 const stepClass = (order, index) => { const current = orderStepIndex(order.status); return index < current ? 'done' : index === current ? 'current' : '' }
-async function load() { pending.value = true; error.value = ''; try { messages.value = await api.value.listMessages() } catch (failure) { error.value = failure.message; await handleError(failure) } finally { pending.value = false; messagesLoading.value = false } }
-// 分类切换时就地刷新消息与订单待办，避免停在旧分类上看不到最新通知。
+const retryPage = () => load(section.value, page.value)
+function changePage(target) {
+  if (pending.value || target === page.value) return
+  load(section.value, target)
+}
 async function pickSection(value) {
-  if (props.embedded) return goWorksModule('inbox', value === 'all' ? '' : value)
   if (value === 'session') {
-    drawerSessions.value = true
+    cancel()
+    drawerSession.value = {}
     await nextTick()
     sessionBackButton.value?.focus()
     return
   }
-  popupSection.value = value
+  if (section.value === value) return
+  section.value = value
+  load(value)
 }
 async function backToMessages() {
-  drawerSessions.value = false
+  drawerSession.value = null
+  retryPage()
   await nextTick()
   inboxNavElement.value?.querySelector('button[aria-selected="true"]')?.focus()
-}
-watch(section, value => {
-  if (value === 'all' || value === 'trade' || value === 'copyright') load()
-  else if (value === 'todo' && !todos.value.length) loadTodo()
-  else if (value === 'recent' && !works.value.length) loadWorks()
-})
-async function loadWorks() {
-  worksPending.value = true
-  try { works.value = await api.value.listWorks() }
-  catch { works.value = [] }
-  finally { worksPending.value = false }
-}
-async function loadTodo() {
-  orderPending.value = true; orderError.value = ''
-  try { todos.value = await loadTodoOrders(api.value, 'seller') }
-  catch (failure) { orderError.value = failure.message || '订单加载失败' }
-  finally { orderPending.value = false }
 }
 function openRecent(work) { return goWork(work.workId) }
 async function readAll() {
   if (reading.value) return
   reading.value = true
-  try { await api.value.readAllMessages(); messages.value.forEach(m => { m.isRead = true }); await refreshUnread() }
+  try { await api.value.readAllMessages(); sectionMessages.value.forEach(m => { m.isRead = true }); await refreshUnread() }
   catch (failure) { await handleError(failure) }
   finally { reading.value = false }
 }
@@ -225,12 +193,12 @@ async function jumpAction(message) {
   }
   openPanel('cooperation', jump.tab, bizNoOf(message))
 }
-watch(() => props.embedded || visible.value, open => {
-  if (!open) return
-  drawerSessions.value = false
-  load()
-  loadTodo()
-  loadWorks()
+watch([visible, () => props.target], ([open, target]) => {
+  if (!open) return cancel()
+  drawerSession.value = target?.section === 'session' ? target : null
+  if (drawerSession.value) return cancel()
+  if (target) section.value = inboxNav.value.some(item => item.value === target.section) ? target.section : 'all'
+  load(section.value)
 }, { immediate: true })
 </script>
 <style scoped>
@@ -239,19 +207,36 @@ watch(() => props.embedded || visible.value, open => {
   overflow-y: auto;
   padding: clamp(12px, 2vw, 24px);
 }
+:global(.el-drawer.portal-drawer.messages-drawer > .el-drawer__body:has(> .drawer-sessions)) {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+}
 .drawer-session-header { display: flex; align-items: center; gap: 12px; flex: 1; }
-.drawer-session-header .btn { gap: 4px; }
 .drawer-session-header h2 { margin: 0; }
-.drawer-sessions { display: grid; height: 100%; min-height: 360px; }
+.drawer-sessions { display: grid; grid-template-rows: minmax(0, 1fr); }
 .drawer-sessions :deep(.session-layout) { height: 100%; }
 /* div.msg 沿用全局 .msg 样式，补上可点击观感；跳转链按钮与企业端 notice-link 同构 */
-.msg { cursor: pointer }
+.inbox { height: 100%; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.inbox-nav { align-self: start; }
+.inbox-card { display: flex; flex-direction: column; min-height: 0; }
+.inbox-head { flex: none; }
+.inbox-head h2 { min-width: 0; line-height: 22px; }
+.inbox-head .btn { flex: none; }
+.inbox-head .count { line-height: 18px; }
+.inbox-items { flex: 1; min-height: var(--inbox-row-height); }
+.inbox-page-controls { flex: 0 0 36px; display: flex; align-items: end; justify-content: center; }
+.inbox-items > .msg { box-sizing: border-box; height: var(--inbox-row-height); padding: 8px 2px; cursor: pointer; }
+.msg .top b, .todo-order-head b, .todo-meta, .recent-summary > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg .top b { line-height: 20px; }
+.msg .top time { white-space: nowrap; }
+.msg p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 18px; }
 .msg-link { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--link, var(--indigo)); font-size: 12.5px; cursor: pointer }
 .msg-link:hover { text-decoration: underline }
 .inbox-card .cost { color: var(--ink-3); font-size: 12.5px; }
-.inbox-sessions { margin-top: 12px; }
-.todo-list { display: grid; gap: 9px; margin-top: 14px; max-height: none; }
-.todo-item { display: block; width: 100%; text-align: left; background: var(--paper-2); border: 1px solid var(--rule); border-radius: 8px; padding: 11px 13px; cursor: pointer; transition: border-color .15s, background .15s; }
+.todo-list, .recent-log { display: grid; gap: 8px; margin: 0; padding: 0; }
+.todo-list { max-height: none; }
+.todo-item { box-sizing: border-box; height: calc(var(--inbox-row-height) - 8px); display: block; width: 100%; text-align: left; background: var(--paper-2); border: 1px solid var(--rule); border-radius: 8px; padding: 11px 13px; cursor: pointer; transition: border-color .15s, background .15s; }
 .todo-item:hover { border-color: var(--indigo-dim); background: var(--indigo-wash); }
 .todo-item b { display: block; font-size: 13px; line-height: 1.55; font-weight: 600; }
 .todo-item[data-tone="cinnabar"] b { color: var(--cinnabar); }
@@ -259,7 +244,6 @@ watch(() => props.embedded || visible.value, open => {
 .todo-item[data-tone="indigo"] b { color: var(--indigo); }
 .todo-item > span { display: block; margin-top: 5px; font-size: 11.5px; color: var(--ink-3); line-height: 1.55; }
 .order-todo .todo-order-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin: 0; }
-.order-todo .todo-order-head b { min-width: 0; overflow-wrap: anywhere; }
 .order-todo .todo-order-head em { flex: none; border-radius: 999px; padding: 2px 9px; background: var(--indigo-wash); color: var(--indigo); border: 1px solid var(--rule-2); font-size: 12px; font-style: normal; font-weight: 700; }
 .order-todo[data-tone="cinnabar"] .todo-order-head em { background: var(--cinnabar-w); color: var(--cinnabar); border-color: #eccdc4; }
 .order-todo[data-tone="ochre"] .todo-order-head em { background: var(--bamboo-w); color: var(--bamboo); border-color: #c5d9e8; }
@@ -270,8 +254,16 @@ watch(() => props.embedded || visible.value, open => {
 .order-todo .todo-progress span.current { border-top-color: var(--cinnabar); color: var(--cinnabar); font-weight: 600; }
 .order-todo[data-tone="ochre"] .todo-progress span.current { border-top-color: var(--bamboo); color: var(--bamboo); }
 .order-todo[data-tone="indigo"] .todo-progress span.current { border-top-color: var(--indigo); color: var(--indigo); }
-.recent-log { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
-.recent-log li { padding: 11px 13px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper-2); font-size: 12.5px; color: var(--ink-2); line-height: 1.6; cursor: pointer; transition: border-color .15s, background .15s; }
+.recent-log { list-style: none; }
+.recent-log li { box-sizing: border-box; height: calc(var(--inbox-row-height) - 8px); padding: 6px 13px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper-2); font-size: 12.5px; color: var(--ink-2); line-height: 1.6; cursor: pointer; transition: border-color .15s, background .15s; }
 .recent-log li:hover { border-color: var(--indigo-dim); background: var(--indigo-wash); }
 .recent-log time { display: block; margin-bottom: 3px; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.recent-summary { display: flex; gap: 4px; white-space: nowrap; }
+@media (max-width: 980px) {
+  .inbox { grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
+}
+@media (max-width: 600px) {
+  .inbox-head h2 { display: flex; flex-direction: column; gap: 3px; min-height: 43px; }
+  .inbox-head .count { margin-left: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
 </style>
