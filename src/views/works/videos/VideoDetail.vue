@@ -20,13 +20,13 @@
               <span class="tag detail-status" :class="state.tone">{{ state.label }}</span>
               <span class="tag detail-status" :class="generation.tone">{{ generation.label }}</span>
             </div>
-            <p class="video-sub">{{ video.workTitle ? '所属剧本 · ' + video.workTitle : '未关联剧本' }} · {{ video.chapterTitle || '来源分镜' }} · {{ formatDuration(video.durationSeconds) }}</p>
+            <p class="video-sub">{{ video.workTitle ? '所属剧本 · ' + video.workTitle : '未关联剧本' }} · {{ sourceLabel }} · {{ formatDuration(video.durationSeconds) }}</p>
             <p class="video-summary">{{ video.summary || '暂无简介' }}</p>
           </div>
           <div class="row section-actions video-actions">
             <template v-if="['draft', 'revision', 'rejected'].includes(video.status)">
               <button type="button" class="btn" :disabled="!!acting || !playable" :title="playable ? '' : '视频生成完成后才能提交审核'" @click="submit">{{ acting === 'submit' ? '提交中…' : '提交审核' }}</button>
-              <button type="button" class="btn quiet" :disabled="!!acting" @click="sync">{{ acting === 'sync' ? '重新生成中…' : '重新生成' }}</button>
+              <button v-if="canRegenerate" type="button" class="btn quiet" :disabled="!!acting" @click="sync">{{ acting === 'sync' ? '重新生成中…' : '重新生成' }}</button>
             </template>
             <template v-else-if="video.status === 'reviewing'">
               <button type="button" class="btn quiet" disabled>审核中</button>
@@ -39,7 +39,7 @@
             </template>
             <template v-else-if="video.status === 'offline'">
               <button type="button" class="btn" :disabled="!!acting" @click="publish">{{ acting === 'publish' ? '发布中…' : '重新发布' }}</button>
-              <button type="button" class="btn quiet" :disabled="!!acting" @click="sync">{{ acting === 'sync' ? '重新生成中…' : '重新生成' }}</button>
+              <button v-if="canRegenerate" type="button" class="btn quiet" :disabled="!!acting" @click="sync">{{ acting === 'sync' ? '重新生成中…' : '重新生成' }}</button>
             </template>
             <span class="cost">{{ costNote }}</span>
           </div>
@@ -47,7 +47,7 @@
 
         <section class="catalog-card player-card">
           <div v-if="playable" class="video-player">
-            <video :src="video.videoUrl" controls preload="metadata" playsinline></video>
+            <video :src="mediaUrl(video.videoUrl)" controls preload="metadata" playsinline></video>
           </div>
           <div v-else class="generation-panel" :data-tone="generation.tone">
             <span class="tag" :class="generation.tone">{{ generation.label }}</span>
@@ -61,8 +61,9 @@
         </section>
 
         <section class="catalog-card">
-          <h2>来源分镜<small>这条视频由该分镜生成</small></h2>
-          <template v-if="storyboard">
+          <h2>{{ isUpload ? '来源' : '来源分镜' }}<small>{{ isUpload ? (video.chapterTitle ? '本地上传的成片，已关联章节' : '本地上传的成片，没有关联分镜') : '这条视频由该分镜生成' }}</small></h2>
+          <p v-if="isUpload" class="storyboard-meta">{{ video.chapterTitle ? `该视频是创作者上传的本地文件，关联剧本章节「${video.chapterTitle}」；审核与发布和生成视频一样处理。` : '该视频是创作者上传的本地文件，直接归入这个剧本的视频合集；审核与发布和生成视频一样处理。' }}</p>
+          <template v-else-if="storyboard">
             <p class="storyboard-meta">{{ storyboard.chapterTitle || '未命名分镜' }} · {{ words(storyboard.wordCount) }} · {{ storyboardStatus(storyboard.status) }}</p>
             <article class="storyboard-item">
               <p v-for="(line, index) in storyboardLines" :key="index">{{ line }}</p>
@@ -82,7 +83,8 @@
             <div><dt>生成状态</dt><dd :class="generation.tone">{{ generation.label }}</dd></div>
             <div><dt>审核状态</dt><dd :class="state.tone">{{ state.label }}</dd></div>
             <div><dt>时长</dt><dd>{{ formatDuration(video.durationSeconds) }}</dd></div>
-            <div><dt>来源分镜</dt><dd>{{ video.chapterTitle || '—' }}</dd></div>
+            <div><dt>来源</dt><dd>{{ isUpload ? '本地上传' : 'AI 生成' }}</dd></div>
+            <div><dt>关联章节</dt><dd>{{ video.chapterTitle || '—' }}</dd></div>
             <div><dt>所属剧本</dt><dd><button v-if="video.workId" type="button" class="text-button" @click="openWork">《{{ video.workTitle }}》</button><span v-else>未关联</span></dd></div>
             <div><dt>所属合集</dt><dd><button v-if="video.workId" type="button" class="text-button" @click="goCollection">查看合集（{{ collection.videoCount ?? 1 }} 条）</button><span v-else>—</span></dd></div>
             <div><dt>创建时间</dt><dd>{{ dateText(video.createTime) }}</dd></div>
@@ -111,6 +113,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { usePortal } from '../../../utils/portal.js'
+import { mediaUrl } from '../../../utils/avatarUrl.js'
 import { dateText, words } from '../../../utils/creator.js'
 import { documentText } from '../../../utils/document.js'
 import { formatDuration, generationStateOf, videoStateOf } from '../../../utils/video.js'
@@ -130,22 +133,40 @@ const acting = ref('')
 const state = computed(() => videoStateOf(video.value?.status))
 const generation = computed(() => generationStateOf(video.value?.generationStatus))
 const playable = computed(() => video.value?.generationStatus === 'succeeded' && !!video.value?.videoUrl)
-const canRegenerate = computed(() => ['draft', 'revision', 'rejected', 'offline'].includes(video.value?.status))
+const isUpload = computed(() => !!video.value && !video.value.sourceStoryboardId)
+const sourceLabel = computed(() => isUpload.value
+  ? (video.value?.chapterTitle ? '本地上传 · ' + video.value.chapterTitle : '本地上传')
+  : (video.value?.chapterTitle || '来源分镜'))
+const canRegenerate = computed(() => !!video.value?.sourceStoryboardId && ['draft', 'revision', 'rejected', 'offline'].includes(video.value?.status))
 const generationNote = computed(() => {
   const status = video.value?.generationStatus
   if (status === 'succeeded') return '生成已完成，但还没有拿到可播放的视频地址，请刷新状态。'
   if (status === 'failed') return '生成失败，可重新生成；失败原因见下方。'
   return '生成任务在后台进行，完成后视频会出现在这里，可以稍后刷新查看。'
 })
-const costNote = computed(() => ({
-  draft: playable.value ? '视频生成完成，可提交平台审核。' : '视频还没生成完成，完成后才能提交审核。',
-  revision: '按审核意见调整分镜后，重新生成并提交审核。',
-  rejected: '按审核意见调整分镜后，重新生成并提交审核。',
-  reviewing: '审核期间不能重新生成，请等待平台审核结果。',
-  approved: '审核已通过，发布后才对读者可见。',
-  published: '已发布；下架后读者将不可见，可随时重新发布。',
-  offline: '已下架；可直接重新发布，或先按最新分镜重新生成。'
-})[video.value?.status] || '')
+const costNote = computed(() => {
+  const status = video.value?.status
+  if (isUpload.value) {
+    return ({
+      draft: playable.value ? '本地上传的成片，可提交平台审核。' : '视频文件还没准备好，请刷新后重试。',
+      revision: '按审核意见调整成片后重新上传，再提交审核。',
+      rejected: '按审核意见调整成片后重新上传，再提交审核。',
+      reviewing: '审核期间不能替换视频，请等待平台审核结果。',
+      approved: '审核已通过，发布后才对读者可见。',
+      published: '已发布；下架后读者将不可见，可随时重新发布。',
+      offline: '已下架；可直接重新发布。'
+    })[status] || ''
+  }
+  return ({
+    draft: playable.value ? '视频生成完成，可提交平台审核。' : '视频还没生成完成，完成后才能提交审核。',
+    revision: '按审核意见调整分镜后，重新生成并提交审核。',
+    rejected: '按审核意见调整分镜后，重新生成并提交审核。',
+    reviewing: '审核期间不能重新生成，请等待平台审核结果。',
+    approved: '审核已通过，发布后才对读者可见。',
+    published: '已发布；下架后读者将不可见，可随时重新发布。',
+    offline: '已下架；可直接重新发布，或先按最新分镜重新生成。'
+  })[status] || ''
+})
 const reviewNote = computed(() => {
   if (!['revision', 'rejected'].includes(video.value?.status)) return ''
   return reviews.value.find(record => record.reviewOpinion)?.reviewOpinion || ''

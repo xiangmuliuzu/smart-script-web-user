@@ -3,7 +3,7 @@
     <div class="detail-top">
       <button type="button" class="back" @click="goCollections">← 视频合集</button>
       <div v-if="work" class="head-actions">
-        <button type="button" class="btn" :disabled="!canCreate" @click="generate">生成视频</button>
+        <NewVideoMenu :work-id="work.workId" :can-create="canCreate" />
       </div>
     </div>
 
@@ -29,42 +29,121 @@
             </div>
           </div>
           <div class="row section-actions">
-            <button type="button" class="btn" :disabled="!canCreate" @click="generate">＋ 生成新视频</button>
+            <NewVideoMenu :work-id="work.workId" :can-create="canCreate" />
             <button type="button" class="btn quiet" @click="openWork">查看剧本</button>
-            <span class="cost">视频按单个分镜生成；每条视频独立提交审核与发布，合集只做归集。</span>
+            <span class="cost">视频可由分镜生成，也可直接上传；每条视频独立提交审核与发布，合集只做归集。</span>
           </div>
         </section>
 
         <section class="catalog-card">
-          <h2>合集内的视频<small>每条视频来自一个分镜</small><span class="count">{{ videos.length }} 条</span></h2>
-          <div v-if="videos.length" class="video-rows">
-            <button v-for="video in videos" :key="video.videoId" type="button" class="video-row" @click="openVideo(video)">
-              <span class="video-thumb" :class="{ empty: !video.videoUrl && !video.coverUrl }">
-                <video v-if="video.videoUrl" :src="video.videoUrl" preload="metadata" muted playsinline aria-hidden="true"></video>
-                <img v-else-if="video.coverUrl" :src="avatarUrl(video.coverUrl)" alt="" />
-                <span v-else class="thumb-glyph" aria-hidden="true">{{ video.title?.slice(0, 1) }}</span>
-              </span>
-              <span class="video-copy">
-                <span class="video-title">{{ video.title }}</span>
-                <span class="video-meta">{{ video.chapterTitle || '未关联章节' }} · {{ formatDuration(video.durationSeconds) }} · 更新于 {{ dateText(video.updateTime).slice(5) }}</span>
-                <span class="video-summary">{{ video.summary || '尚未填写简介。' }}</span>
-              </span>
-              <span class="video-tags">
-                <span class="tag" :class="generationStateOf(video.generationStatus).tone">{{ generationStateOf(video.generationStatus).label }}</span>
-                <span class="tag" :class="videoStateOf(video.status).tone">{{ videoStateOf(video.status).label }}</span>
-              </span>
-            </button>
+          <h2 class="card-head" @click="toggle('videos')">
+            <span class="h2-title">合集内的视频<small>AI 生成或本地成片</small></span>
+            <span class="count">{{ visibleVideos.length }} 条</span>
+            <button type="button" class="card-toggle" :aria-expanded="!collapsed.videos" aria-label="收起或展开合集内的视频" @click.stop="toggle('videos')"><span class="chev" aria-hidden="true">▾</span></button>
+          </h2>
+          <div v-show="!collapsed.videos" class="card-body">
+            <div v-if="visibleVideos.length" class="video-grid">
+              <article v-for="video in visibleVideos" :key="video.videoId" class="video-card">
+                <button type="button" class="video-open" @click="openVideo(video)">
+                  <span class="video-thumb" :class="{ empty: !video.videoUrl && !video.coverUrl }">
+                    <video v-if="video.videoUrl" :src="mediaUrl(video.videoUrl)" preload="metadata" muted playsinline aria-hidden="true"></video>
+                    <img v-else-if="video.coverUrl" :src="avatarUrl(video.coverUrl)" alt="" />
+                    <span v-else class="thumb-glyph" aria-hidden="true">{{ video.title?.slice(0, 1) }}</span>
+                  </span>
+                  <span class="video-copy">
+                    <span class="video-title">{{ video.title }}</span>
+                    <span class="video-meta">{{ video.chapterTitle || '未关联章节' }} · {{ formatDuration(video.durationSeconds) }}</span>
+                    <span class="video-summary">{{ video.summary || '尚未填写简介。' }}</span>
+                  </span>
+                </button>
+                <div class="video-foot">
+                  <span class="video-tags">
+                    <span class="tag" :class="generationStateOf(video.generationStatus).tone">{{ generationStateOf(video.generationStatus).label }}</span>
+                    <span class="tag" :class="videoStateOf(video.status).tone">{{ videoStateOf(video.status).label }}</span>
+                  </span>
+                  <button v-if="canDelete(video)" type="button" class="video-del" :disabled="deletingId === video.videoId" @click="removeVideo(video)">{{ deletingId === video.videoId ? '删除中…' : '删除' }}</button>
+                </div>
+              </article>
+            </div>
+            <LoadState v-else empty empty-text="这个合集还没有视频，新建第一条。">
+              <NewVideoMenu small :can-create="canCreate" />
+            </LoadState>
           </div>
-          <LoadState v-else empty empty-text="这个合集还没有视频，选择一个分镜生成第一条。">
-            <button type="button" class="btn sm" :disabled="!canCreate" @click="generate">生成视频</button>
-          </LoadState>
+        </section>
+
+        <section class="catalog-card asset-card">
+          <h2 class="card-head" @click="toggle('storyboards')">
+            <span class="h2-title">分镜信息<small>AI 视频的取景依据</small></span>
+            <span class="count">{{ storyboards.length }} 条</span>
+            <button type="button" class="card-toggle" :aria-expanded="!collapsed.storyboards" aria-label="收起或展开分镜信息" @click.stop="toggle('storyboards')"><span class="chev" aria-hidden="true">▾</span></button>
+          </h2>
+          <div v-show="!collapsed.storyboards" class="card-body">
+            <LoadState v-if="assetsPending" pending />
+            <div v-else-if="storyboards.length" class="asset-rows">
+              <div v-for="storyboard in storyboards" :key="storyboard.storyboardId || storyboard.id" class="asset-row">
+                <span class="asset-row-head">
+                  <b>{{ storyboard.chapterTitle || storyboard.title || '未命名分镜' }}</b>
+                  <span class="tag" :class="storyboardState(storyboard.status).tone">{{ storyboardState(storyboard.status).label }}</span>
+                </span>
+                <small>{{ words(storyboard.wordCount) }}<template v-if="storyboard.chapterNo"> · 第 {{ storyboard.chapterNo }} 章</template></small>
+                <p>{{ preview(storyboard.content) }}</p>
+              </div>
+            </div>
+            <p v-else class="asset-empty">这部剧本还没有分镜，去创作工作台生成分镜后再回来。</p>
+          </div>
+        </section>
+
+        <section class="catalog-card asset-card">
+          <h2 class="card-head" @click="toggle('props')">
+            <span class="h2-title">道具信息<small>来自创作台账</small></span>
+            <span class="count">{{ propGroups.reduce((total, group) => total + group.lines.length, 0) }} 条</span>
+            <button type="button" class="card-toggle" :aria-expanded="!collapsed.props" aria-label="收起或展开道具信息" @click.stop="toggle('props')"><span class="chev" aria-hidden="true">▾</span></button>
+          </h2>
+          <div v-show="!collapsed.props" class="card-body">
+            <LoadState v-if="assetsPending" pending />
+            <div v-else-if="propGroups.length" class="prop-groups">
+              <div v-for="group in propGroups" :key="group.label" class="prop-group">
+                <small class="prop-label">{{ group.label }}</small>
+                <div v-for="(line, index) in group.lines" :key="index" class="prop-row">{{ line }}</div>
+              </div>
+            </div>
+            <p v-else class="asset-empty">创作台账「重要道具 / 物品位置」还是空的。</p>
+          </div>
+        </section>
+
+        <section class="catalog-card">
+          <h2 class="card-head" @click="toggle('records')">
+            <span class="h2-title">AI 生成视频记录<small>每次提交的模型、时长与结果</small></span>
+            <span class="count">{{ records.length }} 条</span>
+            <button type="button" class="card-toggle" :aria-expanded="!collapsed.records" aria-label="收起或展开生成记录" @click.stop="toggle('records')"><span class="chev" aria-hidden="true">▾</span></button>
+          </h2>
+          <div v-show="!collapsed.records" class="card-body">
+            <LoadState v-if="assetsPending" pending />
+            <div v-else-if="records.length" class="record-rows">
+              <div v-for="record in records" :key="record.videoId" class="record-row">
+                <span class="record-main">
+                  <b>{{ record.chapterTitle || record.title || '未命名分镜' }}</b>
+                  <small>{{ record.modelName || record.modelKey || '模型未知' }} · {{ record.durationSeconds ? record.durationSeconds + ' 秒' : '时长未记录' }}</small>
+                  <small v-if="record.generationError" class="record-error">{{ record.generationError }}</small>
+                </span>
+                <span class="record-side">
+                  <span class="tag" :class="generationStateOf(record.generationStatus).tone">{{ generationStateOf(record.generationStatus).label }}</span>
+                  <small>{{ dateText(record.createTime) }}</small>
+                </span>
+              </div>
+            </div>
+            <p v-else class="asset-empty">还没有生成记录，生成第一条视频后会在这里列出。</p>
+          </div>
         </section>
       </div>
 
       <aside class="side-stack">
         <section class="side-card">
-          <h3>合集信息</h3>
-          <dl class="rows side-rows">
+          <h3 class="card-head" @click="toggle('info')">
+            <span>合集信息</span>
+            <button type="button" class="card-toggle" :aria-expanded="!collapsed.info" aria-label="收起或展开合集信息" @click.stop="toggle('info')"><span class="chev" aria-hidden="true">▾</span></button>
+          </h3>
+          <dl v-show="!collapsed.info" class="rows side-rows card-body card-body-side">
             <div><dt>所属剧本</dt><dd>{{ work.title }}</dd></div>
             <div><dt>成片数量</dt><dd>{{ stats.videoCount ?? videos.length }} 条</dd></div>
             <div><dt>已生成</dt><dd class="ok">{{ stats.readyCount ?? 0 }} 条</dd></div>
@@ -72,6 +151,30 @@
             <div><dt>已发布</dt><dd>{{ stats.publishedCount ?? 0 }} 条</dd></div>
             <div><dt>总时长</dt><dd>{{ formatDuration(stats.totalDurationSeconds) }}</dd></div>
           </dl>
+        </section>
+
+        <section class="side-card">
+          <h3 class="card-head" @click="toggle('characters')">
+            <span>人物关系</span>
+            <button type="button" class="card-toggle" :aria-expanded="!collapsed.characters" aria-label="收起或展开人物关系" @click.stop="toggle('characters')"><span class="chev" aria-hidden="true">▾</span></button>
+          </h3>
+          <div v-show="!collapsed.characters" class="card-body card-body-side">
+            <LoadState v-if="assetsPending" pending />
+            <div v-else-if="characters.length" class="character-grid side-characters">
+              <article v-for="character in characters" :key="character.characterId" class="character-card">
+                <span class="character-avatar" aria-hidden="true">
+                  <img v-if="character.avatarUrl" :src="avatarUrl(character.avatarUrl)" alt="" />
+                  <template v-else>{{ character.name?.slice(0, 1) || '?' }}</template>
+                </span>
+                <div class="character-copy">
+                  <b>{{ character.name || '未命名人物' }}<em v-if="character.alias">（{{ character.alias }}）</em></b>
+                  <small>{{ roleLabel(character.roleType) }}</small>
+                  <p>{{ character.intro || '尚未填写人物简介。' }}</p>
+                </div>
+              </article>
+            </div>
+            <p v-else class="asset-empty">这部剧本还没有人物档案，在创作台账里补充「主要人物」后会显示在这里。</p>
+          </div>
         </section>
       </aside>
     </div>
@@ -81,11 +184,14 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { usePortal } from '../../../utils/portal.js'
-import { avatarUrl } from '../../../utils/avatarUrl.js'
-import { dateText } from '../../../utils/creator.js'
-import { formatDuration, generationStateOf, videoStateOf } from '../../../utils/video.js'
+import { avatarUrl, mediaUrl } from '../../../utils/avatarUrl.js'
+import { dateText, words } from '../../../utils/creator.js'
+import { documentText } from '../../../utils/document.js'
+import { formatDuration, generationStateOf, ledgerLines, videoStateOf } from '../../../utils/video.js'
 import LoadState from '../../../components/LoadState.vue'
+import NewVideoMenu from './NewVideoMenu.vue'
 
 const { api, canCreate, handleError } = usePortal()
 const route = useRoute()
@@ -93,14 +199,72 @@ const router = useRouter()
 const work = ref(null)
 const videos = ref([])
 const stats = ref({})
+const characters = ref([])
+const storyboards = ref([])
+const ledger = ref({})
+const records = ref([])
+const assetsPending = ref(true)
 const pending = ref(true)
 const error = ref('')
+const collapsed = ref({ storyboards: true, props: true, records: true })
+const visibleVideos = computed(() => videos.value.filter(video => video.generationStatus !== 'failed'))
+const deletingId = ref(null)
+function canDelete(video) { return !['reviewing', 'published'].includes(video.status) }
+async function removeVideo(video) {
+  if (deletingId.value) return
+  try {
+    await ElMessageBox.confirm(`删除《${video.title}》后不可恢复，确认删除？`, '删除视频', { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' })
+  } catch { return }
+  deletingId.value = video.videoId
+  try {
+    await api.value.deleteVideo(video.videoId)
+    ElMessage.success('视频已删除')
+    videos.value = videos.value.filter(item => item.videoId !== video.videoId)
+    if (typeof stats.value.videoCount === 'number' && stats.value.videoCount > 0) stats.value.videoCount -= 1
+  } catch (failure) { await handleError(failure) }
+  finally { deletingId.value = null }
+}
+function toggle(key) { collapsed.value[key] = !collapsed.value[key] }
 const coverFailed = ref(false)
 const cover = computed(() => (coverFailed.value ? '' : avatarUrl(work.value?.cover)))
+const propGroups = computed(() => [
+  { label: '重要道具', lines: ledgerLines(ledger.value.props) },
+  { label: '物品位置', lines: ledgerLines(ledger.value.items) }
+].filter(group => group.lines.length))
+const roleLabels = { lead: '主角', supporting: '配角', guest: '客串' }
+const storyboardLabels = { ai_reviewing: 'AI审核中', pending: '待审核', approved: '审核通过', rejected: '审核驳回' }
+function roleLabel(roleType) { return roleLabels[roleType] || '角色' }
+function storyboardState(status) {
+  const label = storyboardLabels[status] || '待审核'
+  const tone = status === 'approved' ? 'ok' : status === 'rejected' ? 'bad' : 'wait'
+  return { label, tone }
+}
+function preview(content) {
+  const text = documentText(content).replace(/\s+/g, ' ').trim()
+  return text ? (text.length > 120 ? text.slice(0, 120) + '…' : text) : '尚未填写分镜内容。'
+}
 function goCollections() { router.push('/works?module=videos') }
-function openWork() { if (work.value?.workId) router.push('/works/' + work.value.workId) }
+function openWork() { if (work.value?.workId) router.push({ path: '/works/' + work.value.workId, query: { from: 'video-collection', workId: work.value.workId } }) }
 function openVideo(video) { router.push('/works/videos/' + video.videoId) }
-function generate() { router.push({ path: '/works/videos/create', query: { workId: work.value?.workId } }) }
+async function loadAssets(workId) {
+  assetsPending.value = true
+  const [characterResult, storyboardResult, ledgerResult, recordResult] = await Promise.allSettled([
+    api.value.listWorkCharacters(workId),
+    api.value.listWorkStoryboards(workId),
+    api.value.getWorkLedger(workId),
+    api.value.listVideoRecords(workId)
+  ])
+  characters.value = characterResult.status === 'fulfilled' ? characterResult.value || [] : []
+  if (storyboardResult.status === 'fulfilled') {
+    const rows = storyboardResult.value
+    storyboards.value = Array.isArray(rows) ? rows : rows?.list || rows?.rows || []
+  } else {
+    storyboards.value = []
+  }
+  ledger.value = ledgerResult.status === 'fulfilled' ? ledgerResult.value || {} : {}
+  records.value = recordResult.status === 'fulfilled' ? recordResult.value || [] : []
+  assetsPending.value = false
+}
 async function load() {
   pending.value = true; error.value = ''
   try {
@@ -109,6 +273,7 @@ async function load() {
     if (!work.value) throw new Error('合集详情为空')
     videos.value = detail.videos || []
     stats.value = detail.stats || {}
+    loadAssets(route.params.workId)
   } catch (failure) {
     error.value = failure.message || '合集不存在或无权访问'
     await handleError(failure)
@@ -119,6 +284,7 @@ onMounted(load)
 
 <style scoped>
 .collection-error { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 40px 0; }
+.head-actions { margin-left: auto; }
 .collection-error h1 { margin: 0; font-family: var(--serif); font-size: 24px; }
 .collection-error p { margin: 0; color: var(--ink-3); font-size: 13px; }
 /* .detail-heading 与 .side-card .rows 只在 Detail.vue 的 scoped 样式里，这里按同一口径补一份。 */
@@ -130,20 +296,69 @@ onMounted(load)
 .side-card .rows dt { color: var(--ink-3); }
 .side-card .rows dd { margin: 0; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
 .side-card .rows dd.ok { color: var(--bamboo); }
-.video-rows { display: flex; flex-direction: column; gap: 10px; }
-.video-row { display: grid; grid-template-columns: 128px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 10px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-2); text-align: left; }
-.video-row:hover { border-color: #9ab1c1; box-shadow: 0 6px 16px rgb(31 58 81 / 8%); }
-.video-row:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
-.video-thumb { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: linear-gradient(160deg, #24313d, #101820); }
+.video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.card-body { max-height: min(62vh, 560px); overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; scrollbar-width: thin; scrollbar-color: var(--rule-2) transparent; }
+.card-body::-webkit-scrollbar { width: 8px; }
+.card-body::-webkit-scrollbar-thumb { background: var(--rule-2); border-radius: 4px; }
+.card-body::-webkit-scrollbar-track { background: transparent; }
+.card-body-side { max-height: min(46vh, 380px); }
+.h2-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; }
+.card-head { cursor: pointer; user-select: none; }
+.card-head:hover .card-toggle { color: var(--ink); border-color: #9ab1c1; }
+.card-toggle { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; border: 1px solid var(--rule); border-radius: 7px; background: #fff; color: var(--ink-2); cursor: pointer; }
+.card-toggle:hover { color: var(--ink); border-color: #9ab1c1; }
+.card-toggle:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.card-toggle .chev { display: block; font-size: 15px; line-height: 1; transition: transform .15s; }
+.card-toggle[aria-expanded="false"] .chev { transform: rotate(-90deg); }
+.catalog-card > h2 .card-toggle { margin-left: 2px; }
+.side-card > h3 .card-toggle { margin-left: auto; }
+.character-grid.side-characters { grid-template-columns: minmax(0, 1fr); }
+.video-card { display: flex; flex-direction: column; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-2); overflow: hidden; }
+.video-card:hover { border-color: #9ab1c1; box-shadow: 0 6px 16px rgb(31 58 81 / 8%); }
+.video-open { display: flex; flex: 1; flex-direction: column; padding: 0; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.video-open:focus-visible { outline: 2px solid var(--indigo); outline-offset: -2px; }
+.video-thumb { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; background: linear-gradient(160deg, #24313d, #101820); }
 .video-thumb video, .video-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .video-thumb.empty .thumb-glyph { color: rgb(255 255 255 / .45); font-family: var(--serif); font-size: 26px; }
-.video-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.video-title { font-family: var(--serif); font-size: 15px; }
+.video-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 10px 12px 0; }
+.video-title { display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font-family: var(--serif); font-size: 15px; }
 .video-meta { font-size: 12px; color: var(--ink-3); }
 .video-summary { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
-.video-tags { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.video-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 10px; }
+.video-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.video-del { flex: none; padding: 3px 9px; border: 1px solid var(--rule-2); border-radius: 999px; background: #fff; color: var(--ink-3); font: inherit; font-size: 12px; cursor: pointer; }
+.video-del:hover { border-color: var(--cinnabar); color: var(--cinnabar); }
+.video-del:disabled { opacity: .6; cursor: default; }
+.asset-empty { margin: 0; padding: 10px 0; color: var(--ink-3); font-size: 13px; }
+.character-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.character-card { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; padding: 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-2); }
+.character-avatar { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; overflow: hidden; background: linear-gradient(160deg, #24313d, #101820); color: rgb(255 255 255 / .6); font-family: var(--serif); font-size: 20px; }
+.character-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.character-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.character-copy b { font-family: var(--serif); font-size: 15px; }
+.character-copy b em { font-style: normal; color: var(--ink-3); font-size: 12px; }
+.character-copy small { color: var(--ink-3); font-size: 12px; }
+.character-copy p { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+.asset-rows { display: flex; flex-direction: column; gap: 10px; }
+.asset-row { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-2); }
+.asset-row-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.asset-row-head b { font-family: var(--serif); font-size: 15px; }
+.asset-row small { color: var(--ink-3); font-size: 12px; }
+.asset-row p { margin: 0; color: var(--ink-2); font-size: 13px; line-height: 1.55; }
+.prop-groups { display: flex; flex-direction: column; gap: 12px; }
+.prop-group { display: flex; flex-direction: column; gap: 6px; }
+.prop-label { color: var(--ink-3); font-size: 12px; }
+.prop-row { padding: 8px 12px; border-left: 3px solid var(--rule); border-radius: 4px; background: var(--paper-2); color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+.record-rows { display: flex; flex-direction: column; gap: 8px; }
+.record-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-2); }
+.record-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.record-main b { font-family: var(--serif); font-size: 14px; }
+.record-main small { color: var(--ink-3); font-size: 12px; }
+.record-main .record-error { color: var(--vermilion, #a33); }
+.record-side { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex: none; }
+.record-side small { color: var(--ink-3); font-size: 12px; white-space: nowrap; }
 @media (max-width: 720px) {
-  .video-row { grid-template-columns: 96px minmax(0, 1fr); }
-  .video-tags { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: flex-start; }
+  .character-grid { grid-template-columns: minmax(0, 1fr); }
+  .video-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 }
 </style>

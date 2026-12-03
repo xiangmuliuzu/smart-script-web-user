@@ -2,10 +2,10 @@
   <div class="work-page video-create-page">
     <header class="create-bar">
       <button type="button" class="btn quiet sm" @click="goList">← 返回视频合集</button>
-      <span class="cost">一个分镜生成一条视频</span>
+      <span class="cost">{{ mode === 'upload' ? '上传自己的成片，归入剧本合集' : '一个分镜生成一条视频' }}</span>
     </header>
 
-    <ol class="video-steps" aria-label="生成步骤">
+    <ol class="video-steps" :style="{ '--step-count': steps.length }" :aria-label="mode === 'upload' ? '上传步骤' : '生成步骤'">
       <li v-for="(item, index) in steps" :key="item.key" :data-state="stepState(index + 1)" :aria-current="step === index + 1 ? 'step' : null">
         <span class="step-no" aria-hidden="true">{{ step > index + 1 ? '✓' : index + 1 }}</span>
         <span class="step-copy"><b>{{ item.label }}</b><small>{{ item.note }}</small></span>
@@ -14,8 +14,8 @@
 
     <section v-if="step === 1" class="create-step" aria-label="选择剧本">
       <header class="step-head">
-        <h1>选择要改编的剧本</h1>
-        <p>视频从剧本的一个分镜生成；同一部剧本的视频会归入同一个合集，合集只做归集，不参与审核与发布。</p>
+        <h1>{{ mode === 'upload' ? '选择要归入的剧本' : '选择要改编的剧本' }}</h1>
+        <p>{{ mode === 'upload' ? '上传的成片会归入这部剧本的视频合集，与其他视频一起管理、审核与发布。' : '视频从剧本的一个分镜生成；同一部剧本的视频会归入同一个合集，合集只做归集，不参与审核与发布。' }}</p>
       </header>
       <div class="step-tools">
         <input v-model="workKeyword" class="step-search" type="search" placeholder="搜索剧本名称或简介" aria-label="搜索剧本" />
@@ -39,7 +39,7 @@
       </template>
     </section>
 
-    <section v-else-if="step === 2" class="create-step" aria-label="选择分镜">
+    <section v-else-if="step === 2 && mode === 'ai'" class="create-step" aria-label="选择分镜">
       <header class="step-head">
         <h1>选择一个分镜</h1>
         <p>每条视频只对应一个分镜，生成后单独提交审核、单独发布；再取其他分镜可以继续生成同合集里的新视频。</p>
@@ -77,6 +77,56 @@
       </footer>
     </section>
 
+    <section v-else-if="step === 2 && mode === 'upload'" class="create-step" aria-label="上传成片">
+      <header class="step-head">
+        <h1>上传成片</h1>
+        <p>支持 mp4、mov、m4v、webm、avi，单个文件不超过 500MB；上传后进入这个剧本的视频合集，可直接提交审核。</p>
+      </header>
+      <p class="step-linked">关联剧本《{{ selectedWork?.title }}》</p>
+      <form class="confirm-sheet" novalidate @submit.prevent="submitUpload">
+        <div class="confirm-row">
+          <span class="confirm-key">视频文件 <em aria-hidden="true">*</em></span>
+          <label class="upload-drop" :data-filled="!!uploadFile" @dragover.prevent @drop.prevent="pickUpload">
+            <input type="file" accept=".mp4,.mov,.m4v,.webm,.avi" @change="pickUpload" />
+            <template v-if="uploadFile">
+              <b>{{ uploadFile.name }}</b>
+              <small>{{ formatSize(uploadFile.size) }}{{ uploadDuration ? ` · ${uploadDuration} 秒` : '' }}</small>
+            </template>
+            <template v-else>
+              <b>点击选择视频文件</b>
+              <small>也可以把文件拖到这里；单个文件 ≤ 500MB</small>
+            </template>
+          </label>
+        </div>
+        <label class="confirm-row">
+          <span class="confirm-key">关联章节</span>
+          <select v-model="selectedChapterId">
+            <option :value="null">不关联章节</option>
+            <option v-for="chapter in chapters" :key="chapter.chapterId" :value="chapter.chapterId">{{ chapter.chapterTitle || `第 ${chapter.chapterNo} 章` }}</option>
+          </select>
+          <small v-if="chaptersPending" class="field-hint">章节加载中…</small>
+          <small v-else-if="chaptersError" class="field-hint">{{ chaptersError }}</small>
+          <small v-else-if="!chapters.length" class="field-hint">这部剧本还没有章节，可以先不关联。</small>
+        </label>
+        <label class="confirm-row">
+          <span class="confirm-key">视频名称</span>
+          <input v-model="form.title" maxlength="100" placeholder="留空时使用文件名" aria-label="视频名称" />
+        </label>
+        <label class="confirm-row">
+          <span class="confirm-key">简介</span>
+          <textarea v-model="form.summary" rows="4" maxlength="500" placeholder="一句话介绍这条视频。" aria-label="简介" />
+        </label>
+        <p v-if="submitError" class="note bad" role="alert">{{ submitError }}</p>
+        <footer class="step-foot">
+          <span class="cost">{{ uploadFile ? `${formatSize(uploadFile.size)} · 直接归入合集` : '请选择视频文件继续。' }}</span>
+          <div class="step-actions">
+            <button type="button" class="btn quiet" :disabled="submitting" @click="step = 1">上一步</button>
+            <button type="submit" class="btn" :disabled="submitting || !uploadFile">{{ submitting ? '上传中…' : '上传成片' }}</button>
+          </div>
+        </footer>
+      </form>
+    </section>
+
     <section v-else class="create-step" aria-label="确认生成">
       <header class="step-head">
         <h1>确认生成</h1>
@@ -93,12 +143,39 @@
           <textarea v-model="form.summary" rows="4" maxlength="500" placeholder="一句话介绍这条视频。" aria-label="简介" />
         </label>
         <div class="confirm-row">
+          <span class="confirm-key">生成模型</span>
+          <div v-if="models.length" class="model-picks" role="radiogroup" aria-label="生成模型">
+            <button
+              v-for="item in models"
+              :key="item.modelKey"
+              type="button"
+              class="model-pick"
+              role="radio"
+              :aria-checked="selectedModel === item.modelKey"
+              :data-selected="selectedModel === item.modelKey"
+              @click="selectedModel = item.modelKey"
+            >
+              <span class="model-head">
+                <b>{{ item.displayName }}</b>
+                <span v-if="item.isDefault" class="model-chip">默认</span>
+              </span>
+              <small class="model-key">{{ item.modelKey }}</small>
+              <span class="model-meta">
+                <span v-if="item.freeQuota">免费额度：{{ item.freeQuota }}</span>
+                <span v-if="item.priceNote">计费：{{ item.priceNote }}</span>
+                <span>时长：{{ item.durationSeconds ? item.durationSeconds + ' 秒' : '上游默认（多为 5 秒）' }}</span>
+              </span>
+            </button>
+          </div>
+          <p v-else class="confirm-note">{{ modelsError || '暂无可选模型，将使用平台默认模型生成。' }}</p>
+        </div>
+        <div class="confirm-row">
           <span class="confirm-key">来源分镜</span>
           <p class="confirm-note">{{ words(selected?.wordCount) }} · {{ storyboardStatus(selected?.status) }} · {{ preview(selected?.content).slice(0, 80) }}{{ preview(selected?.content).length > 80 ? '…' : '' }}</p>
         </div>
         <p v-if="submitError" class="note bad" role="alert">{{ submitError }}</p>
         <footer class="step-foot">
-          <span class="cost">1 条视频 · 由所选分镜生成</span>
+          <span class="cost">1 条视频 · 由所选分镜生成{{ selectedModelName ? ` · ${selectedModelName}` : '' }}</span>
           <div class="step-actions">
             <button type="button" class="btn quiet" :disabled="submitting" @click="step = 2">上一步</button>
             <button type="submit" class="btn" :disabled="submitting || !canCreate">{{ submitting ? '生成中…' : '生成视频' }}</button>
@@ -121,11 +198,18 @@ import LoadState from '../../../components/LoadState.vue'
 const { api, canCreate, handleError } = usePortal()
 const route = useRoute()
 const router = useRouter()
-const steps = [
-  { key: 'script', label: '选择剧本', note: '从已有剧本出发' },
-  { key: 'storyboard', label: '选择分镜', note: '一个分镜一条视频' },
-  { key: 'confirm', label: '确认生成', note: '归入作品合集' }
-]
+const mode = ref(route.query.mode === 'upload' ? 'upload' : 'ai')
+const steps = computed(() => mode.value === 'upload'
+  ? [
+      { key: 'script', label: '选择剧本', note: '归入剧本合集' },
+      { key: 'upload', label: '上传成片', note: '本地视频文件' }
+    ]
+  : [
+      { key: 'script', label: '选择剧本', note: '从已有剧本出发' },
+      { key: 'storyboard', label: '选择分镜', note: '一个分镜一条视频' },
+      { key: 'confirm', label: '确认生成', note: '归入作品合集' }
+    ])
+const MAX_UPLOAD_BYTES = 500 * 1024 * 1024
 const works = ref([])
 const pending = ref(true)
 const error = ref('')
@@ -136,10 +220,20 @@ const storyboards = ref([])
 const storyboardsPending = ref(false)
 const storyboardsError = ref('')
 const selectedId = ref(null)
+const chapters = ref([])
+const chaptersPending = ref(false)
+const chaptersError = ref('')
+const selectedChapterId = ref(null)
 const step = ref(1)
 const form = reactive({ title: '', summary: '' })
+const models = ref([])
+const modelsError = ref('')
+const selectedModel = ref('')
+const selectedModelName = computed(() => models.value.find(item => item.modelKey === selectedModel.value)?.displayName || '')
 const submitting = ref(false)
 const submitError = ref('')
+const uploadFile = ref(null)
+const uploadDuration = ref(0)
 const filteredWorks = computed(() => {
   const query = workKeyword.value.trim()
   if (!query) return works.value
@@ -156,11 +250,47 @@ function pickWork(work) {
   workId.value = work.workId
   selectedWork.value = work
   selectedId.value = null
+  selectedChapterId.value = null
+  chapters.value = []
   form.title = ''
   form.summary = ''
   submitError.value = ''
   step.value = 2
-  loadStoryboards()
+  if (mode.value === 'ai') loadStoryboards()
+  else loadChapters()
+}
+function formatSize(bytes) {
+  if (!bytes) return '0 B'
+  if (bytes >= 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + ' MB'
+  return Math.max(1, Math.round(bytes / 1024)) + ' KB'
+}
+function pickUpload(event) {
+  const file = event?.target?.files?.[0] || event?.dataTransfer?.files?.[0] || null
+  if (event?.target?.value) event.target.value = ''
+  if (!file) return
+  if (!/\.(mp4|mov|m4v|webm|avi)$/i.test(file.name)) {
+    submitError.value = '只支持 mp4、mov、m4v、webm、avi 格式的视频。'
+    uploadFile.value = null
+    uploadDuration.value = 0
+    return
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    submitError.value = '视频文件不能超过 500MB。'
+    uploadFile.value = null
+    uploadDuration.value = 0
+    return
+  }
+  uploadFile.value = file
+  uploadDuration.value = 0
+  submitError.value = ''
+  if (!form.title.trim()) form.title = file.name.replace(/\.[^.]+$/, '').slice(0, 100)
+  const probe = document.createElement('video')
+  probe.preload = 'metadata'
+  probe.onloadedmetadata = () => {
+    if (Number.isFinite(probe.duration) && probe.duration > 0) uploadDuration.value = Math.round(probe.duration)
+    URL.revokeObjectURL(probe.src)
+  }
+  probe.src = URL.createObjectURL(file)
 }
 function selectStoryboard(row) { selectedId.value = row.storyboardId }
 async function load() {
@@ -179,10 +309,32 @@ async function loadStoryboards() {
   } catch (failure) { storyboardsError.value = failure.message || '分镜加载失败'; await handleError(failure) }
   finally { storyboardsPending.value = false }
 }
+async function loadChapters() {
+  if (!workId.value) return
+  chaptersPending.value = true; chaptersError.value = ''
+  try {
+    const detail = await api.value.getWork(workId.value)
+    chapters.value = Array.isArray(detail?.chapters) ? detail.chapters.filter(chapter => chapter.chapterId) : []
+  } catch (failure) {
+    chapters.value = []
+    chaptersError.value = failure.message || '章节加载失败'
+    await handleError(failure)
+  } finally { chaptersPending.value = false }
+}
 function toConfirm() {
   if (!selected.value) return
   if (!form.title.trim()) form.title = selected.value.chapterTitle || '分镜视频'
   step.value = 3
+}
+async function loadModels() {
+  try {
+    const rows = await api.value.listVideoModels()
+    models.value = (Array.isArray(rows) ? rows : []).filter(item => item && item.modelKey)
+    const preferred = models.value.find(item => item.isDefault) || models.value[0]
+    if (preferred) selectedModel.value = preferred.modelKey
+  } catch {
+    modelsError.value = '模型列表加载失败，将使用平台默认模型生成。'
+  }
 }
 async function submit() {
   const title = form.title.trim()
@@ -190,10 +342,35 @@ async function submit() {
   if (!selectedId.value) { submitError.value = '请先选择分镜。'; return }
   submitting.value = true; submitError.value = ''
   try {
-    const created = await api.value.createVideo({ storyboardId: selectedId.value, title, summary: form.summary.trim() })
+    const created = await api.value.createVideo({
+      storyboardId: selectedId.value,
+      title,
+      summary: form.summary.trim(),
+      model: selectedModel.value || undefined
+    })
     router.replace('/works/videos/' + created.video.videoId)
   } catch (failure) {
     submitError.value = friendlyErrorMessage({ status: failure.status, code: failure.code, message: failure.message, fallback: '视频生成失败，请稍后重试。' })
+    await handleError(failure)
+  } finally { submitting.value = false }
+}
+async function submitUpload() {
+  if (!uploadFile.value) { submitError.value = '请选择要上传的视频文件。'; return }
+  if (!workId.value) { submitError.value = '请先选择要归入的剧本。'; return }
+  submitting.value = true; submitError.value = ''
+  try {
+    const created = await api.value.uploadVideo({
+      file: uploadFile.value,
+      workId: workId.value,
+      chapterId: selectedChapterId.value || undefined,
+      title: form.title.trim() || undefined,
+      summary: form.summary.trim() || undefined,
+      durationSeconds: uploadDuration.value || undefined
+    })
+    router.replace('/works/videos/' + created.video.videoId)
+  } catch (failure) {
+    const fallback = failure.status === 413 ? '视频文件过大，单个文件不能超过 500MB。' : '视频上传失败，请稍后重试。'
+    submitError.value = friendlyErrorMessage({ status: failure.status, code: failure.code, message: failure.message, fallback })
     await handleError(failure)
   } finally { submitting.value = false }
 }
@@ -206,14 +383,14 @@ async function resumeFromQuery() {
   if (!selectedWork.value) {
     try { selectedWork.value = (await api.value.getWork(queryWorkId))?.work || null } catch { /* 无权限时由分镜加载给出提示 */ }
   }
-  await loadStoryboards()
+  await (mode.value === 'ai' ? loadStoryboards() : loadChapters())
 }
-onMounted(async () => { await load(); await resumeFromQuery() })
+onMounted(async () => { await load(); loadModels(); await resumeFromQuery() })
 </script>
 
 <style scoped>
 .create-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.video-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 18px 0 0; padding: 0; list-style: none; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
+.video-steps { display: grid; grid-template-columns: repeat(var(--step-count, 3), minmax(0, 1fr)); margin: 18px 0 0; padding: 0; list-style: none; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
 .video-steps li { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-right: 1px solid var(--rule); background: var(--paper-2); }
 .video-steps li:last-child { border-right: 0; }
 .video-steps li[data-state="active"] { background: #fff; }
@@ -229,6 +406,12 @@ onMounted(async () => { await load(); await resumeFromQuery() })
 .step-tools { display: flex; align-items: center; gap: 14px; }
 .step-search { width: min(340px, 100%); height: 34px; padding: 0 10px; }
 .step-tools .cost { margin-left: auto; }
+.upload-drop { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 30px 18px; border: 1px dashed var(--rule); border-radius: 10px; background: var(--paper-2); text-align: center; cursor: pointer; }
+.upload-drop:hover { border-color: var(--indigo); background: var(--indigo-wash); }
+.upload-drop[data-filled="true"] { border-style: solid; border-color: var(--bamboo); background: var(--bamboo-w); }
+.upload-drop input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.upload-drop b { font-size: 14px; word-break: break-all; }
+.upload-drop small { font-size: 12px; color: var(--ink-3); }
 .step-linked { margin: 0; color: var(--ink-3); font-size: 12px; }
 .pick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .pick-card { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; padding: 10px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--paper-2); text-align: left; }
@@ -254,9 +437,24 @@ onMounted(async () => { await load(); await resumeFromQuery() })
 .confirm-row { display: grid; gap: 6px; }
 .confirm-key { font-size: 12.5px; color: var(--ink-2); }
 .confirm-key em { color: var(--cinnabar); font-style: normal; }
-.confirm-row input, .confirm-row textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 6px; background: #fff; font: inherit; font-size: 14px; }
-.confirm-row input:focus-visible, .confirm-row textarea:focus-visible { outline: 2px solid var(--indigo-dim); outline-offset: 1px; }
+.confirm-row input, .confirm-row select, .confirm-row textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 6px; background: #fff; font: inherit; font-size: 14px; }
+.confirm-row select { height: 36px; padding-block: 0; }
+.confirm-row input:focus-visible, .confirm-row select:focus-visible, .confirm-row textarea:focus-visible { outline: 2px solid var(--indigo-dim); outline-offset: 1px; }
+.field-hint { font-size: 12px; color: var(--ink-3); }
 .confirm-note { margin: 0; padding: 8px 10px; border: 1px dashed var(--rule); border-radius: 6px; color: var(--ink-3); font-size: 13px; }
+.model-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.model-pick { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-2); text-align: left; }
+.model-pick:hover { border-color: #9ab1c1; }
+.model-pick:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.model-pick[data-selected="true"] { border-color: var(--indigo); background: var(--indigo-wash); box-shadow: inset 3px 0 0 var(--indigo); }
+.model-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.model-head b { font-family: var(--serif); font-size: 15px; }
+.model-chip { flex: none; padding: 1px 6px; border-radius: 999px; background: var(--bamboo-w); color: var(--bamboo); font-size: 11px; }
+.model-key { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; color: var(--ink-3); }
+.model-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--ink-2); }
+@media (max-width: 720px) {
+  .model-picks { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 1180px) {
   .pick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

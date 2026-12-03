@@ -1,7 +1,7 @@
 <template>
   <div class="work-page detail-page">
     <div class="detail-top">
-      <button type="button" class="back-icon-btn" aria-label="返回剧本列表" title="返回剧本列表" @click="goWorks">
+      <button type="button" class="back-icon-btn" aria-label="返回上一页" title="返回上一页" @click="goBack">
         <el-icon aria-hidden="true"><Back /></el-icon>
       </button>
       <div v-if="work" class="head-actions">
@@ -136,6 +136,14 @@ const workDisplayState = computed(() => reviewApproved.value
   : stateOf(work.value?.status))
 const reviewLabels = { approved: '通过', pending: '等待审核', ai_reviewing: 'AI 审核中', reviewing: '审核中', revision: '需修改', rejected: '驳回' }
 const trialSaving = ref(null)
+// 从视频合集进入剧本时带上来源，返回按钮回合集而不是落到剧本列表。
+function goBack() {
+  if (route.query.from === 'video-collection' && route.query.workId) {
+    router.push('/works/videos/collection/' + route.query.workId)
+    return
+  }
+  goWorks()
+}
 const chapterState = chapter => chapterReviewState(chapter, work.value?.status)
 const trialAllowed = chapter => canSetChapterTrial(chapter, work.value?.status)
 async function updateTrial(chapter, enabled) {

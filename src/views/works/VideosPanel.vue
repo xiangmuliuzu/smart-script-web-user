@@ -4,7 +4,7 @@
       <div class="page-head-copy">
         <p class="page-kicker">创作 · 视频</p>
         <h1>视频合集</h1>
-        <p class="page-note">同一部剧本的成片归入一个合集。每条视频由一个分镜单独生成、单独审核，合集只做归集展示。</p>
+        <p class="page-note">同一部剧本的成片归入一个合集。每条视频由一个分镜单独生成，或直接上传成片，单独审核，合集只做归集展示。</p>
       </div>
       <div class="head-actions">
         <RightsFilters inline default-open>
@@ -16,7 +16,7 @@
             <div class="field search-field"><input v-model="keyword" type="search" placeholder="合集名称或剧本名称" aria-label="搜索合集" /></div>
           </form>
         </RightsFilters>
-        <button type="button" class="btn" :disabled="!canCreate" @click="router.push('/works/videos/create')">生成视频</button>
+        <NewVideoMenu :can-create="canCreate" />
       </div>
     </header>
 
@@ -34,7 +34,9 @@
         <CollectionCard v-for="collection in pageCollections" :key="collection.workId" :collection="collection" @open="openCollection" />
         <LoadState v-if="!filtered.length" class="grid-empty" empty :empty-text="collections.length ? '没有找到符合当前筛选的合集' : '还没有成片，选择一部剧本的分镜生成第一条视频。'">
           <button v-if="collections.length && (keyword || status)" class="btn sm quiet" type="button" @click="resetFilters">清除筛选</button>
-          <button v-else-if="!collections.length && canCreate" class="btn sm" type="button" @click="router.push('/works/videos/create')">生成视频</button>
+          <template v-else-if="!collections.length && canCreate">
+            <NewVideoMenu small :can-create="canCreate" />
+          </template>
         </LoadState>
       </div>
     </WorkPager>
@@ -51,6 +53,7 @@ import WorkPager from '../../components/WorkPager.vue'
 import { useWorkPageSize } from '../../utils/workPageSize.js'
 import RightsFilters from '../panels/RightsFilters.vue'
 import CollectionCard from './videos/CollectionCard.vue'
+import NewVideoMenu from './videos/NewVideoMenu.vue'
 
 const { api, canCreate, openPanel, handleError } = usePortal()
 const router = useRouter()

@@ -487,7 +487,22 @@ export const listVideos = async params => asList(await data(videoBase + qs({ key
 export const listVideoCollections = async params => asList(await data(videoCollectionBase + qs({ keyword: params?.keyword, status: params?.status })))
 export const getVideoCollection = workId => data(videoCollectionBase + '/' + encodeURIComponent(workId))
 export const getVideoStats = () => data(videoBase + '/stats')
-export const createVideo = form => data(videoBase, { method: 'POST', body: { storyboardId: form.storyboardId, title: form.title, summary: form.summary } })
+export const listVideoModels = async () => asList(await data(videoBase + '/models'))
+// AI 生成记录：按剧本返回每次生成的模型、时长与结果（失败原因一并给出）
+export const listVideoRecords = async workId => asList(await data(videoBase + '/records' + qs({ workId })))
+export const createVideo = form => data(videoBase, { method: 'POST', body: { storyboardId: form.storyboardId, title: form.title, summary: form.summary, model: form.model } })
+// 创作者上传自有成片：multipart 直传，最大 500MB，给足上传超时。
+export const uploadVideo = form => {
+  const body = new FormData()
+  body.append('file', form.file)
+  body.append('workId', form.workId)
+  if (form.storyboardId) body.append('storyboardId', form.storyboardId)
+  if (form.chapterId) body.append('chapterId', form.chapterId)
+  if (form.title) body.append('title', form.title)
+  if (form.summary) body.append('summary', form.summary)
+  if (form.durationSeconds) body.append('durationSeconds', form.durationSeconds)
+  return data(videoBase + '/upload', { method: 'POST', body, timeout: 300000 })
+}
 export const getVideo = id => data(videoPath(id))
 export const updateVideo = (id, form) => data(videoPath(id), { method: 'PUT', body: { title: form.title, summary: form.summary, coverUrl: form.coverUrl } })
 export const deleteVideo = id => data(videoPath(id), { method: 'DELETE' })
