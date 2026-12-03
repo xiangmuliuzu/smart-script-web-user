@@ -6,6 +6,7 @@ import { asList } from '../utils/creator.js'
 const data = async (path, options) => (await request(path, options)).data
 const workPath = id => '/api/v1/users/me/works/' + encodeURIComponent(id)
 export const listWorks = async () => asList(await data('/api/v1/users/me/works'))
+export const listRecentWorks = ({ pageNum, pageSize }) => data('/api/v1/users/me/works/recent' + qs({ pageNum, pageSize }))
 export const getWork = async id => {
   const detail = await data(workPath(id))
   // 作品审核状态由 work.status 派生；上架状态由详情顶层 shelfStatus 返回。
@@ -341,7 +342,12 @@ export const createRechargeOrder = ({ userId, yuan, channel }) => data('/api/v1/
 export const mockPayRecharge = ({ userId, orderNo }) => data('/api/v1/welfare/recharge/mock-pay', { method: 'POST', body: { userId, orderNo } })
 export const listRechargeOrders = (userId, limit = 20) => data(`/api/v1/welfare/recharge/orders?userId=${encodeURIComponent(userId)}&limit=${encodeURIComponent(limit)}`)
 // 创作者端=卖方门户：交易通知只取 SELLER/BOTH（及无受众的通用通知），买方视角通知（如询盘已被接受）不进此端。
-export const listMessages = async () => asList(await data('/api/v1/messages' + qs({ pageSize: 100, portalRole: 'SELLER' }))).map(item => ({ ...item, isRead: item.read, content: item.summary, createTime: item.createdAt }))
+export async function listMessagePage({ pageNum = 1, pageSize = 10, type } = {}) {
+  const result = await data('/api/v1/messages' + qs({ pageNum, pageSize, type, portalRole: 'SELLER' }))
+  const list = asList(result).map(item => ({ ...item, isRead: item.read, content: item.summary, createTime: item.createdAt }))
+  return { total: Number(result?.total ?? list.length), list }
+}
+export const listMessages = async () => (await listMessagePage({ pageSize: 100 })).list
 export const getMessage = id => data(`/api/v1/messages/${encodeURIComponent(id)}`)
 export const unreadCount = async () => (await data('/api/v1/messages/unread-count' + qs({ portalRole: 'SELLER' }))).total
 export const readMessage = id => data(`/api/v1/messages/${encodeURIComponent(id)}/read`, { method: 'PUT' })
@@ -351,6 +357,7 @@ export const getSessionDetail = id => data(`/api/v1/users/me/chat/sessions/${enc
 // 「与平台沟通」只列与管理员/平台的会话（sessionType=ADMIN，后端含 ADMIN/CHAT），过滤掉与交易对手的个人会话（TRADE）。
 export const listSessions = async () => asList(await data('/api/v1/users/me/chat/sessions' + qs({ sessionType: 'ADMIN' })))
 export const listTradeSessions = () => data('/api/v1/users/me/chat/sessions?sessionType=TRADE')
+export const listDemandSessions = () => data('/api/v1/users/me/chat/sessions?sessionType=DEMAND')
 export const listChat = async id => asList(await data(`/api/v1/users/me/chat/sessions/${encodeURIComponent(id)}/messages`))
 export const sendChat = (id, content, quoteMessageId) => data(`/api/v1/users/me/chat/sessions/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { msgType: 'TEXT', content, ...(quoteMessageId ? { quoteMessageId } : {}) } })
 export const recallChat = (id, messageId) => data(`/api/v1/users/me/chat/sessions/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}/recall`, { method: 'PUT' })
@@ -485,3 +492,24 @@ export const demandExtendHistory = demandId => data(demandPath(demandId) + '/ext
 export const claimDemand = demandId => data(demandPath(demandId) + '/claim', { method: 'POST' })
 // 任务会话（创作者发起不带 targetUserId），返回会话 VO；后续收发与聊天列表沿用合作抽屉的会话能力
 export const demandChatSession = demandId => data(demandPath(demandId) + '/chat/session', { method: 'POST' })
+
+// ──── 视频（选单个分镜生成一条视频 → 提交审核 → 发布/下架） ────
+// 同一作品的视频在合集里展示，合集只是分组，不参与审核与发布。
+const videoBase = '/api/v1/content/videos'
+const videoCollectionBase = '/api/v1/content/video-collections'
+const videoPath = id => videoBase + '/' + encodeURIComponent(id)
+export const listVideos = async params => asList(await data(videoBase + qs({ keyword: params?.keyword, status: params?.status })))
+export const listVideoCollections = async params => asList(await data(videoCollectionBase + qs({ keyword: params?.keyword, status: params?.status })))
+export const getVideoCollection = workId => data(videoCollectionBase + '/' + encodeURIComponent(workId))
+export const getVideoStats = () => data(videoBase + '/stats')
+export const createVideo = form => data(videoBase, { method: 'POST', body: { storyboardId: form.storyboardId, title: form.title, summary: form.summary } })
+export const getVideo = id => data(videoPath(id))
+export const updateVideo = (id, form) => data(videoPath(id), { method: 'PUT', body: { title: form.title, summary: form.summary, coverUrl: form.coverUrl } })
+export const deleteVideo = id => data(videoPath(id), { method: 'DELETE' })
+export const syncVideo = id => data(videoPath(id) + '/sync', { method: 'POST' })
+export const submitVideoReview = id => data(videoPath(id) + '/submit-review', { method: 'POST' })
+export const publishVideo = id => data(videoPath(id) + '/publish', { method: 'POST' })
+export const offlineVideo = id => data(videoPath(id) + '/offline', { method: 'POST' })
+export const listVideoReviewRecords = async id => asList(await data(videoPath(id) + '/review-records'))
+// 视频资产：人物信息取作品角色库；物品信息走分镜台账（utils/video.js 的 ledgerLines）
+export const listWorkCharacters = async workId => asList(await data('/api/v1/content/works/' + encodeURIComponent(workId) + '/characters'))

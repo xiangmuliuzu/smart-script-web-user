@@ -34,7 +34,7 @@
                 <div class="foot-actions">
                   <button v-if="isSellerOf(inq) && inq.status === 'pending'" class="btn sm" @click="doAcceptInquiry(inq)">接受</button>
                   <button v-if="isSellerOf(inq) && inq.status === 'pending'" class="btn sm ghost" @click="doRejectInquiry(inq)">拒绝</button>
-                  <button v-if="['quoted','deal'].includes(inq.status)" class="btn sm quiet" @click="openSessionForInquiry(inq)">{{ inq._hasSession ? '进入交易会话' : '创建交易会话' }}</button>
+                  <button v-if="['quoted','deal'].includes(inq.status)" class="btn sm quiet" :disabled="inq._openingSession" @click="openSessionForInquiry(inq)">{{ inq._hasSession ? '进入交易会话' : '创建交易会话' }}</button>
                 </div>
               </div>
             </div>
@@ -50,10 +50,10 @@
               <button ref="sessionSearchToggle" type="button" class="session-search-toggle" :aria-label="sessionSearchOpen ? '收起搜索' : '搜索会话'" :aria-expanded="sessionSearchOpen" :aria-controls="sessionSearchId" @click="toggleSessionSearch">
                 <el-icon aria-hidden="true"><Search /></el-icon>
               </button>
-              <input v-show="sessionSearchOpen" :id="sessionSearchId" ref="sessionSearchInput" v-model="sessionKeyword" class="filter-input session-search-input" type="search" aria-label="搜索交易会话" placeholder="搜索会话/对方/消息">
+              <input v-show="sessionSearchOpen" :id="sessionSearchId" ref="sessionSearchInput" v-model="sessionKeyword" class="filter-input session-search-input" type="search" :aria-label="demandSessions ? '搜索任务会话' : '搜索交易会话'" placeholder="搜索会话/对方/消息">
             </div>
-            <LoadState :pending="sessionListPending" :error="sessionListError" :retry="loadTradeSessions" />
-            <div v-if="!sessionListPending && !sessions.length" class="load-state"><p>暂无交易会话</p></div>
+            <LoadState :pending="sessionListPending" :error="sessionListError" :retry="loadSessions" />
+            <div v-if="!sessionListPending && !sessionListError && !sessions.length" class="load-state"><p>{{ demandSessions ? '暂无任务会话' : '暂无交易会话' }}</p></div>
             <div v-else-if="!sessionListPending && sessions.length && !filteredSessions.length" class="load-state"><p>无匹配会话</p></div>
             <button v-for="s in filteredSessions" :key="s.sessionId" type="button" class="session-item" :class="{ active: chatSessionId === s.sessionId }" :aria-pressed="chatSessionId === s.sessionId" @click="selectSession(s)">
               <span class="session-top"><b>《{{ s.businessName || '会话#' + s.sessionId }}》</b><span v-if="s.unread" class="unread-badge">{{ s.unread }}</span></span>
@@ -85,24 +85,28 @@
                       <span><b>{{ dealAmount ? '已成交 · ' + dealAmount : '订单已生成' }}</b><small v-if="order.orderNo">{{ order.orderNo }}</small></span>
                       <span>查看订单 ›</span>
                     </button>
-                    <div v-else-if="isQuoteSysMsg(msg)" class="quote-sys-msg" :class="'qsys-' + parseQuoteSysMsg(msg.content).tag">{{ parseQuoteSysMsg(msg.content).label }}</div>
+                    <div v-else-if="!demandSessions && isQuoteSysMsg(msg)" class="quote-sys-msg" :class="'qsys-' + parseQuoteSysMsg(msg.content).tag">{{ parseQuoteSysMsg(msg.content).label }}</div>
                     <div v-else-if="msg.recalled" class="recalled-msg">{{ Number(msg.senderId) === userId ? '你撤回了一条消息' : '对方撤回了一条消息' }}</div>
-                    <div v-else class="chat-bubble" :class="Number(msg.senderId) === userId ? 'me' : 'them'">
-                      <div v-if="Number(msg.senderId) !== userId" class="bubble-name cost">{{ msg.senderName || '用户' + msg.senderId }}</div>
-                      <div class="bubble-body">
-                        <div v-if="msg.quoteMessageId" class="bubble-quote">{{ msg.quoteRecalled ? '原消息已撤回' : (msg.quoteSender || '引用') + '：' + (msg.quoteText || '') }}</div>
-                        {{ msg.content }}
-                      </div>
-                      <div v-if="canQuote(msg) || canRecall(msg)" class="bubble-actions">
-                        <button v-if="canQuote(msg)" type="button" class="quote-btn" @click="startQuote(msg)">引用</button>
-                        <button v-if="canRecall(msg)" type="button" class="recall-btn" :disabled="recalling" @click="recallMessage(msg)">撤回</button>
+                    <div v-else class="trade-chat-message" :class="{ me: isMyMessage(msg) }">
+                      <el-avatar v-if="!msg.isSystem && msg.msgType !== 'SYSTEM'" class="trade-chat-avatar" :size="34"
+                                 :src="messageAvatar(msg)" :alt="messageName(msg) + '的头像'">{{ Array.from(messageName(msg))[0] }}</el-avatar>
+                      <div class="chat-bubble">
+                        <div v-if="!isMyMessage(msg)" class="bubble-name cost">{{ messageName(msg) }}</div>
+                        <div class="bubble-body">
+                          <div v-if="msg.quoteMessageId" class="bubble-quote">{{ msg.quoteRecalled ? '原消息已撤回' : (msg.quoteSender || '引用') + '：' + (msg.quoteText || '') }}</div>
+                          {{ msg.content }}
+                        </div>
+                        <div v-if="canQuote(msg) || canRecall(msg)" class="bubble-actions">
+                          <button v-if="canQuote(msg)" type="button" class="quote-btn" @click="startQuote(msg)">引用</button>
+                          <button v-if="canRecall(msg)" type="button" class="recall-btn" :disabled="recalling" @click="recallMessage(msg)">撤回</button>
+                        </div>
                       </div>
                     </div>
                   </template>
                 </template>
               </div>
               <div class="chat-composer" @keydown.esc="closeComposerPanel">
-                <div v-show="templateVisible" :id="templatePanelId" class="chat-popover">
+                <div v-if="!demandSessions" v-show="templateVisible" :id="templatePanelId" class="chat-popover">
                   <TradeTemplatePanel :key="chatSessionId" v-model:visible="templateVisible" :session-id="chatSessionId" :inquiry-id="activeSessionInquiryId" :is-buyer="isCurrentBuyer" :license-type="currentLicenseType" :allow-quote="canQuoteTrade" @sent="onTemplateSent" />
                 </div>
                 <form v-show="quoteVisible" :id="quotePanelId" class="chat-popover quote-popover" :aria-label="quoteAction" @submit.prevent="sendTradeQuote">
@@ -118,7 +122,7 @@
                   <button type="button" aria-label="取消引用" @click="chatQuoting = null">×</button>
                 </div>
                 <form class="chat-input-row" @submit.prevent="sendFreeText">
-                  <button ref="templateToggle" type="button" class="template-toggle-btn" :class="{ active: templateVisible }" :aria-expanded="templateVisible" :aria-controls="templatePanelId" @click="toggleTemplates">常用语</button>
+                  <button v-if="!demandSessions" ref="templateToggle" type="button" class="template-toggle-btn" :class="{ active: templateVisible }" :aria-expanded="templateVisible" :aria-controls="templatePanelId" @click="toggleTemplates">常用语</button>
                   <textarea v-model="chatInput" class="chat-textarea" rows="1" aria-label="消息内容" placeholder="输入消息" @keydown.enter.exact.prevent="sendFreeText"></textarea>
                   <button type="submit" class="send-btn" :disabled="chatSending || !chatInput.trim()">发送</button>
                 </form>
@@ -160,12 +164,11 @@
               <p class="order-meta">金额：{{ moneyFromFen(o.amount) }} · 授权：{{ licenseLabel(o.licenseType) }}</p>
               <p v-if="o.cancelReason" class="order-meta">取消原因：{{ o.cancelReason }}</p>
               <div class="order-progress">
-                <div v-for="(step, i) in orderProgressSteps" :key="step.key" class="progress-step" :class="{ active: getProgressIndex(o) >= i, current: getProgressIndex(o) === i, terminated: getTerminal(o) && getProgressIndex(o) < i, skipped: i === 0 && !o.contractId }">
+                <div v-for="(step, i) in orderProgressSteps" :key="step.key" class="progress-step" :class="{ active: getProgressIndex(o) >= i, current: getProgressIndex(o) === i, terminated: isTerminalOrder(o) && getProgressIndex(o) < i, skipped: i === 0 && !o.contractId }">
                   <span class="progress-dot"></span>
                   <span class="progress-label">{{ step.label }}</span>
                 </div>
               </div>
-              <div v-if="getTerminal(o)" class="terminal-bar">{{ getTerminalLabel(o) }}</div>
               <div class="order-foot">
                 <span class="cost">创建于 {{ dateText(o.createdAt) }}</span>
                 <fieldset class="foot-actions" :disabled="orderRefreshing">
@@ -229,9 +232,9 @@ import { orderStatusLabel } from '../../utils/orderTodo.js'
 import { isRealtimeConnected, onRealtime } from '../../utils/realtime-socket.js'
 import { downloadProfileFile } from '../../utils/copyright.js'
 
-const props = defineProps({ modelValue: Boolean, initialTab: String, initialSessionId: String, initialOrderRole: String, initialOrderId: String, orderSearch: { type: String, default: '' }, initialKeyword: { type: String, default: '' }, embedded: Boolean })
+const props = defineProps({ modelValue: Boolean, initialTab: String, initialSessionId: String, demandSessions: Boolean, initialOrderRole: String, initialOrderId: String, orderSearch: { type: String, default: '' }, initialKeyword: { type: String, default: '' }, embedded: Boolean })
 const emit = defineEmits(['update:modelValue'])
-const { api, user, handleError, goWorksModule, openDeliveryByOrder, refreshUnread, orderFirstPage } = usePortal()
+const { api, user, handleError, goWorksModule, openTradeSession, openDeliveryByOrder, refreshUnread, orderFirstPage } = usePortal()
 const visible = computed({ get: () => props.modelValue, set: v => emit('update:modelValue', v) })
 const SELLER_TABS = ['inquiry', 'session', 'order', 'contract']
 const tab = ref(props.initialTab || (props.embedded ? 'order' : 'inquiry'))
@@ -313,12 +316,17 @@ async function doRejectInquiry(inq) {
 }
 
 async function openSessionForInquiry(inq) {
+  if (inq._openingSession) return
+  inq._openingSession = true
   try {
     const sessionId = inq._sessionId || (await api.value.createTradeChat(inq.inquiryId))?.sessionId
-    inq._hasSession = Boolean(sessionId)
+    if (disposed || tab.value !== 'inquiry') return
+    if (!sessionId) throw new Error('暂时无法打开交易会话，请重试')
+    inq._hasSession = true
     inq._sessionId = sessionId
-    await goWorksModule('inbox', 'session', sessionId ? { sessionId } : {})
-  } catch (e) { await handleError(e) }
+    openTradeSession(sessionId)
+  } catch (e) { if (!disposed) await handleError(e) }
+  finally { inq._openingSession = false }
 }
 
 // ── 订单跳转：接受报价动作、议价栏「查看订单」、消息流 [订单] 卡片共用 ──
@@ -418,10 +426,10 @@ const filteredSessions = computed(() => {
     || String(s.lastMessage || '').toLowerCase().includes(kw))
 })
 
-async function loadTradeSessions() {
+async function loadSessions() {
   sessionListPending.value = true; sessionListError.value = ''
   try {
-    const result = await api.value.listTradeSessions()
+    const result = await (props.demandSessions ? api.value.listDemandSessions() : api.value.listTradeSessions())
     sessions.value = asList(result)
     syncSessionFlags()
   } catch (e) { sessionListError.value = e.message }
@@ -430,9 +438,23 @@ async function loadTradeSessions() {
 }
 
 async function selectRequestedSession() {
-  if (!requestedSessionId.value) return
-  const session = sessions.value.find(item => String(item.sessionId) === requestedSessionId.value)
-  if (!session) return
+  const id = requestedSessionId.value
+  if (!id || disposed || sessionListPending.value) return
+  let session = sessions.value.find(item => String(item.sessionId) === id)
+  if (!session && !props.demandSessions) {
+    // 新建成功后列表还没显示该会话时，按创建返回的编号打开详情。
+    const detail = await api.value.getSessionDetail(id).catch(() => null)
+    if (disposed || requestedSessionId.value !== id) return
+    session = sessions.value.find(item => String(item.sessionId) === id)
+    if (!session && detail?.sessionType === 'TRADE' && String(detail.sessionId) === id) {
+      session = detail
+      sessions.value.unshift(session)
+    }
+  }
+  if (!session) {
+    if (!sessionListError.value) sessionListError.value = props.demandSessions ? '暂时找不到该任务会话，请重试' : '暂时找不到该交易会话，请重试'
+    return
+  }
   requestedSessionId.value = ''
   await selectSession(session)
 }
@@ -476,9 +498,29 @@ async function selectSession(s) {
 
 // ── 交易会话聊天（报价议价在聊天中完成，对齐 APP 模式） ──
 const chatSessionId = ref(null)
+const activeSession = computed(() => sessions.value.find(session => session.sessionId === chatSessionId.value))
+const isMyMessage = message => Number(message.senderId) === userId.value
+
+function messagePeer(message) {
+  const session = activeSession.value
+  return session && String(session.peerId) === String(message.senderId) ? session : null
+}
+
+function messageName(message) {
+  if (isMyMessage(message)) return user.value?.nickname?.trim() || user.value?.userName?.trim() || '我'
+  return message.senderName?.trim() || messagePeer(message)?.peerName?.trim() || '对方'
+}
+
+function messageAvatar(message) {
+  const senderAvatar = avatarUrl(message.senderAvatar)
+  if (isMyMessage(message)) return avatarUrl(user.value?.avatar) || senderAvatar
+  return senderAvatar || avatarUrl(messagePeer(message)?.peerAvatar)
+}
+
 const chatSessionDetail = ref(null)
 const chatMessages = ref([])
 const tradeTimeline = computed(() => {
+  if (props.demandSessions) return chatTimeline(chatMessages.value).map(({ message, marker }) => ({ msg: message, marker }))
   const messages = chatMessages.value.flatMap((msg, index, rows) => {
     const order = orderCardOf(msg)
     if (!order && dealAmountOf(msg) && orderCardOf(rows[index + 1])) return []
@@ -1020,12 +1062,6 @@ function getProgressIndex(o) {
   if (!o?.status) return -1
   return orderProgressSteps.findIndex(st => st.key === o.status)
 }
-function getTerminal(o) { return ['cancelled', 'refunded'].includes(o?.status) }
-function getTerminalLabel(o) {
-  if (o.status === 'cancelled') return '订单已取消' + (o.cancelReason ? '：' + o.cancelReason : '')
-  if (o.status === 'refunded') return '订单已退款'
-  return ''
-}
 
 // ── Tab 切换自动加载 ──
 let inquirySearchTimer = null
@@ -1042,7 +1078,7 @@ watch(tab, v => {
   templateVisible.value = false
   quoteVisible.value = false
   if (v === 'inquiry') loadInquiries()
-  else if (v === 'session') loadTradeSessions()
+  else if (v === 'session') loadSessions()
   else if (v === 'contract') nextTick(() => contractPanelRef.value?.refresh())
   else if (v === 'order') openOrders()
 })
@@ -1073,7 +1109,7 @@ watch(() => props.modelValue, v => { if (v) { tab.value = props.initialTab || 'i
 let realtimeOff = []
 onMounted(() => {
   applyOrderSearch(props.orderSearch)
-  if (tab.value === 'session') loadTradeSessions()
+  if (tab.value === 'session') loadSessions()
   else if (tab.value === 'order') openOrders()
   else if (tab.value === 'inquiry') loadInquiries()
   realtimeOff = [
@@ -1082,7 +1118,7 @@ onMounted(() => {
     onRealtime('chat', frame => {
       if (tab.value !== 'session') return
       if (chatSessionId.value && String(frame?.sessionId || '') === String(chatSessionId.value)) pollNewMessages()
-      else loadTradeSessions()
+      else loadSessions()
     })
   ]
 })
@@ -1103,7 +1139,7 @@ defineExpose({ openSealById: sealId => sealPanelRef.value?.openById?.(sealId) })
 
 /* ── 会话列表 ── */
 .session-layout { display: flex; gap: 0; flex: 1; min-height: 0; height: auto; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden }
-.session-list-panel { width: clamp(110px, 32%, 220px); flex-shrink: 0; border-right: 1px solid var(--rule); overflow-y: auto; background: var(--paper-3) }
+.session-list-panel { width: clamp(110px, 32%, 220px); flex-shrink: 0; border-right: 1px solid var(--rule); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--rule-2) transparent; background: var(--paper-3) }
 .session-search { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px; padding: 8px; background: var(--paper-3); border-bottom: 1px solid var(--rule) }
 .session-search-toggle { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; border: 1px solid var(--rule-2); border-radius: var(--radius); background: var(--paper-2); color: var(--indigo); font-size: 16px }
 .session-search-toggle:hover, .session-search-toggle[aria-expanded='true'] { background: var(--indigo-wash) }
@@ -1118,7 +1154,7 @@ defineExpose({ openSealById: sealId => sealPanelRef.value?.openById?.(sealId) })
 .session-last { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .session-chat-panel { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 0; overflow: hidden; container-type: size }
 .session-chat-panel .chat-messages {
-  flex: 1; min-height: 0; margin: 0; border: none; border-radius: 0; height: auto;
+  flex: 1; min-height: 0; margin: 0; border: none; border-radius: 0; height: auto; overscroll-behavior: contain;
   --artwork-wash: color-mix(in srgb, var(--paper-3) 38%, transparent);
   background-image: linear-gradient(var(--artwork-wash), var(--artwork-wash)), url('../../assets/images/trade-chat-background.png');
   background-position: center, right 12px bottom 12px;
@@ -1179,7 +1215,6 @@ defineExpose({ openSealById: sealId => sealPanelRef.value?.openById?.(sealId) })
 .action-bar { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap }
 .section-title { font-size: 14px; font-weight: 600; margin: 16px 0 8px; color: var(--ink) }
 
-.terminal-bar { background: var(--cinnabar-w); color: var(--cinnabar); border-radius: 4px; padding: 8px 12px; font-size: 13px; margin-top: 8px }
 .progress-step.terminated .progress-dot { background: var(--rule) }
 .progress-step.terminated .progress-label { color: var(--ink-3); text-decoration: line-through }
 .negotiation-bar { display: flex; flex: none; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 10px; padding: 6px 10px; background: var(--paper-2); border-bottom: 1px solid var(--rule); text-align: center }
@@ -1197,13 +1232,14 @@ defineExpose({ openSealById: sealId => sealPanelRef.value?.openById?.(sealId) })
 .neg-bar-rejected .neg-amount, .neg-bar-rejected .neg-source { color: var(--cinnabar) }
 .neg-deal { font-size: 12px; font-weight: 500; color: var(--bamboo); white-space: nowrap }
 .chat-messages { overflow-y: auto; border: 1px solid var(--rule); border-radius: 6px; padding: 12px; margin: 8px 0; background: var(--paper-3); flex: 1 }
-.chat-bubble { display: flex; flex-direction: column; margin-bottom: 10px; max-width: 75% }
-.chat-bubble.me { margin-left: auto; align-items: flex-end }
-.chat-bubble.them { margin-right: auto; align-items: flex-start }
-.bubble-name { font-size: 11px; color: var(--ink-3); margin-bottom: 2px }
-.bubble-body { display: inline-block; padding: 8px 12px; border-radius: 10px; font-size: 13px; line-height: 1.5; word-break: break-word }
-.chat-bubble.me .bubble-body { background: var(--indigo); color: #fff; border-bottom-right-radius: 2px }
-.chat-bubble.them .bubble-body { background: #fff; color: var(--ink); border: 1px solid var(--rule); border-bottom-left-radius: 2px }
+.trade-chat-message { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px }
+.trade-chat-message.me { flex-direction: row-reverse }
+.trade-chat-avatar { flex: none; background: var(--indigo-wash); color: var(--indigo); font-weight: 600 }
+.chat-bubble { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 75% }
+.trade-chat-message.me .chat-bubble { align-items: flex-end }
+.bubble-name { max-width: 100%; overflow-wrap: anywhere; font-size: 11px; color: var(--ink-3); margin-bottom: 2px }
+.bubble-body { display: inline-block; max-width: 100%; padding: 8px 12px; border-radius: 10px 10px 10px 2px; background: #fff; color: var(--ink); border: 1px solid var(--rule); font-size: 13px; line-height: 1.5; word-break: break-word }
+.trade-chat-message.me .bubble-body { background: var(--indigo); color: #fff; border: 0; border-radius: 10px 10px 2px 10px }
 .quote-sys-msg { text-align: center; padding: 6px 16px; margin: 6px auto; border-radius: 10px; font-size: 12px; max-width: 80%; line-height: 1.5 }
 /* 成交订单系统消息卡片：与报价气泡同款居中样式，可点击跳订单 */
 .order-sys-msg { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; width: min(100%, 380px); margin: 8px auto; padding: 7px 12px; border: 1px solid var(--rule-2); border-radius: var(--radius); background: var(--bamboo-w); color: var(--bamboo); font-size: 12px; line-height: 1.5; text-align: left }
@@ -1217,7 +1253,7 @@ defineExpose({ openSealById: sealId => sealPanelRef.value?.openById?.(sealId) })
 .chat-bubble .quote-btn, .chat-bubble .recall-btn { border: 1px solid var(--rule); background: #fff; color: var(--ink-3); border-radius: 2px; font-size: 11px; padding: 1px 8px; cursor: pointer }
 .chat-bubble .quote-btn:hover, .chat-bubble .recall-btn:hover { color: var(--indigo); border-color: var(--indigo) }
 .bubble-quote { border-left: 2px solid var(--el-text-color-placeholder); background: var(--paper-3); border-radius: 2px; padding: 2px 8px; margin: 2px 0 4px; font-size: 11px; color: var(--ink-3); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.chat-bubble.me .bubble-quote { border-left-color: rgb(255 255 255 / .7); background: rgb(255 255 255 / .15); color: rgb(255 255 255 / .85) }
+.trade-chat-message.me .bubble-quote { border-left-color: rgb(255 255 255 / .7); background: rgb(255 255 255 / .15); color: rgb(255 255 255 / .85) }
 .chat-quote-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 8px 0; padding: 4px 10px; border-left: 2px solid var(--indigo); background: var(--paper-3); border-radius: 2px; font-size: 12px; color: var(--ink-2) }
 .chat-quote-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .chat-quote-bar button { border: 0; background: transparent; color: var(--ink-3); font-size: 14px; line-height: 1; cursor: pointer }

@@ -7,7 +7,7 @@
         <p class="page-note">这里是你接下的任务。每轮交付后由平台验收，验收通过即放出该轮款项并进入你的待结算余额。</p>
       </div>
       <div class="head-actions">
-        <button class="btn quiet" type="button" @click="router.push('/demand')">返回任务广场</button>
+        <button type="button" class="back-icon-btn" aria-label="返回任务广场" title="返回任务广场" @click="router.push('/demand')"><el-icon aria-hidden="true"><Back /></el-icon></button>
         <FilterToggle vertical :expanded="filtersVisible" :controls="filterPanelId" @click="filtersVisible = !filtersVisible" />
       </div>
     </header>
@@ -46,7 +46,7 @@
     <div class="task-grid">
       <DemandCard v-for="item in list" :key="item.demandId" :demand="item" mode="mine" @open="goDemandDetail">
         <button class="btn sm" @click.stop="goDemandDetail(item.demandId)">去交付</button>
-        <button class="btn sm ghost" @click.stop="openChat(item)">联系平台</button>
+        <button class="btn sm ghost" type="button" @click.stop="openDemandChat(item.demandId)">联系平台</button>
       </DemandCard>
     </div>
     <div v-if="total > PAGE_SIZE" class="pager">
@@ -57,15 +57,15 @@
   </div>
 </template>
 <script setup>
+import { Back } from '@element-plus/icons-vue'
 import { computed, onMounted, reactive, ref, useId } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
 import { usePortal } from '../../utils/portal.js'
 import FilterToggle from '../../components/FilterToggle.vue'
 import LoadState from '../../components/LoadState.vue'
 import DemandCard from '../../components/demand/DemandCard.vue'
 import { demandStatusOptions, taskTypeOptions, SORT_OPTIONS } from '../../utils/demand.js'
-const { api, goWorksModule, goDemandDetail, handleError } = usePortal()
+const { api, openDemandChat, goDemandDetail, handleError } = usePortal()
 const router = useRouter()
 // 分页口径与 APP 及 API 默认值一致
 const PAGE_SIZE = 20
@@ -118,12 +118,6 @@ function turn(offset) {
   const next = pageNum.value + offset
   if (next < 1 || next > pageCount.value) return
   pageNum.value = next; load()
-}
-async function openChat(demand) {
-  try {
-    const session = await api.value.demandChatSession(demand.demandId)
-    await goWorksModule('inbox', 'session', session?.sessionId ? { sessionId: session.sessionId } : {})
-  } catch (failure) { await handleError(failure); if (failure?.code === 403) ElMessage.warning('请先开通创作者资格再沟通') }
 }
 onMounted(() => { load(); loadStats() })
 </script>

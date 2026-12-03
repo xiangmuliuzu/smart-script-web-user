@@ -12,7 +12,7 @@
         <div class="topbar-right">
           <button v-if="realNameStatus && realNameStatus !== 'APPROVED'" class="chip verify-chip" @click="openPanel('account', 'profile')">⚠ 实名认证{{ realNameStatus === 'PENDING' ? '审核中' : '未完成' }}</button>
           <button v-if="onDemand" type="button" class="topbar-link" @click="goMine"><el-icon aria-hidden="true"><Tickets /></el-icon><span>我的任务</span></button>
-          <button type="button" class="icon-btn" aria-label="会话消息" aria-haspopup="dialog" title="会话消息" @click="openMessages"><el-icon aria-hidden="true"><Bell /></el-icon><span v-if="messageUnread" class="badge">{{ messageUnread > 99 ? '99+' : messageUnread }}</span></button>
+          <button type="button" class="icon-btn" aria-label="会话消息" aria-haspopup="dialog" title="会话消息" @click="openMessages()"><el-icon aria-hidden="true"><Bell /></el-icon><span v-if="messageUnread" class="badge">{{ messageUnread > 99 ? '99+' : messageUnread }}</span></button>
           <button type="button" class="icon-btn" aria-label="平台客服" title="平台客服" @click="openPanel('chat')"><el-icon aria-hidden="true"><ChatDotRound /></el-icon><span v-if="chatUnread" class="badge">{{ chatUnread > 99 ? '99+' : chatUnread }}</span></button>
           <el-dropdown trigger="click" @command="accountCommand">
             <button class="avatar-btn" aria-label="账号菜单"><el-avatar class="avatar" :size="28" :src="avatarUrl(user.avatar)" :alt="displayName + '的头像'">{{ displayName.slice(0, 1) }}</el-avatar><em>{{ displayName }}</em><el-icon><ArrowDown /></el-icon></button>
@@ -20,14 +20,14 @@
           </el-dropdown>
         </div>
       </header>
-      <div class="portal-shell" :class="{ 'has-rail': showRail, 'portal-shell-editor': route.meta.editor }">
+      <div class="portal-shell" :class="{ 'has-rail': showRail, 'rail-collapsed': railCollapsed, 'portal-shell-editor': route.meta.editor }">
         <aside v-if="showRail" class="rail" aria-label="工作台目录">
           <div class="rail-panel">
-            <div class="rail-head">
+            <div v-show="!railCollapsed" class="rail-head">
               <p class="rail-title">目录</p>
               <p class="rail-sub">{{ displayName }} · 创作者</p>
             </div>
-            <nav class="rail-nav" aria-label="工作台模块">
+            <nav v-show="!railCollapsed" id="creator-workbench-nav" class="rail-nav" aria-label="工作台模块">
               <template v-for="group in railGroups" :key="group.label">
                 <p class="rail-group">{{ group.label }}</p>
                 <button v-for="item in group.items" :key="item.module" type="button" class="rail-item" :aria-current="activeModule === item.module ? 'page' : undefined" @click="goWorksModule(item.module)">
@@ -35,16 +35,21 @@
                 </button>
               </template>
             </nav>
-            <div class="rail-foot">
-              <p>创作者服务</p>
-              <span>作品、版权与收益遇到问题时，可直接联系平台客服跟进。</span>
-              <button type="button" class="rail-service" @click="openPanel('chat')">联系平台客服</button>
+            <div class="rail-bottom">
+              <div v-show="!railCollapsed" class="rail-foot">
+                <p>创作者服务</p>
+                <span>作品、版权与收益遇到问题时，可直接联系平台客服跟进。</span>
+                <button type="button" class="rail-service" @click="openPanel('chat')">联系平台客服</button>
+              </div>
+              <button class="back-icon-btn rail-toggle" type="button" aria-controls="creator-workbench-nav" :aria-expanded="!railCollapsed" :aria-label="railToggleLabel" :title="railToggleLabel" @click="railCollapsed = !railCollapsed">
+                <el-icon aria-hidden="true"><ArrowRight v-if="railCollapsed" /><ArrowLeft v-else /></el-icon>
+              </button>
             </div>
           </div>
         </aside>
         <main class="portal-main" :class="{ 'portal-main-editor': route.meta.editor }"><router-view v-slot="{ Component }"><component :is="Component" :key="route.path" ref="workspace" /></router-view></main>
       </div>
-      <MessagesPanel v-if="panel === 'messages'" v-model="panelVisible" />
+      <MessagesPanel v-if="panel === 'messages'" v-model="panelVisible" :target="messageTarget" />
       <PlatformChatPanel v-if="panel === 'chat'" v-model="panelVisible" />
       <AccountPanel v-if="panel === 'account'" v-model="panelVisible" :initial-tab="panelTab" />
       <RechargePanel v-if="panel === 'recharge'" v-model="panelVisible" />
@@ -55,7 +60,7 @@
 import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ArrowDown, Bell, ChatDotRound, Tickets } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowLeft, ArrowRight, Bell, ChatDotRound, Tickets } from '@element-plus/icons-vue'
 import { getInfo, getToken, isAuthFailure, logout } from '../auth.js'
 import { portalKey } from '../utils/portal.js'
 import { createOrderFirstPage } from '../utils/orderFirstPage.js'
@@ -85,7 +90,11 @@ const realNameStatus = ref('')
 const panel = ref('')
 const panelTab = ref('')
 const panelVisible = ref(false)
+const messageTarget = shallowRef(null)
+let messageOpenRequest = 0
 const workspace = ref(null)
+const railCollapsed = ref(false)
+const railToggleLabel = computed(() => railCollapsed.value ? '展开侧目录' : '收起侧目录')
 const displayName = computed(() => user.value?.nickname || user.value?.userName || '用户')
 const canCreate = computed(() => user.value?.authorCapability === true)
 const basePath = '/works'
@@ -96,9 +105,10 @@ const onHome = computed(() => route.path === '/')
 // 常规工作台（剧本列表/详情）才挂常驻目录；Studio、AI 起稿、蓝图确认整屏编辑，任务广场与首页也不挂。
 const showRail = computed(() => onWorks.value && !route.meta.editor)
 const activeModule = computed(() => {
+  if (route.path.startsWith('/works/videos')) return 'videos'
   if (route.params.id) return 'scripts'
   const module = String(route.query.module || 'scripts')
-  return ['scripts', 'videos', 'copyright', 'finance', 'orders', 'inbox'].includes(module) ? module : 'scripts'
+  return ['scripts', 'videos', 'copyright', 'finance', 'orders'].includes(module) ? module : 'scripts'
 })
 const canWarmOrders = computed(() => !pending.value && user.value && showRail.value && activeModule.value !== 'orders')
 watch([canWarmOrders, orderPageSize], ([ready, size], _, onCleanup) => {
@@ -133,7 +143,7 @@ function goWorksModule(module, tab = '', extra = {}) {
 function openPanel(name, tab, keyword = '') {
   if (name === 'messages') return openMessages()
   if (name === 'cooperation') {
-    if (tab === 'session') return goWorksModule('inbox', 'session')
+    if (tab === 'session') return openTradeSession()
     const valid = ['order', 'contract', 'inquiry'].includes(tab) ? tab : 'order'
     return goWorksModule('orders', valid, keyword ? { q: keyword } : {})
   }
@@ -144,10 +154,39 @@ function openPanel(name, tab, keyword = '') {
   if (name === 'seal') return goWorksModule('orders', 'seal')
   panelVisible.value = false; panel.value = name; panelTab.value = tab || ''; panelVisible.value = true
 }
-function openMessages() {
+function openMessages(target = null) {
+  ++messageOpenRequest
+  messageTarget.value = target
   panel.value = 'messages'
   panelVisible.value = true
 }
+function openTradeSession(sessionId) {
+  openMessages({ section: 'session', sessionId: String(sessionId || '') })
+}
+async function openDemandChat(demandId) {
+  const request = ++messageOpenRequest
+  const source = route.fullPath
+  try {
+    const session = await api.value.demandChatSession(demandId)
+    if (request !== messageOpenRequest || route.fullPath !== source) return
+    if (!session?.sessionId) throw new Error('任务会话暂时无法打开')
+    openMessages({ section: 'session', sessionId: String(session.sessionId), demand: true })
+  } catch (failure) {
+    if (request === messageOpenRequest && route.fullPath === source) await handleError(failure)
+  }
+}
+// 旧消息链接回到工作台，按原分类或会话打开抽屉。
+watch([() => route.fullPath, pending], async ([source, loading]) => {
+  if (loading || !user.value || error.value || route.path !== basePath) return
+  const { module, tab, sessionId, ...query } = route.query
+  if (module !== 'inbox' && !(module === 'orders' && tab === 'session')) return
+  const request = ++messageOpenRequest
+  const id = tab === 'session' && typeof sessionId === 'string' && /^\d+$/.test(sessionId) ? sessionId : ''
+  const session = id ? await api.value.getSessionDetail(id).catch(() => null) : null
+  if (request !== messageOpenRequest || route.fullPath !== source) return
+  openMessages({ section: tab || 'all', sessionId: id, demand: session?.sessionType === 'DEMAND' })
+  await router.replace({ path: basePath, query, hash: route.hash })
+})
 async function openDeliveryByOrder(orderId) {
   if (!orderId) return
   panelVisible.value = false
@@ -205,7 +244,7 @@ async function accountCommand(command) {
   catch { ElMessage.warning('服务端退出未成功，已清理本地登录状态') }
   finally { user.value = null; panelVisible.value = false; await router.replace('/login'); leaving.value = false }
 }
-provide(portalKey, { api, user, canCreate, basePath, openPanel, openDeliveryByOrder, openRightsLanding, goWork, goWorks, goWorksModule, goHome, goMine, goDemand, goDemandDetail, handleError, refreshUnread, tradeUnread, orderFirstPage })
+provide(portalKey, { api, user, canCreate, basePath, openPanel, openDemandChat, openTradeSession, openDeliveryByOrder, openRightsLanding, goWork, goWorks, goWorksModule, goHome, goMine, goDemand, goDemandDetail, handleError, refreshUnread, unread, tradeUnread, orderFirstPage })
 async function refreshRealName() { try { realNameStatus.value = (await api.value.getRealName())?.status || '' } catch (failure) { if (isAuthFailure(failure)) await handleError(failure) } }
 onMounted(load)
 

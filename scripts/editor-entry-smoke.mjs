@@ -125,7 +125,7 @@ try {
     await page.getByRole('button', { name: '创作与上传', exact: true }).click()
     await page.getByRole('dialog').getByRole('button', { name: /自己编辑/ }).click()
     await page.getByRole('dialog').getByLabel('书名', { exact: true }).fill('会被丢弃的书名')
-    await page.getByRole('dialog').getByRole('button', { name: '← 返回选择' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: '返回选择' }).click()
     await page.getByRole('dialog').getByRole('button', { name: /AI 起稿/ }).waitFor()
     await page.getByRole('dialog').getByRole('button', { name: '关闭此对话框', exact: true }).click()
     await page.getByRole('button', { name: '创作与上传', exact: true }).click()
@@ -154,7 +154,7 @@ try {
   await check('/works/create?entry=import 打开导入表单并清理 URL', async () => {
     await page.goto(base + '/works/create?entry=import')
     await page.waitForURL(base + '/works')
-    await page.getByRole('dialog').getByRole('button', { name: '← 返回选择' }).waitFor()
+    await page.getByRole('dialog').getByRole('button', { name: '返回选择' }).waitFor()
     assert.equal(await page.locator('.start-upload input[type="file"]').count(), 1)
     await page.getByRole('dialog').getByRole('button', { name: '关闭此对话框', exact: true }).click()
   })

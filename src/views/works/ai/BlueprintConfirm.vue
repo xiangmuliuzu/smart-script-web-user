@@ -3,10 +3,10 @@
     <div class="page">
       <div class="blueprint">
         <header class="blueprint-head">
-          <button class="back" type="button" @click="backToSetup">← 返回设定</button>
+          <button type="button" class="back-icon-btn" aria-label="返回设定" title="返回设定" @click="backToSetup"><el-icon aria-hidden="true"><Back /></el-icon></button>
           <span class="line" aria-hidden="true"></span><button type="button" class="step-btn" :disabled="busy || Boolean(regenerating)" @click="backToSetup">作品设定</button>
           <span class="line" aria-hidden="true"></span><button type="button" class="step-btn active" aria-current="step">资料确认</button>
-          <span class="line" aria-hidden="true"></span><button type="button" class="step-btn" :disabled="busy || Boolean(regenerating)" @click="goStudioStep">工作台</button>
+          <span class="line" aria-hidden="true"></span><button type="button" class="step-btn" :disabled="!canOpenStudio" @click="goStudioStep">工作台</button>
           <span class="grow"></span>
           <button class="btn quiet" type="button" :disabled="busy || Boolean(regenerating) || !hasDraft" @click="confirm(false)">跳过查看，直接进入工作台</button>
         </header>
@@ -26,7 +26,7 @@
         <section v-else-if="!hasDraft" class="blue-empty-block">
           <h2>没有可确认的作品资料</h2>
           <button v-if="sessionId" class="btn quiet" type="button" @click="load">重新读取</button>
-          <button class="btn" type="button" @click="backToSetup">返回作品设定</button>
+          <button type="button" class="back-icon-btn" aria-label="返回作品设定" title="返回作品设定" @click="backToSetup"><el-icon aria-hidden="true"><Back /></el-icon></button>
         </section>
 
         <div v-else class="blueprint-grid" :aria-busy="regenerating">
@@ -146,13 +146,14 @@
   </section>
 </template>
 <script setup>
+import { Back } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { usePortal } from '../../../utils/portal.js'
 import { quotaTip } from '../../../utils/creator.js'
 import { normalizeBlueprint } from '../../../utils/blueprint.js'
-import { clearDraft, readBlueprint, stashDraft, takeDraft } from '../../../composables/useBlueprint.js'
+import { clearDraft, readBlueprint, takeDraft } from '../../../composables/useBlueprint.js'
 import BlueprintDetailModal from '../../../components/blueprint/BlueprintDetailModal.vue'
 import CharacterAvatar from '../../../components/blueprint/CharacterAvatar.vue'
 import '../../../assets/styles/studio.css'
@@ -175,6 +176,7 @@ const modalOpen = ref(false)
 const modalKind = ref('story')
 const modalKey = ref('')
 const createdWorkId = ref(null)
+const canOpenStudio = computed(() => !loading.value && !busy.value && !regenerating.value && Boolean(createdWorkId.value))
 const quota = ref(null)
 // 起稿后一键生成整季：上限 50 集（后端同口径），默认取作品资料里的计划集数。
 const maxBatch = 50
@@ -213,19 +215,11 @@ function personRows(character) {
 }
 
 function backToSetup() {
-  // 刷新后内存表单已丢失：sessionStorage 里还能找到同会话且带表单的快照时，不覆盖它。
-  const stored = takeDraft()
-  const draftSetup = stored?.setup && String(stored.sessionId ?? '') === sessionId.value ? stored.setup : null
-  if (!draftSetup) stashDraft({ sessionId: sessionId.value, workId: createdWorkId.value || undefined })
   router.replace({ path: '/works/create/ai', query: sessionId.value ? { sessionId: sessionId.value } : {} })
 }
 
-/** 顶部「工作台」步骤：已创建直接进入；有草稿则确认创建；否则回工作台列表。 */
 function goStudioStep() {
-  if (busy.value || regenerating.value) return
-  if (createdWorkId.value) return router.push(`/works/${createdWorkId.value}/studio`)
-  if (hasDraft.value) return confirm(true)
-  router.push('/works')
+  if (canOpenStudio.value) return router.push(`/works/${createdWorkId.value}/studio`)
 }
 
 // AI 生图结果写回资料卡，并即时存入远端 blueprint 会话，刷新/换端后从服务器取回。

@@ -3,17 +3,17 @@
     <div class="page">
       <div class="ai-page">
         <header class="ai-head">
-          <button class="ai-back" type="button" @click="goWorks">← 返回工作台</button>
+          <button type="button" class="back-icon-btn" aria-label="返回工作台" title="返回工作台" @click="goWorks"><el-icon aria-hidden="true"><Back /></el-icon></button>
           <div class="ai-head-copy">
             <h1>创作 · AI 起稿</h1>
             <p>先确定作品设定，再让 AI 生成可逐项确认的作品资料。</p>
           </div>
           <ol class="steps" aria-label="创作步骤">
-            <li><button type="button" class="step-btn active" aria-current="step" @click="goStep('setup')">一 作品设定</button></li>
+            <li><button type="button" class="step-btn active" aria-current="step">一 作品设定</button></li>
             <li aria-hidden="true"><i></i></li>
-            <li><button type="button" class="step-btn" :disabled="formLocked" @click="goStep('blueprint')">二 资料确认</button></li>
+            <li><button type="button" class="step-btn" :disabled="!canOpenBlueprint" @click="goBlueprintStep">二 资料确认</button></li>
             <li aria-hidden="true"><i></i></li>
-            <li><button type="button" class="step-btn" :disabled="formLocked" @click="goStep('studio')">三 进入工作台</button></li>
+            <li><button type="button" class="step-btn" :disabled="!canOpenStudio" @click="goStudioStep">三 进入工作台</button></li>
           </ol>
         </header>
 
@@ -107,6 +107,7 @@
   </section>
 </template>
 <script setup>
+import { Back } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -132,8 +133,10 @@ const job = ref(null)
 const generationId = computed(() => /^\d+$/.test(String(route.query.generation ?? '')) ? String(route.query.generation) : '')
 const generating = computed(() => submitting.value || job.value?.status === 'generating')
 const formLocked = computed(() => generating.value || checkingJob.value)
-const currentSessionId = ref('')
-const confirmedWorkId = ref(null)
+const currentSessionId = computed(() => /^\d+$/.test(String(route.query.sessionId ?? '')) ? String(route.query.sessionId) : '')
+const reachedSession = ref(null)
+const canOpenBlueprint = computed(() => !formLocked.value && Boolean(reachedSession.value))
+const canOpenStudio = computed(() => canOpenBlueprint.value && Boolean(reachedSession.value?.workId))
 const error = ref('')
 const quota = ref(null)
 const skills = ref([])
@@ -287,31 +290,39 @@ async function pollJob(id, version) {
   }
 }
 
-/** 顶部步骤条：当前步骤不跳转；其余步骤先保留表单，再切到对应页面。 */
-function goStep(step) {
-  if (formLocked.value || step === 'setup') return
-  const payload = { setup: { ...setup } }
-  if (currentSessionId.value) payload.sessionId = currentSessionId.value
-  if (confirmedWorkId.value) payload.workId = confirmedWorkId.value
-  stashDraft(payload)
-  if (step === 'blueprint') {
-    return router.push({ path: '/works/create/ai/blueprint', query: currentSessionId.value ? { sessionId: currentSessionId.value } : {} })
-  }
-  return router.push(confirmedWorkId.value ? `/works/${confirmedWorkId.value}/studio` : '/works')
+function goBlueprintStep() {
+  if (!canOpenBlueprint.value) return
+  const sessionId = currentSessionId.value
+  stashDraft({ sessionId, setup: { ...setup } })
+  return router.push({ path: '/works/create/ai/blueprint', query: { sessionId } })
+}
+
+function goStudioStep() {
+  if (canOpenStudio.value) return router.push(`/works/${reachedSession.value.workId}/studio`)
 }
 
 onMounted(() => {
   const stored = takeDraft()
-  const querySessionId = /^\d+$/.test(String(route.query.sessionId ?? '')) ? String(route.query.sessionId) : ''
-  const storedSessionId = stored?.sessionId == null ? '' : String(stored.sessionId)
-  currentSessionId.value = querySessionId || storedSessionId
-  if (stored?.setup && (!querySessionId || storedSessionId === querySessionId)) Object.assign(setup, stored.setup)
-  if (stored?.workId && (!querySessionId || storedSessionId === querySessionId)) confirmedWorkId.value = stored.workId
+  if (stored?.setup && currentSessionId.value && String(stored.sessionId) === currentSessionId.value) Object.assign(setup, stored.setup)
   loadQuota(); loadSkills(); loadModels(); loadHistory()
   window.addEventListener('recharge-success', loadQuota)
   refreshJob(generationId.value)
 })
 watch(generationId, refreshJob)
+watch(currentSessionId, async (id, _, onCleanup) => {
+  reachedSession.value = null
+  if (!id) return
+  let active = true
+  onCleanup(() => { active = false })
+  try {
+    const result = await api.value.getBlueprint(id)
+    if (active && result?.blueprint && ['draft', 'confirmed'].includes(result.status)) {
+      reachedSession.value = { workId: result.status === 'confirmed' ? result.workId : null }
+    }
+  } catch (failure) {
+    if (active && isAuthFailure(failure)) await handleError(failure)
+  }
+}, { immediate: true })
 onBeforeUnmount(() => {
   mounted = false
   ++jobVersion

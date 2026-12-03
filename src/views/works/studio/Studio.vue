@@ -3,7 +3,7 @@
     <LoadState v-if="loading" pending loading-text="正在打开作品…" />
     <div v-else-if="loadError" class="page">
       <LoadState :error="loadError" :retry="load" />
-      <div class="row-actions"><button class="btn quiet" type="button" @click="goWorks">← 返回工作台</button></div>
+      <div class="row-actions"><button type="button" class="back-icon-btn" aria-label="返回工作台" title="返回工作台" @click="goWorks"><el-icon aria-hidden="true"><Back /></el-icon></button></div>
     </div>
     <section
       v-else
@@ -188,6 +188,7 @@
   </section>
 </template>
 <script setup>
+import { Back } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'

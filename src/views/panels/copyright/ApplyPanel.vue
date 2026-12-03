@@ -7,7 +7,7 @@
       <input v-model.trim="workName" class="toolbar-control" type="search" aria-label="搜索版权申请" placeholder="按作品名搜索" :disabled="pending" @keydown.enter.prevent="reload" />
       <button class="btn quiet sm toolbar-btn" type="button" :disabled="pending" @click="reload">查询</button>
       <template #actions>
-        <button class="btn sm" type="button" :disabled="busy" @click="openCreate">发起申请</button>
+        <button class="btn sm apply-create-button" type="button" :disabled="busy" @click="openCreate">发起申请</button>
       </template>
     </RightsFilters>
 
@@ -890,6 +890,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.apply-create-button { min-height: 32px; }
 .apply-panel .sub-head.sub { align-items: center; margin: 18px 0 12px; border-bottom: 0; padding-bottom: 0; }
 .apply-panel .sub-head.sub h3 { margin: 0; flex: 1; font-size: 15px; }
 
