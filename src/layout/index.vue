@@ -14,6 +14,12 @@
           <button v-if="onDemand" type="button" class="topbar-link" @click="goMine"><el-icon aria-hidden="true"><Tickets /></el-icon><span>我的任务</span></button>
           <button type="button" class="icon-btn" aria-label="会话消息" aria-haspopup="dialog" title="会话消息" @click="openMessages()"><el-icon aria-hidden="true"><Bell /></el-icon><span v-if="messageUnread" class="badge">{{ messageUnread > 99 ? '99+' : messageUnread }}</span></button>
           <button type="button" class="icon-btn" aria-label="平台客服" title="平台客服" @click="openPanel('chat')"><el-icon aria-hidden="true"><ChatDotRound /></el-icon><span v-if="chatUnread" class="badge">{{ chatUnread > 99 ? '99+' : chatUnread }}</span></button>
+          <div class="credit-box" role="group" aria-label="积分与充值">
+            <button class="credit-balance" type="button" aria-label="查看积分并充值" @click="openPanel('recharge')">
+              <span>积分</span><b>{{ balanceText }}</b>
+            </button>
+            <button class="credit-recharge" type="button" @click="openPanel('recharge')">充值</button>
+          </div>
           <el-dropdown trigger="click" @command="accountCommand">
             <button class="avatar-btn" aria-label="账号菜单"><el-avatar class="avatar" :size="28" :src="avatarUrl(user.avatar)" :alt="displayName + '的头像'">{{ displayName.slice(0, 1) }}</el-avatar><em>{{ displayName }}</em><el-icon><ArrowDown /></el-icon></button>
             <template #dropdown><el-dropdown-menu class="portal-menu"><div class="who"><b>{{ displayName }}</b><span>{{ user.userName || '平台用户' }}</span></div><el-dropdown-item command="profile">个人资料</el-dropdown-item><el-dropdown-item command="feedback">意见反馈</el-dropdown-item><el-dropdown-item command="logout" divided :disabled="leaving">退出登录</el-dropdown-item></el-dropdown-menu></template>
@@ -53,6 +59,7 @@
       <PlatformChatPanel v-if="panel === 'chat'" v-model="panelVisible" />
       <AccountPanel v-if="panel === 'account'" v-model="panelVisible" :initial-tab="panelTab" />
       <RechargePanel v-if="panel === 'recharge'" v-model="panelVisible" />
+      <AiProgressBall v-if="canCreate" />
     </template>
   </div>
 </template>
@@ -73,6 +80,7 @@ import MessagesPanel from '../views/panels/Messages.vue'
 import PlatformChatPanel from '../views/panels/PlatformChat.vue'
 import AccountPanel from '../views/panels/Account.vue'
 import RechargePanel from '../views/panels/Recharge.vue'
+import AiProgressBall from '../components/AiProgressBall.vue'
 const router = useRouter()
 const route = useRoute()
 const api = shallowRef(null)
@@ -87,6 +95,7 @@ const chatUnread = ref(0)
 const tradeUnread = ref(0)
 const messageUnread = computed(() => unread.value + tradeUnread.value)
 const realNameStatus = ref('')
+const balance = ref(null)
 const panel = ref('')
 const panelTab = ref('')
 const panelVisible = ref(false)
@@ -96,6 +105,7 @@ const workspace = ref(null)
 const railCollapsed = ref(false)
 const railToggleLabel = computed(() => railCollapsed.value ? '展开侧目录' : '收起侧目录')
 const displayName = computed(() => user.value?.nickname || user.value?.userName || '用户')
+const balanceText = computed(() => balance.value == null ? '—' : String(balance.value))
 const canCreate = computed(() => user.value?.authorCapability === true)
 const basePath = '/works'
 // 任务广场已提升为与工作台平级的顶级页签（/demand），不展示工作台左侧目录。
@@ -225,13 +235,19 @@ async function refreshUnread() {
   const authFailure = [messages, support, trade].find(result => result.status === 'rejected' && isAuthFailure(result.reason))
   if (authFailure) await handleError(authFailure.reason)
 }
+// 顶栏积分：充值成功或任意 AI 生成结束都会广播 points-changed，立即重拉余额。
+async function loadBalance() {
+  if (!api.value?.getAiQuota || !user.value?.userId) return
+  try { balance.value = (await api.value.getAiQuota(user.value.userId)).available }
+  catch { balance.value = null }
+}
 async function load() {
   orderFirstPage.clear()
   pending.value = true; error.value = ''; user.value = null
   try {
     const info = await getInfo(); user.value = info.user; api.value = await import('../api/creator.js')
     pending.value = false
-    await Promise.allSettled([refreshUnread(), refreshRealName()])
+    await Promise.allSettled([refreshUnread(), refreshRealName(), loadBalance()])
   } catch (failure) { if (isAuthFailure(failure)) await handleError(failure); else error.value = failure.message || '暂时无法确认登录状态' }
   finally { pending.value = false }
 }
@@ -262,6 +278,8 @@ function applyUnreadCadence() {
 onMounted(() => {
   connectRealtime()
   applyUnreadCadence()
+  window.addEventListener('recharge-success', loadBalance)
+  window.addEventListener('points-changed', loadBalance)
   realtimeOff = [
     onRealtime('connected', applyUnreadCadence),
     onRealtime('disconnected', applyUnreadCadence),
@@ -271,9 +289,55 @@ onMounted(() => {
   ]
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('recharge-success', loadBalance)
+  window.removeEventListener('points-changed', loadBalance)
   realtimeOff.forEach(off => off())
   realtimeOff = []
   clearInterval(unreadTimer)
   disconnectRealtime()
 })
 </script>
+<style scoped>
+.credit-box {
+  display: flex;
+  align-items: stretch;
+  margin: 0 2px;
+  border: 1px solid #d8c9a8;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #fffaf0;
+  flex: none;
+}
+.credit-balance {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.credit-balance span { color: #8a6a35; }
+.credit-balance b {
+  color: #7a4f0d;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.credit-recharge {
+  padding: 0 12px;
+  border: 0;
+  border-left: 1px solid #d8c9a8;
+  background: var(--indigo);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.credit-recharge:hover { background: #274f70; }
+@media (max-width: 1180px) {
+  .credit-balance { padding: 4px 8px; font-size: 12px; }
+  .credit-recharge { padding: 0 9px; font-size: 12px; }
+}
+</style>

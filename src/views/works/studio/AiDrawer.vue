@@ -55,7 +55,11 @@
             <div class="rh">结果预览</div>
             生成结果会先显示在这里，确认后再{{ mode === 'text' ? '插入正文' : '应用到分镜页' }}，不会直接覆盖你的内容。
           </div>
-          <p v-if="quotaText" class="notice-line">{{ quotaText }}</p>
+          <div v-if="quota != null" class="ai-quota">
+            <span>剩余积分</span><b>{{ quota }}</b>
+            <small>按实际 token 扣减</small>
+            <button class="btn quiet sm" type="button" @click="emit('recharge')">充值</button>
+          </div>
         </template>
       </div>
     </div>
@@ -77,10 +81,10 @@ const props = defineProps({
   prevChapter: { type: String, default: '' },
   chapterNo: { type: Number, default: 1 },
   canEdit: Boolean,
-  quotaText: { type: String, default: '' },
+  quota: { type: Number, default: null },
   currentContent: { type: String, default: '' }
 })
-const emit = defineEmits(['update:modelValue', 'apply'])
+const emit = defineEmits(['update:modelValue', 'apply', 'used', 'recharge'])
 const { api } = usePortal()
 
 const refs = ref({ work: true, summary: true, prev: false })
@@ -169,6 +173,7 @@ async function generate() {
       : (failure.message || 'AI 生成失败，请稍后重试')
   } finally {
     generating.value = false
+    emit('used')
   }
 }
 

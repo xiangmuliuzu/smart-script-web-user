@@ -491,6 +491,14 @@
 .v3-scope .ai-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .v3-scope .typing { color: var(--ink-3); font-size: 12px; }
 .v3-scope .ai-panel .notice-line { margin: 10px 0 0; color: var(--ink-3); font-size: 10.5px; line-height: 1.7; }
+.v3-scope .ai-quota {
+  display: flex; align-items: baseline; gap: 7px; margin-top: 12px; padding: 10px 12px;
+  border: 1px solid var(--rule-2); border-left: 3px solid var(--indigo); background: #fcfbf8;
+}
+.v3-scope .ai-quota span { color: var(--ink-3); font-size: 11px; }
+.v3-scope .ai-quota b { color: var(--indigo); font-family: var(--serif); font-size: 19px; line-height: 1; font-variant-numeric: tabular-nums; }
+.v3-scope .ai-quota small { color: var(--ink-3); font-size: 10.5px; }
+.v3-scope .ai-quota .btn { margin-left: auto; }
 
 /* ── 资料详情弹窗（Teleport 到 body，独立命名空间）── */
 .modal-mask { position: fixed; inset: 0; z-index: 2200; display: none; align-items: center; justify-content: center; padding: 24px; background: rgb(23 30 38 / 44%); }

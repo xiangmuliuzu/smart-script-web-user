@@ -5,7 +5,13 @@
         <header class="ai-head">
           <button type="button" class="back-icon-btn" aria-label="返回工作台" title="返回工作台" @click="goWorks"><el-icon aria-hidden="true"><Back /></el-icon></button>
           <div class="ai-head-copy">
-            <h1>创作 · AI 起稿</h1>
+            <div class="ai-title-row">
+              <h1>创作 · AI 起稿</h1>
+              <div class="ai-credit">
+                <span>积分</span><b>{{ quota === null ? '—' : quota }}</b>
+                <button type="button" @click="openRecharge">充值</button>
+              </div>
+            </div>
             <p>先确定作品设定，再让 AI 生成可逐项确认的作品资料。</p>
           </div>
           <ol class="steps" aria-label="创作步骤">
@@ -38,6 +44,13 @@
                   <option value="">请选择题材</option>
                   <option v-for="genre in genres" :key="genre" :value="genre">{{ genre }}</option>
                 </select>
+              </label>
+              <label class="reg-row">
+                <span class="reg-key">计划集数</span>
+                <div class="reg-inline">
+                  <input v-model.number="setup.episodes" type="number" min="1" max="50" step="1" aria-label="计划集数" :disabled="generating" />
+                  <span class="reg-hint">全季结束集数，1–50；不是本次生成数量</span>
+                </div>
               </label>
               <label class="reg-row">
                 <span class="reg-key">你的要求</span>
@@ -126,8 +139,8 @@ const router = useRouter()
 const route = useRoute()
 
 const genres = ['都市悬疑', '都市情感', '玄幻冒险', '古装权谋', '科幻未来', '青春校园']
-// 计划集数与单集时长不再由作者填写：后端 BlueprintService.setup() 在缺省时按 12 集 / 2 分钟兜底。
-const setup = reactive({ title: '', idea: '', genre: '都市悬疑', prompt: '', skillId: '', model: '' })
+// 计划集数＝全季结束集数，由作者在作品设定里确定；单集时长仍按 2 分钟兜底。
+const setup = reactive({ title: '', idea: '', genre: '都市悬疑', episodes: 12, prompt: '', skillId: '', model: '' })
 const advanced = ref(false)
 const submitting = ref(false)
 const checkingJob = ref(false)
@@ -215,6 +228,8 @@ function validate() {
   const idea = setup.idea.trim()
   if (idea.length < 10) return '故事灵感请至少写 10 个字'
   if (idea.length > 2000) return '故事灵感最多 2000 字'
+  const episodes = Number(setup.episodes)
+  if (!Number.isInteger(episodes) || episodes < 1 || episodes > 50) return '计划集数请填写 1–50 的整数'
   return ''
 }
 
@@ -232,6 +247,7 @@ async function generate() {
       title: setup.title.trim(),
       inspiration: setup.idea.trim(),
       genre: setup.genre,
+      episodes: Number(setup.episodes),
       prompt: setup.prompt.trim(),
       skillId: setup.skillId || undefined,
       model: setup.model || undefined,
@@ -249,6 +265,7 @@ async function generate() {
     if (isAuthFailure(failure)) await handleError(failure)
   } finally {
     submitting.value = false
+    window.dispatchEvent(new CustomEvent('points-changed'))
   }
 }
 
@@ -315,6 +332,7 @@ onMounted(() => {
   if (stored?.setup && currentSessionId.value && String(stored.sessionId) === currentSessionId.value) Object.assign(setup, stored.setup)
   loadQuota(); loadSkills(); loadModels()
   window.addEventListener('recharge-success', loadQuota)
+  window.addEventListener('points-changed', loadQuota)
   refreshJob(generationId.value)
 })
 watch(generationId, refreshJob)
@@ -337,6 +355,7 @@ onBeforeUnmount(() => {
   ++jobVersion
   clearTimeout(jobTimer)
   window.removeEventListener('recharge-success', loadQuota)
+  window.removeEventListener('points-changed', loadQuota)
 })
 </script>
 <style scoped>
@@ -346,6 +365,37 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .progress-stage .spinner { animation: none; }
 }
+.ai-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.ai-credit {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid #d8c9a8;
+  border-radius: 4px;
+  background: #fffaf0;
+  overflow: hidden;
+}
+.ai-credit span { padding-left: 10px; color: #8a6a35; font-size: 12px; }
+.ai-credit b { color: #7a4f0d; font-size: 16px; font-variant-numeric: tabular-nums; }
+.ai-credit button {
+  align-self: stretch;
+  margin-left: 4px;
+  padding: 4px 12px;
+  border: 0;
+  border-left: 1px solid #d8c9a8;
+  background: var(--indigo);
+  color: #fff;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ai-credit button:hover { background: #274f70; }
 .usage-list { list-style: none; margin: 0; padding: 0; }
 .usage-list li { padding: 11px 0; border-bottom: 1px solid var(--rule); font-size: 12.5px; }
 .usage-list li b { display: block; margin: 3px 0; font-family: var(--serif); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }

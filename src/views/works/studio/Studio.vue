@@ -170,8 +170,10 @@
           :chapter-no="chapterNo"
           :can-edit="editable"
           :current-content="currentChapter?.plainText || ''"
-          :quota-text="quotaText"
+          :quota="quota"
           @apply="applyAi"
+          @used="onAiUsed"
+          @recharge="openPanel?.('recharge')"
         />
       </section>
     </section>
@@ -360,7 +362,6 @@ const currentStoryboard = computed(() => storyboards.value.find(board => boardMa
 const activeTabForAi = computed(() => tab.value === 'text' || tab.value === 'storyboard')
 const aiMode = computed(() => tab.value === 'storyboard' ? 'storyboard' : 'text')
 const aiAvailable = computed(() => isChapterView.value && activeTabForAi.value && Boolean(currentChapter.value))
-const quotaText = computed(() => quota.value == null ? '' : `本次生成按实际 token 扣积分（剩余 ${quota.value}）`)
 const anyDirty = computed(() => dirty.summary || dirty.text || dirty.storyboard)
 const genRunning = computed(() => Boolean(genJob.value) && ['queued', 'running'].includes(genJob.value.status))
 const genResumable = computed(() => Boolean(genJob.value) && genJob.value.status === 'paused')
@@ -587,6 +588,11 @@ async function loadWorks() {
 async function loadQuota() {
   if (!api.value?.getAiQuota || !user.value?.userId) return
   try { quota.value = (await api.value.getAiQuota(user.value.userId)).available } catch { quota.value = null }
+}
+// AI 抽屉每完成一次生成就重拉余额，顶栏与抽屉同步刷新。
+function onAiUsed() {
+  loadQuota()
+  window.dispatchEvent(new CustomEvent('points-changed'))
 }
 
 /* ───────── 批量生成进度（后台队列） ───────── */
@@ -1194,6 +1200,7 @@ onMounted(() => {
   load()
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('beforeunload', onBeforeUnload)
+  window.addEventListener('recharge-success', loadQuota)
   startAutoSave()
 })
 
@@ -1202,6 +1209,7 @@ onBeforeUnmount(() => {
   stopGenPolling()
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('beforeunload', onBeforeUnload)
+  window.removeEventListener('recharge-success', loadQuota)
 })
 </script>
 <style scoped>

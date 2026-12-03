@@ -157,6 +157,8 @@ export const generate = (type, form) => data('/api/v1/content/ai/' + type, { met
 const genBase = id => '/api/v1/content/works/' + encodeURIComponent(id) + '/gen-jobs'
 export const createGenJob = (workId, body) => data(genBase(workId), { method: 'POST', body })
 export const getLatestGenJob = workId => data(genBase(workId) + '/latest')
+// 当前用户跨作品最近一条生成中/暂停任务，供登录后全局悬浮球轮询。
+export const getActiveGenJob = () => data('/api/v1/content/gen-jobs/active')
 export const getGenJob = (workId, jobId) => data(genBase(workId) + '/' + encodeURIComponent(jobId))
 export const resumeGenJob = (workId, jobId) => data(genBase(workId) + '/' + encodeURIComponent(jobId) + '/resume', { method: 'POST' })
 export const cancelGenJob = (workId, jobId) => data(genBase(workId) + '/' + encodeURIComponent(jobId) + '/cancel', { method: 'POST' })

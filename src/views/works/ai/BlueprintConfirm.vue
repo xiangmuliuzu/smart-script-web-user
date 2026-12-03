@@ -363,6 +363,7 @@ async function confirmBatch() {
     busyStep.value = `正在生成 ${count} 集事件卡…`
     const progress = await api.value.kickoffGenJob(workId, { episodes: count })
     if (!progress?.jobId) throw new Error('提交响应缺少任务编号')
+    window.dispatchEvent(new Event('gen-jobs-changed'))
     clearDraft()
     ElMessage.success(`已提交 ${progress.total || count} 集，AI 正在后台逐集生成`)
     await router.replace({
