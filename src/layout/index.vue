@@ -96,6 +96,7 @@ const onHome = computed(() => route.path === '/')
 // 常规工作台（剧本列表/详情）才挂常驻目录；Studio、AI 起稿、蓝图确认整屏编辑，任务广场与首页也不挂。
 const showRail = computed(() => onWorks.value && !route.meta.editor)
 const activeModule = computed(() => {
+  if (route.path.startsWith('/works/videos')) return 'videos'
   if (route.params.id) return 'scripts'
   const module = String(route.query.module || 'scripts')
   return ['scripts', 'videos', 'copyright', 'finance', 'orders', 'inbox'].includes(module) ? module : 'scripts'

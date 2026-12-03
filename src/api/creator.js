@@ -468,3 +468,24 @@ export const demandExtendHistory = demandId => data(demandPath(demandId) + '/ext
 export const claimDemand = demandId => data(demandPath(demandId) + '/claim', { method: 'POST' })
 // 任务会话（创作者发起不带 targetUserId），返回会话 VO；后续收发与聊天列表沿用合作抽屉的会话能力
 export const demandChatSession = demandId => data(demandPath(demandId) + '/chat/session', { method: 'POST' })
+
+// ──── 视频（选单个分镜生成一条视频 → 提交审核 → 发布/下架） ────
+// 同一作品的视频在合集里展示，合集只是分组，不参与审核与发布。
+const videoBase = '/api/v1/content/videos'
+const videoCollectionBase = '/api/v1/content/video-collections'
+const videoPath = id => videoBase + '/' + encodeURIComponent(id)
+export const listVideos = async params => asList(await data(videoBase + qs({ keyword: params?.keyword, status: params?.status })))
+export const listVideoCollections = async params => asList(await data(videoCollectionBase + qs({ keyword: params?.keyword, status: params?.status })))
+export const getVideoCollection = workId => data(videoCollectionBase + '/' + encodeURIComponent(workId))
+export const getVideoStats = () => data(videoBase + '/stats')
+export const createVideo = form => data(videoBase, { method: 'POST', body: { storyboardId: form.storyboardId, title: form.title, summary: form.summary } })
+export const getVideo = id => data(videoPath(id))
+export const updateVideo = (id, form) => data(videoPath(id), { method: 'PUT', body: { title: form.title, summary: form.summary, coverUrl: form.coverUrl } })
+export const deleteVideo = id => data(videoPath(id), { method: 'DELETE' })
+export const syncVideo = id => data(videoPath(id) + '/sync', { method: 'POST' })
+export const submitVideoReview = id => data(videoPath(id) + '/submit-review', { method: 'POST' })
+export const publishVideo = id => data(videoPath(id) + '/publish', { method: 'POST' })
+export const offlineVideo = id => data(videoPath(id) + '/offline', { method: 'POST' })
+export const listVideoReviewRecords = async id => asList(await data(videoPath(id) + '/review-records'))
+// 视频资产：人物信息取作品角色库；物品信息走分镜台账（utils/video.js 的 ledgerLines）
+export const listWorkCharacters = async workId => asList(await data('/api/v1/content/works/' + encodeURIComponent(workId) + '/characters'))
