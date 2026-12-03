@@ -409,8 +409,7 @@ async function ensureFirstChapter(workId) {
       chapterId: existing?.chapterId || undefined,
       chapterNo: existing?.chapterId ? undefined : 1,
       chapterTitle: title,
-      // 已存在空章走更新分支：带上原正文，避免把已有内容清空。
-      content: existing?.content || '',
+      content: existing?.chapterId ? undefined : '',
       summary
     })
     // 后端更新章节返回 AppApiResponse<Void>（data 为 null），只有新建才一定有 chapterId。
@@ -433,7 +432,7 @@ async function ensureFirstChapter(workId) {
 }
 
 async function firstChapter(workId) {
-  const detail = await api.value.getWork(workId)
+  const detail = await api.value.getWork(workId, { includeChapterContent: false })
   return detail?.chapters?.find(chapter => Number(chapter.chapterNo) === 1) || null
 }
 

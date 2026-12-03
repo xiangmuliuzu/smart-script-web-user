@@ -30,10 +30,16 @@ try {
   const delayedSubmission = new Promise(resolve => { releaseSubmission = resolve })
   await context.route('**/dev-api/api/v1/**', async route => {
     const request = route.request()
-    const path = new URL(request.url()).pathname.replace('/dev-api/api/v1', '')
+    const url = new URL(request.url())
+    const path = url.pathname.replace('/dev-api/api/v1', '')
     const method = request.method()
     const body = request.postData() ? request.postDataJSON() : null
     calls.push({ path, method, body })
+    if (path === '/users/me/works' && url.searchParams.get('shelf') === 'true') {
+      fixture.blueprintJobs.splice(0, fixture.blueprintJobs.length, ...[...sessions.values()]
+        .filter(session => session.setup && session.status !== 'confirmed')
+        .map(session => ({ ...session, blueprintSessionId: session.sessionId, lastEditedAt: session.updatedAt })))
+    }
     if (path === '/content/ai/blueprint/jobs') {
       if (method === 'GET') return api(route, [...sessions.values()].filter(session => session.setup && session.status !== 'confirmed'))
       if (!body.sessionId) await delayedSubmission

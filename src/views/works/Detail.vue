@@ -166,7 +166,7 @@ async function loadReviews() {
 }
 async function load() {
   pending.value = true; error.value = ''
-  try { const detail = await api.value.getWork(route.params.id); work.value = detail.work; coverFailed.value = false; chapters.value = detail.chapters || []; latestReview.value = detail.latestReview; await Promise.all([loadReviews(), loadStoryboards()]) }
+  try { const detail = await api.value.getWork(route.params.id, { includeChapterContent: false }); work.value = detail.work; coverFailed.value = false; chapters.value = detail.chapters || []; latestReview.value = detail.latestReview; await Promise.all([loadReviews(), loadStoryboards()]) }
   catch (failure) { error.value = failure.message || '作品加载失败'; await handleError(failure) }
   finally { pending.value = false }
 }

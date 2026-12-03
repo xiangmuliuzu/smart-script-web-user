@@ -6,7 +6,7 @@ async function source(path) {
   return readFile(new URL(path, import.meta.url), 'utf8')
 }
 
-test('章节文本保存按钮只在右上角抽屉里出现，不再重复在底部', async () => {
+test('章节文本从右上角打开唯一的保存抽屉', async () => {
   const tabs = await source('../src/views/works/studio/ChapterTabs.vue')
   const textSection = tabs.split("tab === 'text'")[1].split("tab === 'storyboard'")[0]
   const saveCalls = textSection.match(/emit\('save', 'text'\)/g) || []
@@ -16,7 +16,7 @@ test('章节文本保存按钮只在右上角抽屉里出现，不再重复在�
   assert.match(textSection, /aria-controls="chapter-text-save-drawer"/)
   assert.match(textSection, /正文约 \{\{ textWords \}\} 字/)
   assert.match(textSection, /保存中…/)
-  assert.ok(!/row-actions[\s\S]*emit\('save', 'text'\)/.test(textSection), '底部不应再有保存按钮')
+  assert.match(textSection, /class="chapter-text-head"[\s\S]*class="save-drawer"[\s\S]*class="editor-wrap"/)
 })
 
 test('保存抽屉支持 Escape 与点击外部收起，并跟随正文脏状态', async () => {

@@ -14,10 +14,10 @@
       placeholder="写清本章从哪个动作接起、发生了什么、结尾留什么钩子；不超过 500 字。"
       @input="emit('update:summary', $event.target.value)"
     />
-    <div class="row-actions">
+    <div class="row-actions chapter-actions">
+      <span class="cost">{{ summaryWords }} / 500 字</span>
       <button class="btn light" type="button" :disabled="!canEdit || saving" @click="emit('save', 'summary')">{{ saving ? '保存中…' : '保存概要' }}</button>
       <button class="btn ghost" type="button" @click="emit('goto', 'text')">去写章节文本 →</button>
-      <span class="cost">{{ summaryWords }} / 500 字</span>
     </div>
   </section>
 
@@ -25,7 +25,7 @@
     <div class="chapter-text-head">
       <div class="chapter-text-copy">
         <h2>章节文本</h2>
-        <p class="muted">稿纸式编辑区，本章文本独立保存；可用右侧 AI 创作生成或改写。</p>
+        <p class="muted">稿纸式编辑区，本章文本独立保存；可用 AI 创作生成或改写。</p>
       </div>
       <div class="save-drawer-root">
         <button
@@ -80,11 +80,14 @@
         @ai-prompt-click="emit('ai-create')"
       />
     </div>
+    <div class="row-actions chapter-actions">
+      <slot name="ai-action" />
+    </div>
   </section>
 
   <section v-else-if="tab === 'storyboard'" class="paper fill" aria-label="本章分镜">
     <h2>章节分镜</h2>
-    <p class="muted">稿纸式分镜区，逐镜换行书写，本章分镜独立保存；可用右侧 AI 创作生成分镜。</p>
+    <p class="muted">稿纸式分镜区，逐镜换行书写，本章分镜独立保存；可用 AI 创作生成分镜。</p>
     <div class="toolbar" role="toolbar" aria-label="分镜工具">
       <button type="button" :disabled="!canEdit" @click="insertShot('特写')">特写</button>
       <button type="button" :disabled="!canEdit" @click="insertShot('中景')">中景</button>
@@ -112,9 +115,10 @@
         <p>02 中景｜主角抬头看向门外。｜固定机位</p>
       </div>
     </div>
-    <div class="row-actions">
-      <button class="btn light" type="button" :disabled="!canEdit || saving" @click="emit('save', 'storyboard')">{{ saving ? '保存中…' : '保存分镜' }}</button>
+    <div class="row-actions chapter-actions">
       <span class="cost">保存后同步到本章分镜目录，等待平台审核。</span>
+      <slot name="ai-action" />
+      <button class="btn light" type="button" :disabled="!canEdit || saving" @click="emit('save', 'storyboard')">{{ saving ? '保存中…' : '保存分镜' }}</button>
     </div>
   </section>
 

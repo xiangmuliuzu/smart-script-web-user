@@ -26,7 +26,7 @@
 
     <WorkPager v-if="!loadError && list.length" :page="pageNum" :page-count="pageCount" :disabled="pending" label="版权交割" @update:page="loadPage">
       <div class="worklist">
-        <CopyrightWorkCard v-for="item in list" :key="item.deliveryId" :title="item.workTitle || ('作品#' + item.workId)" :cover="worksForCovers.find(w => w.workId === item.workId)?.cover" :status="deliveryStatusLabel(item.status)">
+        <CopyrightWorkCard v-for="item in list" :key="item.deliveryId" :title="item.workTitle || ('作品#' + item.workId)" :cover="item.workCover || worksForCovers.find(w => w.workId === item.workId)?.cover" :status="deliveryStatusLabel(item.status)">
           <p class="cost">交割单号：{{ item.deliveryNo || ('#' + item.deliveryId) }}</p>
           <p class="cost">授权类型：{{ deliveryLicenseLabel(item.licenseType) }}</p>
           <p class="cost">金额：{{ moneyYuan(item.amount) }}</p>

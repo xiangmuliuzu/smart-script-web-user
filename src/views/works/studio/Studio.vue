@@ -15,6 +15,8 @@
         :work="work"
         :blueprint="workMeta"
         :works="works"
+        :more-works="moreWorks"
+        :loading-works="loadingWorks"
         :active-view="activeView"
         :editable="editable"
         :reviewing="reviewing"
@@ -27,6 +29,7 @@
         @navigate="navigate"
         @action="onAction"
         @switch-work="switchWork"
+        @more-works="loadWorks"
       />
 
       <StudioSubdir
@@ -64,14 +67,6 @@
                   :disabled="saving || creatingChapter || organizingMeta" @click="organizeChapterMeta">
                   {{ organizingMeta ? '正在整理…' : 'AI 整理本章资料' }}
                 </button>
-                <button
-                  v-if="aiAvailable"
-                  class="ai-trigger"
-                  :class="{ on: aiOpen }"
-                  type="button"
-                  :aria-pressed="aiOpen"
-                  @click="aiOpen = !aiOpen"
-                >✦ {{ aiOpen ? '收起 AI 创作' : '打开 AI 创作' }}</button>
               </div>
             </div>
           </header>
@@ -108,6 +103,16 @@
               @images="applyGenImages"
               @new-chapter="newChapter"
             />
+            <LoadState
+              v-else-if="currentChapter && tab === 'text' && !currentChapter.contentLoaded"
+              :pending="!currentChapter.contentError" :error="currentChapter.contentError"
+              :retry="() => loadChapterContent(currentChapter)" loading-text="正在加载章节正文…"
+            />
+            <LoadState
+              v-else-if="currentChapter?.chapterId && tab === 'storyboard' && !currentChapter.storyboardLoaded"
+              :pending="!currentChapter.storyboardError" :error="currentChapter.storyboardError"
+              :retry="() => loadChapterStoryboard(currentChapter)" loading-text="正在加载本章分镜…"
+            />
             <ChapterTabs
               v-else-if="currentChapter"
               :tab="tab"
@@ -126,7 +131,18 @@
               @open-modal="openModal"
               @view-work="navigate"
               @ai-create="openAiCreate"
-            />
+            >
+              <template #ai-action>
+                <button
+                  v-if="aiAvailable"
+                  class="ai-trigger"
+                  :class="{ on: aiOpen }"
+                  type="button"
+                  :aria-pressed="aiOpen"
+                  @click="aiOpen = !aiOpen"
+                >✦ {{ aiOpen ? '收起 AI 创作' : '打开 AI 创作' }}</button>
+              </template>
+            </ChapterTabs>
             <div v-else class="empty">
               <div>
                 <h3>还没有章节</h3>
@@ -192,6 +208,7 @@ import { Back } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { isAuthFailure } from '../../../auth.js'
 import { usePortal } from '../../../utils/portal.js'
 import { canEdit as canEditWork, dateText, quotaTip, sortWorksDesc } from '../../../utils/creator.js'
 import { documentText } from '../../../utils/document.js'
@@ -245,6 +262,9 @@ const loading = ref(true)
 const loadError = ref('')
 const work = ref(null)
 const works = ref([])
+const moreWorks = ref(false)
+const loadingWorks = ref(false)
+let worksPage = 0
 const chapters = ref([])
 const storyboards = ref([])
 const ledger = reactive({ storySummary: '', characters: '', relations: '', foreshadow: '', timeline: '', items: '', props: '', styleGuide: '', outline: '', threads: '', stateBoard: '' })
@@ -406,11 +426,11 @@ async function load() {
   try {
     const workId = Number(route.params.id)
     if (!Number.isSafeInteger(workId) || workId < 1) throw new Error('作品编号不正确')
-    const detail = await api.value.getWork(workId)
+    const detail = await api.value.getWork(workId, { includeChapterContent: false })
     work.value = detail?.work || null
     if (!work.value) throw new Error('作品不存在或已被删除')
     latestReview.value = detail?.latestReview || null
-    applyChapters(detail?.chapters || [])
+    applyChapters(detail)
     const [ledgerResult, storyboardResult, blueprintResult] = await Promise.allSettled([
       api.value.getWorkLedger ? api.value.getWorkLedger(workId) : Promise.resolve(null),
       api.value.listWorkStoryboards ? api.value.listWorkStoryboards(workId) : Promise.resolve([]),
@@ -437,7 +457,7 @@ async function load() {
     blueprintSeed.value = session?.blueprint || detail.blueprint || ledgerToBlueprint({ ...ledger, updateTime: work.value.updateTime })
     if (blueprintResult.status === 'rejected') ElMessage.warning('未能读取作品资料会话，可刷新工作台重试')
     applyRouteState()
-    restoreDraft()
+    await restoreDraft()
     loadWorks()
     loadQuota()
     initGenJob()
@@ -462,7 +482,8 @@ async function refreshChapterMeta() {
   }
 }
 
-function applyChapters(list) {
+function applyChapters(detail) {
+  const list = detail?.chapters
   chapters.value = (Array.isArray(list) ? list : []).map(chapter => ({
     ...chapter,
     chapterNo: Number(chapter.chapterNo) || 0,
@@ -470,10 +491,59 @@ function applyChapters(list) {
     chapterId: chapter.chapterId ?? null,
     summary: chapter.summary || '',
     content: chapter.content || '',
+    contentLoaded: detail.chapterContentIncluded !== false,
+    contentError: '',
     storyboardContent: '',
     plainText: documentText(chapter.content || '')
   })).sort((a, b) => a.chapterNo - b.chapterNo)
   mergeStoryboardsIntoChapters()
+}
+
+const chapterRequests = new WeakMap()
+const storyboardRequests = new WeakMap()
+function loadChapterContent(chapter) {
+  if (!chapter?.chapterId || chapter.contentLoaded) return Promise.resolve()
+  if (chapterRequests.has(chapter)) return chapterRequests.get(chapter)
+  const workId = work.value.workId
+  chapter.contentError = ''
+  const request = api.value.getWorkChapter(workId, chapter.chapterId).then(row => {
+    chapter.content = row.formattedContent || row.content || ''
+    chapter.plainText = documentText(chapter.content)
+    chapter.contentLoaded = true
+  }).catch(failure => {
+    chapter.contentError = failure.message || '章节正文加载失败'
+    if (work.value?.workId === workId && isAuthFailure(failure)) handleError(failure)
+  }).finally(() => chapterRequests.delete(chapter))
+  chapterRequests.set(chapter, request)
+  return request
+}
+
+watch([loading, isChapterView, currentChapter, tab, aiOpen], () => {
+  if (!isChapterView.value) return
+  if (tab.value === 'text' || aiOpen.value) loadChapterContent(currentChapter.value)
+  if (!loading.value && tab.value === 'storyboard') loadChapterStoryboard(currentChapter.value)
+  if (aiOpen.value) loadChapterContent(chapters.value.find(chapter => chapter.chapterNo === chapterNo.value - 1))
+})
+
+function loadChapterStoryboard(chapter) {
+  if (!chapter?.chapterId || chapter.storyboardLoaded || storyboardRequests.has(chapter)) return
+  const workId = work.value.workId
+  chapter.storyboardError = ''
+  const request = api.value.listWorkStoryboards(workId, { chapterId: chapter.chapterId }).then(result => {
+    const board = normalizeStoryboards(result).find(item => boardMatchesChapter(item, chapter))
+    if (work.value?.workId !== workId) return
+    if (board) {
+      const index = storyboards.value.findIndex(item => boardMatchesChapter(item, chapter))
+      if (index < 0) storyboards.value.push(board)
+      else storyboards.value.splice(index, 1, board)
+      if (currentChapter.value !== chapter || !dirty.storyboard) chapter.storyboardContent = board.content || ''
+    }
+    chapter.storyboardLoaded = true
+  }).catch(failure => {
+    chapter.storyboardError = failure.message || '本章分镜加载失败'
+    if (work.value?.workId === workId && isAuthFailure(failure)) handleError(failure)
+  }).finally(() => storyboardRequests.delete(chapter))
+  storyboardRequests.set(chapter, request)
 }
 
 // 分镜内容并入章节：按 chapterId / chapterNo / 标题三重匹配。
@@ -486,7 +556,7 @@ function mergeStoryboardsIntoChapters() {
 
 function normalizeStoryboards(value) {
   const list = Array.isArray(value) ? value : value?.list || value?.rows || []
-  return list.map(board => ({ ...board, content: board?.content || '' }))
+  return list
 }
 
 function boardMatchesChapter(board, chapter) {
@@ -497,8 +567,21 @@ function boardMatchesChapter(board, chapter) {
 }
 
 async function loadWorks() {
-  if (!api.value?.listWorks) return
-  try { works.value = normalizeWorks(await api.value.listWorks()) } catch { works.value = [] }
+  if (loadingWorks.value) return
+  const workId = work.value?.workId
+  const next = worksPage + 1
+  loadingWorks.value = true
+  try {
+    const result = await api.value.listWorksPage({ pageNum: next, pageSize: 10 })
+    if (work.value?.workId !== workId) return
+    worksPage = next
+    works.value = normalizeWorks([...works.value, ...(result.list || [])])
+    moreWorks.value = next * 10 < result.total
+  } catch (failure) {
+    if (work.value?.workId === workId) await handleError(failure)
+  } finally {
+    if (work.value?.workId === workId) loadingWorks.value = false
+  }
 }
 
 async function loadQuota() {
@@ -584,10 +667,10 @@ async function resumeGen() {
 }
 
 async function reloadWork() {
-  const detail = await api.value.getWork(Number(route.params.id))
+  const detail = await api.value.getWork(Number(route.params.id), { includeChapterContent: false })
   work.value = detail?.work || work.value
   latestReview.value = detail?.latestReview || latestReview.value
-  applyChapters(detail?.chapters || [])
+  applyChapters(detail)
   if (!blueprintSeed.value) blueprintSeed.value = ledgerToBlueprint(ledger)
 }
 
@@ -697,7 +780,7 @@ async function save({ silent = false } = {}) {
         chapterId: chapter.chapterId || undefined,
         chapterNo: chapter.chapterId ? undefined : chapter.chapterNo,
         chapterTitle: chapter.chapterTitle,
-        content: chapter.content,
+        content: dirty.text || !chapter.chapterId ? chapter.content : undefined,
         summary: chapter.summary
       }
       const result = await api.value.saveChapter(work.value.workId, payload)
@@ -770,14 +853,15 @@ function stashUnsaved() {
   })
 }
 
-function restoreDraft() {
+async function restoreDraft() {
   const draft = readStudioDraft(work.value?.workId)
   if (!draft || !Number(draft.chapterNo)) return
   const chapter = chapters.value.find(item => Number(item.chapterNo) === Number(draft.chapterNo))
   if (!chapter) return
+  if (draft.content && !chapter.contentLoaded) await loadChapterContent(chapter)
   // 只在服务器内容为空、且本机确实有内容时回填，避免覆盖服务端最新数据。
   if (!String(chapter.summary || '').trim() && draft.summary) { chapter.summary = draft.summary; dirty.summary = true }
-  if (!String(documentText(chapter.content) || '').trim() && draft.content) { chapter.content = draft.content; chapter.plainText = documentText(draft.content); dirty.text = true }
+  if (chapter.contentLoaded && !chapter.plainText.trim() && draft.content) { chapter.content = draft.content; chapter.plainText = documentText(draft.content); dirty.text = true }
   if (!String(chapter.storyboardContent || '').trim() && draft.storyboard) { chapter.storyboardContent = draft.storyboard; dirty.storyboard = true }
   if (anyDirty.value) ElMessage.info('检测到上次未保存的修改，已恢复到本章，请确认后保存')
 }
@@ -828,6 +912,8 @@ async function newChapter() {
       summary,
       content: '',
       plainText: '',
+      contentLoaded: true,
+      contentError: '',
       storyboardContent: '',
       status: '1',
       isFree: '0'
@@ -1021,6 +1107,9 @@ async function reloadForWork() {
   latestReview.value = null
   work.value = null
   works.value = []
+  worksPage = 0
+  moreWorks.value = false
+  loadingWorks.value = false
   dirty.summary = false
   dirty.text = false
   dirty.storyboard = false

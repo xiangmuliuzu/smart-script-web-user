@@ -6,18 +6,20 @@ import { asList } from '../utils/creator.js'
 const data = async (path, options) => (await request(path, options)).data
 const workPath = id => '/api/v1/users/me/works/' + encodeURIComponent(id)
 export const listWorks = async () => asList(await data('/api/v1/users/me/works'))
+export const listWorksPage = params => data('/api/v1/users/me/works' + qs(params))
 export const listRecentWorks = ({ pageNum, pageSize }) => data('/api/v1/users/me/works/recent' + qs({ pageNum, pageSize }))
-export const getWork = async id => {
-  const detail = await data(workPath(id))
+export const getWork = async (id, params) => {
+  const detail = await data(workPath(id) + qs(params || {}))
   // 作品审核状态由 work.status 派生；上架状态由详情顶层 shelfStatus 返回。
   // 合并到 work 上，避免页面把“审核通过”误当成“已上架”。
   if (detail?.work) detail.work.shelfStatus = detail.shelfStatus || detail.work.shelfStatus || 'off_shelf'
   if (detail?.chapters) detail.chapters = detail.chapters.map(chapter => ({ ...chapter, isFree: String(chapter.isFree ?? '0'), content: chapter.formattedContent || chapter.content || '' }))
   return detail
 }
+export const getWorkChapter = (workId, chapterId) => data(workPath(workId) + '/chapters/' + encodeURIComponent(chapterId))
 // 作品分镜目录：与章节目录同级；后端尚未接入时由详情页降级为空目录。
-export const listWorkStoryboards = async workId =>
-  data(`/api/v1/content/works/${encodeURIComponent(workId)}/storyboards?pageNum=1&pageSize=100`)
+export const listWorkStoryboards = (workId, params = { includeContent: false }) =>
+  data(`/api/v1/content/works/${encodeURIComponent(workId)}/storyboards` + qs(params))
 export const createWorkStoryboard = (workId, form) =>
   data(`/api/v1/content/works/${encodeURIComponent(workId)}/storyboards`, {
     method: 'POST',
@@ -314,8 +316,7 @@ const listWriteRecords = async () => asList(await data('/api/v1/content/ai/write
 // 不再合并 outline-records：后端每次生成会双写 sys_ai_request 与 write 记录，
 // 合并会导致同一生成重复展示且类型错乱。
 // 【去次数化】消耗统一为实际 token（tokens_used）。
-export const listAiRecords = async () => {
-  const writes = await listWriteRecords()
+const mapAiRecords = writes => {
   const items = writes.map(w => ({
     recordId: w.recordId,
     type: w.writeType === 'outline' ? 'outline' : w.writeType === 'storyboard' ? 'storyboard' : w.writeType === 'polish' ? 'polish' : w.writeType === 'blueprint' ? 'blueprint' : 'write',
@@ -327,6 +328,11 @@ export const listAiRecords = async () => {
     createdAt: w.createdAt,
   }))
   return items.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+}
+export const listAiRecords = async () => mapAiRecords(await listWriteRecords())
+export const listAiRecordsPage = async ({ page, pageSize }) => {
+  const result = await data('/api/v1/content/ai/write-records' + qs({ page, pageSize }))
+  return { total: Number(result?.total) || 0, list: mapAiRecords(asList(result)) }
 }
 // 批量删除本人的 AI 生成记录（PC 创作者端「记录管理」）。
 export const deleteAiRecords = recordIds => data('/api/v1/content/ai/write-records', { method: 'DELETE', body: { recordIds } })
@@ -369,7 +375,7 @@ export const getRealName = () => data('/api/v1/users/me/real-name')
 export const submitRealName = (form, resubmit = false) => { const body = new FormData(); for (const key of ['realName', 'idNumber', 'front', 'back']) body.append(key, form[key]); return data('/api/v1/users/me/real-name' + (resubmit ? '/resubmit' : ''), { method: 'POST', body }) }
 export const changePassword = form => data('/api/v1/auth/password/change', { method: 'POST', body: form })
 export const phoneChange = (step, body) => data('/api/v1/users/me/phone/change/' + step, { method: 'POST', body })
-export const listFeedback = async () => asList(await data('/api/v1/feedback'))
+export const listFeedback = params => data('/api/v1/feedback' + qs(params))
 export const sendFeedback = form => data('/api/v1/feedback', { method: 'POST', body: { category: form.category, content: form.content, attachmentRef: form.attachmentRef } })
 
 // ──── C 交易域：询盘 / 报价 / 订单（后端金额单位：分） ────
