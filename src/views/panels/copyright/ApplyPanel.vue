@@ -46,6 +46,7 @@
             <option value="">{{ worksLoading ? '加载作品中…' : '请选择要登记版权的作品' }}</option>
             <option v-for="work in works" :key="work.workId || work.id" :value="String(work.workId || work.id)">{{ work.title || work.workName || ('作品#' + (work.workId || work.id)) }}</option>
           </select>
+          <button v-if="hasMoreWorks" type="button" class="btn quiet sm" :disabled="formBusy || worksLoading" @click="ensureWorks(true)">加载更多作品</button>
           <p v-if="!worksLoading && !works.length" class="cost">暂无可选作品，请先在「我的作品」中创建作品</p>
         </div>
         <div v-else class="field">
@@ -301,6 +302,8 @@ const { list, pending, loadError, pageNum, pageCount, loadPage, load, reload } =
 
 const works = ref([])
 const worksLoading = ref(false)
+const hasMoreWorks = ref(false)
+let workPage = 0
 const centers = ref([])
 const centersLoading = ref(false)
 const realNameTip = ref('')
@@ -416,10 +419,20 @@ async function syncCopyrightState() {
   return syncTask
 }
 
-async function ensureWorks() {
+async function ensureWorks(more = false) {
+  if (worksLoading.value) return
+  const next = more ? workPage + 1 : 1
   worksLoading.value = true
-  try { works.value = await api.value.listWorks() }
-  catch (failure) { await handleError(failure); works.value = [] }
+  try {
+    const result = await api.value.listWorksPage({ pageNum: next, pageSize: 10 })
+    const rows = result.list || []
+    works.value = more ? [...works.value, ...rows] : rows
+    workPage = next
+    hasMoreWorks.value = next * 10 < result.total
+  } catch (failure) {
+    await handleError(failure)
+    if (!more) { works.value = []; hasMoreWorks.value = false }
+  }
   finally { worksLoading.value = false }
 }
 

@@ -33,7 +33,7 @@ try {
     await card.waitFor()
     await card.click()
     await page.waitForURL(base + '/works/4')
-    await page.getByRole('heading', { name: '山河故人', exact: true }).waitFor()
+    await page.getByRole('heading', { name: '《山河故人》', exact: true }).waitFor()
     assert.equal(await page.locator('.creation-workspace').count(), 0)
   })
 
@@ -54,6 +54,39 @@ try {
     await row.getByRole('button', { name: '编辑', exact: true }).click()
     await page.waitForURL(studioUrl(3, { view: 'chapter', chapter: '1', tab: 'text' }))
     await page.getByRole('tab', { name: '章节文本' }).waitFor()
+  })
+
+  await check('章节概要先读目录，正文按需加载且保存菜单在右上角', async () => {
+    const start = state.calls.length
+    await page.goto(studioUrl(3, { view: 'chapter', chapter: '1', tab: 'summary' }))
+    const summary = page.getByLabel('章节概要')
+    await summary.fill('分页验证概要。')
+    const chapterGets = () => state.calls.slice(start).filter(call => call.method === 'GET' && /^\/api\/v1\/users\/me\/works\/3\/chapters\/\d+$/.test(call.path))
+    assert.equal(chapterGets().length, 0)
+    assert.ok(state.calls.slice(start).some(call => call.path === '/api/v1/users/me/works/3' && call.query.includeChapterContent === 'false'))
+    await page.getByRole('button', { name: '保存概要', exact: true }).click()
+    await page.getByText('已保存本章', { exact: true }).waitFor()
+    assert.equal(state.chapters[3][0].content, '雨夜，列车驶入站台。')
+    await page.getByRole('button', { name: /去写章节文本/ }).click()
+    await page.locator('.ql-editor').getByText('雨夜，列车驶入站台。').waitFor()
+    assert.deepEqual(chapterGets().map(call => call.path), ['/api/v1/users/me/works/3/chapters/30'])
+    const trigger = page.getByRole('button', { name: '更多章节文本操作' })
+    await page.locator('.chapter-text-head').getByRole('button', { name: '更多章节文本操作' }).waitFor()
+    await trigger.click()
+    await page.getByRole('dialog', { name: '保存章节文本' }).getByRole('button', { name: '保存章节文本', exact: true }).waitFor()
+  })
+
+  await check('分镜目录只读元数据，分镜标签只读取当前章的正文', async () => {
+    state.storyboards[3].push({ storyboardId: 301, chapterId: 30, chapterNo: 1, content: '01 特写｜列车进站' })
+    const start = state.calls.length
+    await page.goto(studioUrl(3, { view: 'chapter', chapter: '1', tab: 'summary' }))
+    await page.getByLabel('章节概要').waitFor()
+    const requests = () => state.calls.slice(start).filter(call => call.method === 'GET' && call.path.endsWith('/3/storyboards'))
+    assert.deepEqual(requests().map(call => call.query), [{ includeContent: 'false' }])
+    await page.getByRole('tab', { name: '章节分镜' }).click()
+    await page.locator('.storyboard-shell textarea').waitFor()
+    assert.equal(await page.locator('.storyboard-shell textarea').inputValue(), '01 特写｜列车进站')
+    assert.deepEqual(requests().map(call => call.query), [{ includeContent: 'false' }, { chapterId: '30' }])
   })
 
   await check('「＋ 写新章节」先建空白章再进入工作台，且不调用 AI', async () => {

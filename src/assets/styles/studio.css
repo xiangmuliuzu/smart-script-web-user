@@ -346,6 +346,10 @@
 .v3-scope .toolbar .count { margin-left: auto; color: var(--ink-3); font-size: 11px; }
 .v3-scope .row-actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; align-items: center; }
 .v3-scope .row-actions .push { margin-left: auto; }
+.v3-scope .chapter-actions {
+  position: sticky; bottom: 0; z-index: 2; justify-content: flex-end;
+  padding-block: 8px; background: #fff;
+}
 .v3-scope .editor-wrap { display: flex; flex-direction: column; flex: 1 0 auto; min-width: 0; }
 .v3-scope .editor-wrap .document-toolbar-frame { margin: 14px 0 12px; }
 .v3-scope .editor-wrap .ql-container { font-family: var(--serif); font-size: 16px; }
@@ -360,10 +364,9 @@
 .v3-scope .storyboard-hint { padding: 6px 0; font-size: 16px; color: var(--ink-3); }
 .v3-scope .storyboard-hint p { margin: 0; }
 
-/* 章节文本：标题行 + 右上角保存抽屉（替代底部重复的保存按钮）
-   抽屉按标题行右上角锚定，绝对定位不撑高版式，也不挡正文工具栏。 */
-.v3-scope .chapter-text-head { position: relative; display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
-.v3-scope .chapter-text-copy { flex: 1 1 260px; min-width: 0; }
+/* 章节文本保存抽屉锚定在标题右侧。 */
+.v3-scope .chapter-text-head { position: relative; display: flex; align-items: flex-start; gap: 16px; }
+.v3-scope .chapter-text-copy { flex: 1; min-width: 0; }
 .v3-scope .chapter-text-head .muted { margin-bottom: 16px; }
 .v3-scope .save-drawer-root { position: relative; flex: none; }
 .v3-scope .save-drawer-trigger {

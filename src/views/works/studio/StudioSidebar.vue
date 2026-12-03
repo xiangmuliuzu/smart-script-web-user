@@ -49,6 +49,7 @@
         <option :value="work?.workId || ''">{{ work?.title || '当前作品' }}</option>
         <option v-for="item in otherWorks" :key="item.workId" :value="item.workId">{{ item.title }}（{{ stateOf(item.status).label }}）</option>
       </select>
+      <button v-if="moreWorks" type="button" :disabled="loadingWorks" @click="emit('more-works')">{{ loadingWorks ? '加载中…' : '加载更多作品' }}</button>
       <button type="button" :disabled="!editable" @click="emit('action', 'settings')">作品设置</button>
       <button type="button" :disabled="!editable || submitting" @click="emit('action', 'submit')">{{ submitting ? '提交中…' : work?.status === 'published' ? '重新提交审核' : '提交审核' }}</button>
       <button v-if="work?.status === 'published'" type="button" :disabled="shelfing" @click="emit('action', 'shelf')">{{ shelfing ? '处理中…' : onShelf ? '下架作品' : '上架到书城' }}</button>
@@ -70,6 +71,8 @@ const props = defineProps({
   work: Object,
   blueprint: Object,
   works: { type: Array, default: () => [] },
+  moreWorks: Boolean,
+  loadingWorks: Boolean,
   activeView: { type: String, default: 'outline' },
   editable: Boolean,
   reviewing: Boolean,
@@ -80,7 +83,7 @@ const props = defineProps({
   deleting: Boolean,
   switching: Boolean
 })
-const emit = defineEmits(['navigate', 'action', 'switch-work'])
+const emit = defineEmits(['navigate', 'action', 'switch-work', 'more-works'])
 const infoNav = [
   { view: 'intro', glyph: '▣', label: '作品简介' },
   { view: 'characters', glyph: '◎', label: '人物信息' },

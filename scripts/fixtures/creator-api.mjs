@@ -1,6 +1,6 @@
 // 仅供 Playwright 拦截真实 API 路径；不会被应用或生产构建导入。
 import { documentText, isFormattedDocument } from '../../src/utils/document.js'
-import { wordCount } from '../../src/utils/creator.js'
+import { sortWorksDesc, wordCount, workEditedAt } from '../../src/utils/creator.js'
 
 // 旧版生成记录用此标记关联章节正文与分集大纲。
 const AI_CREATE_MARK = '[AI创作]'
@@ -42,6 +42,7 @@ export async function mockCreatorApi(context, apiPrefix = '/dev-api') {
   ]
   works.forEach(work => { work.price = 0 })
   const chapters = Object.fromEntries(works.map(work => [work.workId, ['雨夜的乘客', '无人认领的行李', '十二号车厢'].map((chapterTitle, index) => ({ chapterId: work.workId * 10 + index, chapterNo: index + 1, chapterTitle, content: '雨夜，列车驶入站台。', status: index === 2 ? 'revision' : '0', wordCount: 10 }))]))
+  const blueprintJobs = []
   // v3 工作台读台账与分镜目录：按作品存真实形状，PUT/POST 可回写，便于浏览器验证。
   const ledger = {}
   const storyboards = Object.fromEntries(works.map(work => [work.workId, []]))
@@ -52,10 +53,10 @@ export async function mockCreatorApi(context, apiPrefix = '/dev-api') {
   const calls = []
   const chapterResponse = chapter => ({ ...chapter, content: documentText(chapter.content), formattedContent: isFormattedDocument(chapter.content) ? chapter.content : null })
   await context.route('**' + apiPrefix + '/**', async route => {
-    const request = route.request(), method = request.method(), path = new URL(request.url()).pathname.slice(apiPrefix.length)
+    const request = route.request(), method = request.method(), url = new URL(request.url()), path = url.pathname.slice(apiPrefix.length)
     const upload = path.endsWith('/upload') || path.endsWith('/avatar')
     const body = ['GET', 'HEAD'].includes(method) || upload ? null : request.postDataJSON()
-    calls.push({ path, method, body })
+    calls.push({ path, method, body, query: Object.fromEntries(url.searchParams) })
     let result = { code: 200, data: null }
     const workMatch = path.match(/^\/api\/v1\/users\/me\/works\/(\d+)(.*)$/)
     if (path.endsWith('/captchaImage')) result = { code: 200, captchaEnabled: false }
@@ -68,11 +69,36 @@ export async function mockCreatorApi(context, apiPrefix = '/dev-api') {
     else if (path === '/api/v1/content/works' && method === 'POST') {
       const workId = Math.max(...works.map(work => work.workId), 0) + 1
       works.push({ workId, title: body.title, genreId: body.categoryId, summary: body.description, status: 'draft' }); chapters[workId] = []; result.data = { workId }
-    } else if (path === '/api/v1/users/me/works') result.data = works
+    } else if (path === '/api/v1/users/me/works') {
+      const { pageNum, pageSize, shelf, status, keyword, editedFrom, editedThrough } = Object.fromEntries(url.searchParams)
+      if (!pageNum) result.data = works
+      else {
+        const filtered = (shelf === 'true' ? [...works, ...blueprintJobs] : works).filter(work => {
+          const day = String(workEditedAt(work) || '').slice(0, 10)
+          return (!editedFrom || (day >= editedFrom && day <= editedThrough)) &&
+            (!keyword || `${work.title} ${work.summary || ''}`.toLowerCase().includes(keyword.toLowerCase()))
+        })
+        const counts = {}
+        for (const work of filtered) counts[work.status] = (counts[work.status] || 0) + 1
+        const ordered = sortWorksDesc(filtered.filter(work => !status || status.split(',').includes(work.status)))
+        result.data = { counts, total: ordered.length, list: ordered.slice((pageNum - 1) * pageSize, pageNum * pageSize) }
+      }
+    }
     else if (workMatch) {
       const workId = Number(workMatch[1]), action = workMatch[2], work = works.find(item => item.workId === workId), list = chapters[workId]
       if (!work) result = { code: 404, message: '作品不存在' }
-      else if (!action) { if (method === 'PUT') Object.assign(work, body); else result.data = { work, chapters: list.map(chapterResponse), latestReview: null } }
+      else if (!action) {
+        if (method === 'PUT') Object.assign(work, body)
+        else {
+          const chapterContentIncluded = url.searchParams.get('includeChapterContent') !== 'false'
+          const chapterRows = list.map(chapterResponse)
+          if (!chapterContentIncluded) for (const chapter of chapterRows) {
+            delete chapter.content
+            delete chapter.formattedContent
+          }
+          result.data = { work, chapters: chapterRows, latestReview: null, chapterContentIncluded }
+        }
+      }
       else if (action === '/review-records') result.data = []
       else if (action === '/submit') work.status = 'reviewing'
       else if (action === '/chapters' && method === 'POST') {
@@ -82,6 +108,7 @@ export async function mockCreatorApi(context, apiPrefix = '/dev-api') {
       } else if (action.startsWith('/chapters/')) {
         const index = list.findIndex(item => item.chapterId === Number(action.split('/').at(-1)))
         if (method === 'DELETE') list.splice(index, 1)
+        else if (method === 'GET') result.data = chapterResponse(list[index])
         else Object.assign(list[index], body, typeof body.content === 'string' ? { wordCount: wordCount(body.content) } : {})
       } else result = { code: 404, message: '未配置测试接口：' + path }
       if (work) { work.episodeCount = list.length; work.wordCount = list.reduce((sum, chapter) => sum + chapter.wordCount, 0) }
@@ -93,7 +120,13 @@ export async function mockCreatorApi(context, apiPrefix = '/dev-api') {
         if (index >= 0) storyboards[workId].splice(index, 1, { ...storyboards[workId][index], content: body.content })
         else storyboards[workId].push(board)
         result.data = index >= 0 ? storyboards[workId][index] : board
-      } else result.data = storyboards[workId]
+      } else {
+        const chapterId = url.searchParams.get('chapterId')
+        const includeContent = url.searchParams.get('includeContent') !== 'false'
+        result.data = (storyboards[workId] || [])
+          .filter(board => !chapterId || Number(chapterId) === board.chapterId)
+          .map(({ content, ...board }) => includeContent ? { ...board, content } : board)
+      }
     } else if (/\/content\/works\/\d+\/(volumes|timeline)$/.test(path)) result.data = []
     else if (/\/content\/works\/\d+\/ledger$/.test(path)) {
       const workId = Number(path.match(/works\/(\d+)/)[1])
@@ -143,5 +176,5 @@ export async function mockCreatorApi(context, apiPrefix = '/dev-api') {
     else result = { code: 404, message: '未配置测试接口：' + path }
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(result) })
   })
-  return { user, works, chapters, ledger, storyboards, calls, records }
+  return { user, works, chapters, ledger, storyboards, calls, records, blueprintJobs }
 }

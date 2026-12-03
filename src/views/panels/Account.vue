@@ -16,7 +16,12 @@
         <div class="feedback-help" :class="{ open: helpOpen }"><button type="button" :aria-expanded="helpOpen" @click="helpOpen = !helpOpen">处理须知</button><div class="feedback-popover"><p>提交后 1–3 个工作日内处理，结果会通过站内消息通知你。</p><p>版权、合同类问题：请走「版权与收益」入口</p><p>作品审核结果申诉：请查看作品审核记录</p><p>账号被盗：请先修改密码并换绑手机</p></div></div>
       </div>
       <form v-if="feedbackTab === 'submit'" class="panel" @submit.prevent="submitFeedback"><label class="field">反馈类型<select v-model="feedbackForm.category"><option value="BUG">功能异常</option><option value="EXPERIENCE">体验建议</option><option value="COMPLAINT">内容违规举报</option><option value="OTHER">其他</option></select></label><label class="field">描述你遇到的问题或建议<textarea v-model="feedbackForm.content" placeholder="写点什么…" maxlength="2000" required /></label><label class="field">相关截图（选填）<input type="file" accept="image/*" disabled /></label><p class="cost">截图上传暂未开放，可在描述中补充说明。</p><label class="field">联系方式（选填）<input v-model="feedbackForm.contact" placeholder="手机号或邮箱，便于我们回复你" maxlength="100" /></label><p v-if="feedbackError" class="note bad" role="alert">{{ feedbackError }}</p><button class="btn sm" :disabled="feedbackSending">{{ feedbackSending ? '提交中…' : '提交反馈' }}</button></form>
-      <template v-else><LoadState :pending="feedbackLoading" :error="feedbackLoadError" :retry="loadFeedback" :empty="!feedbackLoading && !feedbackLoadError && !feedback.length" /><ul v-if="!feedbackLoadError" class="rows"><li v-for="item in feedback" :key="item.feedbackId"><span class="k">{{ item.content }}</span><span class="v muted">{{ feedbackLabels[item.status] || item.status }} · {{ dateText(item.submittedAt || item.createTime).slice(5, 10) }}</span><button class="btn quiet sm" @click="selectedFeedback = item; feedbackDetailVisible = true">查看</button></li></ul></template>
+      <template v-else>
+        <LoadState :pending="feedbackLoading" :error="feedbackLoadError" :retry="loadFeedback" :empty="!feedbackLoading && !feedbackLoadError && !feedback.length" />
+        <ul v-if="!feedbackLoading && !feedbackLoadError" class="rows"><li v-for="item in feedback" :key="item.feedbackId"><span class="k">{{ item.content }}</span><span class="v muted">{{ feedbackLabels[item.status] || item.status }} · {{ dateText(item.submittedAt || item.createTime).slice(5, 10) }}</span><button class="btn quiet sm" @click="selectedFeedback = item; feedbackDetailVisible = true">查看</button></li></ul>
+        <el-pagination v-if="feedbackTotal > 10" v-model:current-page="feedbackPage" :page-size="10"
+          :total="feedbackTotal" layout="prev, pager, next" @current-change="loadFeedback" />
+      </template>
     </template>
   </div>
   <PortalLayer v-model="passwordVisible" title="修改登录密码" modal :before-close="closePassword"><form @submit.prevent="updatePassword"><label class="field">原密码<input v-model="password.oldPassword" type="password" autocomplete="current-password" minlength="8" maxlength="64" required /></label><label class="field">新密码<input v-model="password.newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="64" required /></label><label class="field">确认新密码<input v-model="password.confirm" type="password" autocomplete="new-password" minlength="8" maxlength="64" required /></label><p class="cost">密码长度 8–64 位，修改后需要重新登录。</p><p v-if="passwordError" class="note bad" role="alert">{{ passwordError }}</p><button class="btn" :disabled="passwordSaving">{{ passwordSaving ? '保存中…' : '确认修改' }}</button></form></PortalLayer>
@@ -69,6 +74,9 @@ const feedbackTab = ref('submit')
 const feedbackTabs = [{ value: 'submit', label: '提交反馈' }, { value: 'mine', label: '我的反馈' }]
 const feedbackForm = reactive({ category: 'BUG', content: '', contact: '' })
 const feedback = ref([])
+const feedbackPage = ref(1)
+const feedbackTotal = ref(0)
+let feedbackRequest = 0
 const feedbackLoading = ref(false)
 const feedbackLoadError = ref('')
 const feedbackError = ref('')
@@ -139,18 +147,32 @@ async function updatePassword() {
   catch (failure) { passwordError.value = failure.message; await handleError(failure) }
   finally { passwordSaving.value = false }
 }
-async function loadFeedback() { feedbackLoading.value = true; feedbackLoadError.value = ''; try { feedback.value = await api.value.listFeedback() } catch (failure) { feedbackLoadError.value = failure.message; await handleError(failure) } finally { feedbackLoading.value = false } }
+async function loadFeedback() {
+  const run = ++feedbackRequest
+  feedbackLoading.value = true
+  feedbackLoadError.value = ''
+  try {
+    const result = await api.value.listFeedback({ pageNum: feedbackPage.value, pageSize: 10 })
+    if (run !== feedbackRequest) return
+    feedback.value = result?.list || result?.rows || []
+    feedbackTotal.value = Number(result?.total) || 0
+  } catch (failure) {
+    if (run === feedbackRequest) { feedbackLoadError.value = failure.message; await handleError(failure) }
+  } finally { if (run === feedbackRequest) feedbackLoading.value = false }
+}
 async function submitFeedback() {
   if (feedbackSending.value) return
   feedbackError.value = ''
   const content = feedbackForm.content.trim() + (feedbackForm.contact.trim() ? '\n联系方式：' + feedbackForm.contact.trim() : '')
   if (feedbackForm.content.trim().length < 5 || content.length > 2000) { feedbackError.value = '反馈内容至少 5 个字，含联系方式最多 2000 字'; return }
   feedbackSending.value = true
-  try { await api.value.sendFeedback({ category: feedbackForm.category, content }); feedbackForm.content = ''; feedbackForm.contact = ''; ElMessage.success('反馈已提交'); feedbackTab.value = 'mine'; await loadFeedback() }
+  try { await api.value.sendFeedback({ category: feedbackForm.category, content }); feedbackForm.content = ''; feedbackForm.contact = ''; ElMessage.success('反馈已提交'); feedbackPage.value = 1; feedbackTab.value = 'mine' }
   catch (failure) { feedbackError.value = failure.message; await handleError(failure) }
   finally { feedbackSending.value = false }
 }
-watch([visible, tab], ([open, value]) => { if (open && value === 'feedback') loadFeedback() })
+watch([visible, tab, feedbackTab], ([open, value, section]) => {
+  if (open && value === 'feedback' && section === 'mine') loadFeedback()
+})
 watch(() => props.modelValue, open => {
   if (!open) return
   tab.value = props.initialTab || 'profile'
@@ -158,7 +180,7 @@ watch(() => props.modelValue, open => {
   helpOpen.value = false
 })
 watch(() => props.initialTab, value => { if (value) tab.value = value })
-onMounted(() => { load(); loadRealName(); if (tab.value === 'feedback') loadFeedback() })
+onMounted(() => { load(); loadRealName() })
 onUnmounted(() => { identity.realName = ''; identity.idNumber = ''; Object.assign(password, { oldPassword: '', newPassword: '', confirm: '' }) })
 </script>
 

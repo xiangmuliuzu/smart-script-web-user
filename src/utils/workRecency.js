@@ -20,15 +20,20 @@ function editDay(value) {
   return Number.isNaN(date.getTime()) ? '' : localDay.format(date)
 }
 
-// 以香港自然日计算，含今天。0 表示全部时间，也显示没有历史时间戳的作品。
-export function workRecencyFilter(days, now = new Date()) {
-  if (!days) return () => true
+// 以香港自然日计算，含今天。
+export function workRecencyRange(days, now = new Date()) {
+  if (!days) return {}
   const today = localDay.format(now)
   const earliest = new Date(today + 'T00:00:00Z')
   earliest.setUTCDate(earliest.getUTCDate() - days + 1)
-  const firstDay = earliest.toISOString().slice(0, 10)
+  return { editedFrom: earliest.toISOString().slice(0, 10), editedThrough: today }
+}
+
+export function workRecencyFilter(days, now = new Date()) {
+  if (!days) return () => true
+  const { editedFrom, editedThrough } = workRecencyRange(days, now)
   return value => {
     const day = editDay(value)
-    return day >= firstDay && day <= today
+    return day >= editedFrom && day <= editedThrough
   }
 }

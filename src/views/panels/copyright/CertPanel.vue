@@ -52,7 +52,7 @@
             v-for="item in list"
             :key="item.certId"
             :title="item.workName || ('作品#' + item.workId)"
-            :cover="worksForCovers.find(w => w.workId === item.workId)?.cover"
+            :cover="item.workCover || worksForCovers.find(w => w.workId === item.workId)?.cover"
             :status="certStatusLabel(item.status)"
           >
             <p class="cost">证书编号：{{ item.certNo || '待生成' }}</p>

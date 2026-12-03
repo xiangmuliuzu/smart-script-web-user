@@ -28,7 +28,7 @@
 
     <WorkPager v-if="!loadError && list.length" :page="pageNum" :page-count="pageCount" :disabled="pending" label="版权资产" @update:page="loadPage">
       <div class="worklist">
-        <CopyrightWorkCard v-for="item in list" :key="item.workId" :title="item.title || ('作品#' + item.workId)" :cover="worksForCovers.find(w => w.workId === item.workId)?.cover" :status="shelfStatusLabel(item.status)">
+        <CopyrightWorkCard v-for="item in list" :key="item.workId" :title="item.title || ('作品#' + item.workId)" :cover="item.cover || worksForCovers.find(w => w.workId === item.workId)?.cover" :status="shelfStatusLabel(item.status)">
           <p class="cost">作品类型：{{ workTypeLabel(item.workType) }}</p>
           <p class="cost">题材：{{ item.genreName || '未分类' }}</p>
           <p class="cost">作品编号：{{ item.workId }}</p>

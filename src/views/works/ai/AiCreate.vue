@@ -102,6 +102,8 @@
             <small>{{ record.tokens == null ? '—' : record.tokens + ' token' }} · {{ dateText(record.createdAt) }}</small>
           </li>
         </ul>
+        <el-pagination v-if="historyCount > 10" v-model:current-page="historyPage" :page-size="10"
+          :total="historyCount" layout="prev, pager, next" @current-change="loadHistory" />
       </div>
     </PortalLayer>
   </section>
@@ -147,6 +149,9 @@ const historyOpen = ref(false)
 const historyLoading = ref(false)
 const historyError = ref('')
 const historyRecords = ref([])
+const historyPage = ref(1)
+const historyCount = ref(0)
+let historyRequest = 0
 const historyLabels = { outline: '剧本大纲', write: '章节正文', polish: '润色', storyboard: '分镜', blueprint: '作品资料' }
 
 const STAGES = [
@@ -165,7 +170,6 @@ const modelOptions = computed(() => (modelChannels.value || []).flatMap(channel 
   (channel.models || []).map(model => ({ value: model, label: `${channel.channelName} · ${model}${model === channel.defaultModel ? '（默认）' : ''}` }))
 ))
 const quotaText = computed(() => quota.value === null ? '剩余积分 —' : `剩余 ${Number(quota.value) || 0} 积分`)
-const historyCount = computed(() => historyRecords.value.length)
 
 function openRecharge() { openPanel?.('recharge') }
 
@@ -190,14 +194,19 @@ async function loadModels() {
 }
 
 async function loadHistory() {
-  if (!api.value?.listAiRecords) return
+  const run = ++historyRequest
   historyLoading.value = true; historyError.value = ''
-  try { historyRecords.value = (await api.value.listAiRecords()).slice(0, 50) }
-  catch (failure) { historyError.value = failure.message || '记录加载失败' }
-  finally { historyLoading.value = false }
+  try {
+    const result = await api.value.listAiRecordsPage({ page: historyPage.value, pageSize: 10 })
+    if (run !== historyRequest) return
+    historyRecords.value = result.list
+    historyCount.value = result.total
+  } catch (failure) {
+    if (run === historyRequest) historyError.value = failure.message || '记录加载失败'
+  } finally { if (run === historyRequest) historyLoading.value = false }
 }
 
-function openHistory() { historyOpen.value = true; loadHistory() }
+function openHistory() { historyPage.value = 1; historyOpen.value = true; loadHistory() }
 
 function validate() {
   const title = setup.title.trim()
@@ -304,7 +313,7 @@ function goStudioStep() {
 onMounted(() => {
   const stored = takeDraft()
   if (stored?.setup && currentSessionId.value && String(stored.sessionId) === currentSessionId.value) Object.assign(setup, stored.setup)
-  loadQuota(); loadSkills(); loadModels(); loadHistory()
+  loadQuota(); loadSkills(); loadModels()
   window.addEventListener('recharge-success', loadQuota)
   refreshJob(generationId.value)
 })
