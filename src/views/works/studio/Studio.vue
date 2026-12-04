@@ -11,27 +11,6 @@
       :class="{ 'has-subdir': hasSubdir }"
       :aria-busy="saving || creatingChapter"
     >
-      <StudioSidebar
-        :work="work"
-        :blueprint="workMeta"
-        :works="works"
-        :more-works="moreWorks"
-        :loading-works="loadingWorks"
-        :active-view="activeView"
-        :editable="editable"
-        :reviewing="reviewing"
-        :rejected="rejected"
-        :rejected-reason="rejectedReason"
-        :submitting="submitting"
-        :shelfing="shelfing"
-        :deleting="deleting"
-        :switching="switching"
-        @navigate="navigate"
-        @action="onAction"
-        @switch-work="switchWork"
-        @more-works="loadWorks"
-      />
-
       <StudioSubdir
         v-if="hasSubdir"
         :chapters="chapters"
@@ -39,16 +18,24 @@
         :view="activeView"
         :active-chapter-no="chapterNo"
         :editable="editable"
+        :work-status="work?.status || ''"
+        :submitting="submitting"
         :generating="creatingChapter"
         :generating-no="generatingNo"
         :generating-preview="generatingPreview"
         @navigate="navigate"
         @select-chapter="selectChapter"
         @new-chapter="newChapter"
+        @settings="settingsVisible = true"
+        @submit="submitWork"
       />
 
       <section class="studio">
         <div class="studio-main">
+          <div class="studio-toolbar">
+            <button type="button" class="btn quiet sm" @click="settingsVisible = true">作品设置</button>
+            <button type="button" class="btn quiet sm danger" :disabled="deleting" @click="confirmDeleteWork">{{ deleting ? '删除中…' : '删除作品' }}</button>
+          </div>
           <header v-if="viewTabs.length" class="studio-head">
             <div class="tab-row">
               <div class="view-tabs" role="tablist" aria-label="章节视图">
@@ -90,19 +77,99 @@
             <div v-if="metaTab && metaError" class="note warn" role="status">
               {{ metaError }} <button class="btn sm quiet" type="button" @click="refreshChapterMeta">重新读取</button>
             </div>
-            <WorkViews
-              v-if="!isChapterView"
-              :view="activeView"
-              :blueprint="blueprint"
-              :plan-episodes="workMeta.planEpisodes"
-              :minutes="workMeta.minutesPerEpisode"
-              :regenerating="Boolean(regenerating)"
-              :can-edit="editable"
-              @open-modal="openModal"
-              @regenerate="regenerate"
-              @images="applyGenImages"
-              @new-chapter="newChapter"
-            />
+            <section v-if="!isChapterView" class="work-outline">
+              <header class="asset-head">
+                <div>
+                  <h2>作品大纲</h2>
+                  <p class="muted">作品级资料：大纲总览、人物与物品。人物和物品统一归入「资产信息」，可直接切换查看与修改。</p>
+                </div>
+                <div class="view-tabs" role="tablist" aria-label="作品资料视图">
+                  <button type="button" role="tab" :aria-selected="activeView === 'outline'" :class="{ active: activeView === 'outline' }" @click="navigate('outline')">大纲总览</button>
+                  <button type="button" role="tab" :aria-selected="activeView === 'assets'" :class="{ active: activeView === 'assets' }" @click="navigate('assets')">资产信息</button>
+                </div>
+              </header>
+
+              <template v-if="activeView === 'assets'">
+                <div class="asset-tabs" role="tablist" aria-label="资产分类">
+                  <button type="button" role="tab" :aria-selected="assetTab === 'characters'" :class="{ active: assetTab === 'characters' }" @click="assetTab = 'characters'">人物信息</button>
+                  <button type="button" role="tab" :aria-selected="assetTab === 'items'" :class="{ active: assetTab === 'items' }" @click="assetTab = 'items'">物品信息</button>
+                  <span class="asset-tabs-note">在卡片上点「修改档案」编辑文本，点「管理图片」生成或替换三视图与证件照。</span>
+                </div>
+
+                <div v-if="assetTab === 'characters'" class="asset-grid">
+                  <article v-for="character in blueprint.characters" :key="character.key" class="info-card asset-card">
+                    <CharacterAvatar class="thumb" :name="character.name" :color="character.color" :src="character.portraitUrl" />
+                    <div class="grow">
+                      <h3>{{ character.name }}<em v-if="character.age || character.gender" class="asset-sub">{{ [character.age && character.age + ' 岁', character.gender].filter(Boolean).join(' · ') }}</em></h3>
+                      <div class="role">{{ character.role || '身份待补充' }}</div>
+                      <div class="mini">目标：{{ character.goal || '待补充' }}　性格：{{ character.trait || '待补充' }}</div>
+                      <div class="mini asset-mini-line">{{ character.appearance || '外貌待补充' }}</div>
+                      <div class="card-foot">
+                        <button class="btn sm ghost" type="button" @click="openAssetEditor('characters', character)">修改档案</button>
+                        <button class="btn sm ghost" type="button" @click="openModal({ kind: 'character', key: character.key })">管理图片</button>
+                      </div>
+                    </div>
+                  </article>
+                  <div v-if="!blueprint.characters.length" class="empty asset-empty-panel">
+                    <h3>作品还没有人物资料</h3>
+                    <p>可让 AI 重新整理主要人物，生成后会自动整理人物关系图。</p>
+                    <button class="btn light" type="button" :disabled="Boolean(regenerating)" @click="regenerate('characters')">{{ regenerating ? '正在整理…' : '让 AI 重新整理' }}</button>
+                  </div>
+                </div>
+
+                <section v-if="assetTab === 'characters' && blueprint.characters.length" class="asset-relations">
+                  <div class="rel-head">
+                    <h3>人物关系</h3>
+                    <span>实线合作、虚线隐瞒 / 质疑；点击人物查看档案</span>
+                    <button class="btn light sm head-action" type="button" :disabled="Boolean(regenerating)" @click="regenerate('relations')">{{ regenerating ? '正在整理…' : '让 AI 重新整理' }}</button>
+                  </div>
+                  <RelationBoard
+                    :characters="blueprint.characters"
+                    :edges="blueprint.relations"
+                    empty-text="暂无人物关系。整理人物关系后，这里会显示作品级关系图。"
+                    @select="key => openModal({ kind: 'character', key })"
+                  />
+                </section>
+
+                <div v-else class="asset-grid">
+                  <article v-for="item in blueprint.items" :key="item.key" class="item-card asset-card">
+                    <div class="item-art">
+                      <ThreeViewGlyph v-if="hasItemViews(item)" kind="item" :name="item.name" :icon="item.icon" :urls="itemViewUrls(item)" />
+                      <ItemGlyph v-else :icon="item.icon" :name="item.name" />
+                    </div>
+                    <div class="item-body">
+                      <div class="top"><span class="mark" aria-hidden="true">{{ itemIconText(item.icon) }}</span><h3>{{ item.name }}</h3></div>
+                      <p>{{ item.desc || '暂无物品描述。' }}</p>
+                      <div class="mini">归属 {{ item.owner || '待定' }} · 数量 {{ item.count || '—' }} · 状态 {{ item.state || '待补充' }}</div>
+                      <div class="card-foot">
+                        <button class="btn sm ghost" type="button" @click="openAssetEditor('items', item)">修改档案</button>
+                        <button class="btn sm ghost" type="button" @click="openModal({ kind: 'item', key: item.key })">管理图片</button>
+                      </div>
+                    </div>
+                  </article>
+                  <div v-if="!blueprint.items.length" class="empty asset-empty-panel">
+                    <h3>作品还没有物品资料</h3>
+                    <p>可让 AI 重新整理关键物品，生成后会进入创作台账。</p>
+                    <button class="btn light" type="button" :disabled="Boolean(regenerating)" @click="regenerate('items')">{{ regenerating ? '正在整理…' : '让 AI 重新整理' }}</button>
+                  </div>
+                </div>
+              </template>
+
+              <template v-else>
+                <WorkViews
+                :view="'outline'"
+                :blueprint="blueprint"
+                :plan-episodes="workMeta.planEpisodes"
+                :minutes="workMeta.minutesPerEpisode"
+                :regenerating="Boolean(regenerating)"
+                :can-edit="editable"
+                @open-modal="openModal"
+                @regenerate="regenerate"
+                @images="applyGenImages"
+                @new-chapter="newChapter"
+                />
+              </template>
+            </section>
             <LoadState
               v-else-if="currentChapter && tab === 'text' && !currentChapter.contentLoaded"
               :pending="!currentChapter.contentError" :error="currentChapter.contentError"
@@ -123,6 +190,10 @@
               :can-edit="editing"
               :saving="saving"
               :text-dirty="dirty.text"
+              :trial="currentChapter.isFree === '1'"
+              :trial-saving="trialSaving && trialSaving === currentChapter.chapterId"
+              :trial-allowed="trialAllowed"
+              @update:trial="value => toggleTrial(value)"
               @update:summary="updateSummary"
               @update:text="updateText"
               @update:storyboard="updateStoryboard"
@@ -193,6 +264,20 @@
 
     <WorkSettings v-if="settingsVisible && work" v-model="settingsVisible" :work="work" @saved="reloadWork" />
     <WorkDelete v-if="deleteVisible && work" v-model="deleteVisible" :work="work" @deleted="afterDeleted" />
+    <PortalLayer :model-value="Boolean(assetEditor)" modal title="修改资产档案" @update:model-value="closeAssetEditor">
+      <form v-if="assetEditor" class="asset-form" @submit.prevent="saveAssetEditor">
+        <label v-for="field in assetFields" :key="field.key" class="asset-field">
+          <span>{{ field.label }}<em v-if="field.required"> *</em></span>
+          <textarea v-if="field.type === 'textarea'" v-model="assetEditor.draft[field.key]" rows="3" :disabled="assetSaving" />
+          <input v-else v-model="assetEditor.draft[field.key]" type="text" :disabled="assetSaving" />
+        </label>
+        <p v-if="!editable" class="asset-form-note">作品审核中或没有编辑权限，当前只能查看。</p>
+        <div class="row-actions">
+          <button type="button" class="btn quiet" :disabled="assetSaving" @click="closeAssetEditor">取消</button>
+          <button type="submit" class="btn" :disabled="assetSaving || !editable">{{ assetSaving ? '保存中…' : '保存修改' }}</button>
+        </div>
+      </form>
+    </PortalLayer>
     <PortalLayer v-model="versionsVisible" title="版本历史" modal>
       <LoadState :pending="versionLoading" :error="versionError" :retry="showVersions" :empty="!versionLoading && !versionError && !versions.length" />
       <ul class="version-list">
@@ -212,7 +297,8 @@ import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { isAuthFailure } from '../../../auth.js'
 import { usePortal } from '../../../utils/portal.js'
-import { canEdit as canEditWork, dateText, quotaTip, sortWorksDesc } from '../../../utils/creator.js'
+import { canEdit as canEditWork, dateText, quotaTip } from '../../../utils/creator.js'
+import { canSetChapterTrial } from '../../../utils/chapterReview.js'
 import { documentText } from '../../../utils/document.js'
 import {
   appendStoryboard,
@@ -231,16 +317,21 @@ import {
   hasSeenAiSummaryHint,
   markAiSummaryHintSeen
 } from '../../../composables/useBlueprint.js'
-import StudioSidebar from './StudioSidebar.vue'
 import StudioSubdir from './StudioSubdir.vue'
 import WorkViews from './WorkViews.vue'
 import ChapterTabs from './ChapterTabs.vue'
 import AiDrawer from './AiDrawer.vue'
 import BlueprintDetailModal from '../../../components/blueprint/BlueprintDetailModal.vue'
+import CharacterAvatar from '../../../components/blueprint/CharacterAvatar.vue'
+import ItemGlyph from '../../../components/blueprint/ItemGlyph.vue'
+import ThreeViewGlyph from '../../../components/blueprint/ThreeViewGlyph.vue'
+import RelationBoard from '../../../components/blueprint/RelationBoard.vue'
+import { ITEM_VIEWS, itemViewUrls } from '../../../utils/assetImage.js'
 import LoadState from '../../../components/LoadState.vue'
 import PortalLayer from '../../../components/PortalLayer.vue'
 import WorkSettings from '../Settings.vue'
 import WorkDelete from '../Delete.vue'
+import { setChapterTrial } from '../../../api/creator.js'
 import '../../../assets/styles/creation.css'
 import '../../../assets/styles/studio.css'
 
@@ -248,7 +339,7 @@ const { api, user, goWorks, openPanel, handleError } = usePortal()
 const route = useRoute()
 const router = useRouter()
 
-const VIEWS = new Set(['intro', 'characters', 'objects', 'outline', 'chapter'])
+const VIEWS = new Set(['outline', 'assets', 'chapter'])
 const TABS = new Set(['summary', 'text', 'storyboard', 'cast', 'items', 'relations'])
 const VIEW_TABS = [
   { key: 'summary', label: '内容概要' },
@@ -263,10 +354,6 @@ const SECTION_LABELS = { storyCore: '故事核心', world: '世界与规则', ch
 const loading = ref(true)
 const loadError = ref('')
 const work = ref(null)
-const works = ref([])
-const moreWorks = ref(false)
-const loadingWorks = ref(false)
-let worksPage = 0
 const chapters = ref([])
 const storyboards = ref([])
 const ledger = reactive({ storySummary: '', characters: '', relations: '', foreshadow: '', timeline: '', items: '', props: '', styleGuide: '', outline: '', threads: '', stateBoard: '' })
@@ -297,7 +384,6 @@ const generatingPreview = ref('')
 // 后台批量生成队列（AI 起稿一键生成整集，或从窗口提交）：进页面即恢复最近任务并轮询。
 const genJob = ref(null)
 let genTimer = null
-const switching = ref(false)
 const submitting = ref(false)
 const shelfing = ref(false)
 const deleting = ref(false)
@@ -317,9 +403,24 @@ const quota = ref(null)
 
 const editing = computed(() => canEditWork(user.value, work.value))
 const reviewing = computed(() => work.value?.status === 'reviewing')
-const rejected = computed(() => ['revision', 'rejected'].includes(work.value?.status))
 const editable = computed(() => editing.value && !saving.value && !creatingChapter.value)
-const rejectedReason = computed(() => latestReview.value?.reviewOpinion || '')
+// 试读开关：章节级设置从详情页收进工作台，放在「内容概要」页与章节资料一起编辑。
+const trialSaving = ref(null)
+const trialAllowed = computed(() => canSetChapterTrial(currentChapter.value, work.value?.status))
+async function toggleTrial(enabled) {
+  if (!editing.value || !trialAllowed.value || trialSaving.value !== null) return
+  const chapter = currentChapter.value
+  if (!chapter?.chapterId) return
+  const workId = work.value?.workId
+  trialSaving.value = chapter.chapterId
+  try {
+    await setChapterTrial(workId, chapter.chapterId, enabled)
+    chapter.isFree = enabled ? '1' : '0'
+    ElMessage.success(enabled ? '已开启本章试读' : '已关闭本章试读')
+  } catch (failure) {
+    await handleError(failure)
+  } finally { trialSaving.value = null }
+}
 const hasSubdir = computed(() => activeView.value === 'outline' || activeView.value === 'chapter')
 const isChapterView = computed(() => activeView.value === 'chapter')
 const viewTabs = computed(() => isChapterView.value ? VIEW_TABS : [])
@@ -416,11 +517,6 @@ const prevChapter = computed(() => {
 
 /* ───────── 数据装载 ───────── */
 
-function normalizeWorks(list) {
-  // 切换列表与「我的作品」同口径：更新时间倒序、同时间按 workId 倒序。
-  return sortWorksDesc((Array.isArray(list) ? list : []).filter(item => item && item.workId))
-}
-
 async function load() {
   loading.value = true
   loadError.value = ''
@@ -459,7 +555,6 @@ async function load() {
     if (blueprintResult.status === 'rejected') ElMessage.warning('未能读取作品资料会话，可刷新工作台重试')
     applyRouteState()
     await restoreDraft()
-    loadWorks()
     loadQuota()
     initGenJob()
   } catch (failure) {
@@ -565,24 +660,6 @@ function boardMatchesChapter(board, chapter) {
   if (board.chapterId && chapter.chapterId) return Number(board.chapterId) === Number(chapter.chapterId)
   if (board.chapterNo) return Number(board.chapterNo) === Number(chapter.chapterNo)
   return Boolean(board.chapterTitle && board.chapterTitle === chapter.chapterTitle)
-}
-
-async function loadWorks() {
-  if (loadingWorks.value) return
-  const workId = work.value?.workId
-  const next = worksPage + 1
-  loadingWorks.value = true
-  try {
-    const result = await api.value.listWorksPage({ pageNum: next, pageSize: 10 })
-    if (work.value?.workId !== workId) return
-    worksPage = next
-    works.value = normalizeWorks([...works.value, ...(result.list || [])])
-    moreWorks.value = next * 10 < result.total
-  } catch (failure) {
-    if (work.value?.workId === workId) await handleError(failure)
-  } finally {
-    if (work.value?.workId === workId) loadingWorks.value = false
-  }
 }
 
 async function loadQuota() {
@@ -1010,6 +1087,107 @@ function applyGenImages({ kind, key, patch }) {
 }
 const modalSection = computed(() => ({ story: 'storyCore', world: 'world', characters: 'characters', character: 'characters', items: 'items', item: 'items', outline: 'outline' })[modalKind.value] || 'storyCore')
 
+/* ───────── 资产信息：人物 / 物品切换查看与修改 ───────── */
+const assetTab = ref('characters')
+const assetEditor = ref(null)
+const assetSaving = ref(false)
+const itemIconText = icon => ({ tape: '▤', radio: '◇', note: '▧', key: '⚿', mask: '◈' })[icon] || '◇'
+const hasItemViews = item => ITEM_VIEWS.some(view => itemViewUrls(item)[view.key])
+const CHARACTER_FIELDS = [
+  { key: 'name', label: '姓名', required: true },
+  { key: 'age', label: '年龄' },
+  { key: 'gender', label: '性别' },
+  { key: 'role', label: '身份 / 角色' },
+  { key: 'appearance', label: '外貌' },
+  { key: 'trait', label: '性格' },
+  { key: 'goal', label: '目标' },
+  { key: 'growth', label: '成长' },
+  { key: 'secret', label: '藏着的事', type: 'textarea' }
+]
+const ITEM_FIELDS = [
+  { key: 'name', label: '名称', required: true },
+  { key: 'owner', label: '归属 / 持有人' },
+  { key: 'count', label: '数量' },
+  { key: 'state', label: '当前状态' },
+  { key: 'desc', label: '描述', type: 'textarea' }
+]
+const assetFields = computed(() => assetEditor.value?.kind === 'characters' ? CHARACTER_FIELDS : ITEM_FIELDS)
+function openAssetEditor(kind, item) {
+  assetEditor.value = {
+    kind,
+    key: item.key,
+    draft: Object.fromEntries((kind === 'characters' ? CHARACTER_FIELDS : ITEM_FIELDS).map(field => [field.key, item[field.key] ?? '']))
+  }
+}
+function closeAssetEditor() { if (!assetSaving.value) assetEditor.value = null }
+// 人物 / 物品文本回写台账：键名与 parseCharacterBlocks / parsePropsText 的解析口径一致。
+const NL = String.fromCharCode(10)
+// 台账文本转成一格内容：竖线、换行都会被解析层当分隔符，写入前统一替换为空格。
+const cellText = value => String(value || '').split(NL).join(' ').split('|').join(' ').split('｜').join(' ').trim()
+const linesOf = text => String(text || '').split(NL)
+// 取台账行首的名称，口径与 parseCharacterBlocks / parsePropsText 一致。
+function firstCell(kind, line) {
+  let text = line.trim()
+  if (kind === 'characters') {
+    while (text && '#>*·•-'.includes(text.charAt(0))) text = text.slice(1).trim()
+    let pos = text.length
+    for (const sep of ['：', ':', '（', '(']) { const i = text.indexOf(sep); if (i >= 0 && i < pos) pos = i }
+    return cellText(text.slice(0, pos))
+  }
+  let pos = text.length
+  for (const sep of ['｜', '|']) { const i = text.indexOf(sep); if (i >= 0 && i < pos) pos = i }
+  return cellText(text.slice(0, pos))
+}
+// 人物：名称（年龄/性别）：身份｜外貌｜性格｜目标｜成长｜藏着的事；物品：名称｜数量｜归属｜状态｜描述。
+function assetLine(kind, entry) {
+  const cell = cellText
+  if (kind === 'characters') {
+    const bracket = [entry.age, entry.gender].filter(Boolean).join('/')
+    return cell(entry.name) + (bracket ? '（' + bracket + '）' : '') + '：' + [entry.role, entry.appearance, entry.trait, entry.goal, entry.growth, entry.secret].map(cell).join('｜')
+  }
+  return [entry.name, entry.count, entry.owner, entry.state, entry.desc].map(cell).join('｜')
+}
+async function saveAssetEditor() {
+  if (!assetEditor.value || !editable.value || assetSaving.value) return
+  const { kind, key, draft } = assetEditor.value
+  if (!String(draft.name || '').trim()) { ElMessage.warning('名称不能为空'); return }
+  const entries = kind === 'characters' ? blueprint.value.characters : blueprint.value.items
+  const index = (entries || []).findIndex(entry => entry.key === key)
+  const previousName = index >= 0 ? entries[index].name : ''
+  const field = kind === 'characters' ? 'characters' : 'props'
+  const existing = linesOf(ledger[field])
+  const position = existing.findIndex(line => firstCell(kind, line) === previousName)
+  const renamed = Boolean(previousName) && cellText(draft.name) !== previousName
+  let value
+  if (index >= 0 && position >= 0 && !renamed) {
+    // 未改名：原地替换该行，保留台账其余内容的顺序与自定义行。
+    existing[position] = assetLine(kind, { ...entries[index], ...draft })
+    value = existing.join(NL)
+  } else {
+    // 改名或台账里找不到原行：删掉旧行后按当前资料整段重写，避免留下孤儿行。
+    const kept = existing.filter(line => line.trim() && firstCell(kind, line) !== previousName)
+    const rewritten = (entries || []).map(entry => assetLine(kind, entry.key === key ? { ...entry, ...draft } : entry))
+    value = kept.concat(rewritten.filter(line => !kept.includes(line))).join(NL)
+  }
+  try {
+    await api.value.saveWorkLedger(work.value.workId, { [field]: value })
+    ledger[field] = value
+    // 重新从台账派生资料，卡片与「作品大纲」里的物品保持一致。
+    const fromLedger = ledgerToBlueprint({ ...ledger, updateTime: work.value.updateTime })
+    if (blueprintSeed.value) {
+      if (kind === 'characters') blueprintSeed.value.characters = fromLedger.characters
+      else blueprintSeed.value.items = fromLedger.items
+      try { writeBlueprint(work.value?.workId, blueprintSeed.value) } catch { /* 本地兜底失败不阻塞展示 */ }
+    }
+    ElMessage.success('资产资料已更新')
+    assetEditor.value = null
+  } catch (failure) {
+    await handleError(failure)
+  } finally {
+    assetSaving.value = false
+  }
+}
+
 async function regenerate(section, instruction = '', key = '') {
   if (!editable.value) { ElMessage.warning('作品审核中或没有编辑权限'); return }
   if (regenerating.value) return
@@ -1058,16 +1236,7 @@ function applyAi({ mode, content }) {
   }
 }
 
-/* ───────── 作品菜单动作 ───────── */
-
-async function onAction(action) {
-  if (action === 'settings') { settingsVisible.value = true; return }
-  if (action === 'archive') { router.push(`/works/${work.value.workId}`); return }
-  if (action === 'delete') { deleteVisible.value = true; return }
-  if (action === 'versions') { showVersions(); return }
-  if (action === 'submit') { await submitWork(); return }
-  if (action === 'shelf') { await toggleShelf(); return }
-}
+/* ───────── 作品动作 ───────── */
 
 async function submitWork() {
   if (!editing.value || submitting.value) return
@@ -1112,10 +1281,6 @@ async function reloadForWork() {
   blueprintSessionId.value = null
   latestReview.value = null
   work.value = null
-  works.value = []
-  worksPage = 0
-  moreWorks.value = false
-  loadingWorks.value = false
   dirty.summary = false
   dirty.text = false
   dirty.storyboard = false
@@ -1123,22 +1288,6 @@ async function reloadForWork() {
   lastSavedAt.value = ''
   lastPushedKey = ''
   await load()
-}
-
-async function switchWork(workId) {
-  if (!workId || Number(workId) === Number(work.value?.workId) || switching.value) return
-  if (anyDirty.value) {
-    try {
-      await ElMessageBox.confirm('当前章节有未保存的修改，切换作品前是否保存？', '未保存的修改', { confirmButtonText: '保存并切换', cancelButtonText: '放弃并切换', distinguishCancelAndClose: true, type: 'warning' })
-      if (!await save({ silent: true })) return
-    } catch (action) {
-      if (action !== 'cancel') return
-    }
-  }
-  switching.value = true
-  try {
-    await router.push(`/works/${workId}/studio?view=outline`)
-  } finally { switching.value = false }
 }
 
 async function showVersions() {
@@ -1152,6 +1301,14 @@ async function showVersions() {
 }
 
 function afterDeleted() { ElMessage.success('作品已删除'); router.replace('/works') }
+
+// 左栏删除后：作品设置与删除作品改走顶部工具条，二次确认后再打开删除弹窗。
+function confirmDeleteWork() {
+  if (!work.value || deleting.value) return
+  ElMessageBox.confirm('删除作品后不可恢复，章节、分镜与成片会一并移除，确认删除？', '删除作品', { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' })
+    .then(() => { deleteVisible.value = true })
+    .catch(() => {})
+}
 
 /* ───────── 键盘、拦截、自动保存 ───────── */
 

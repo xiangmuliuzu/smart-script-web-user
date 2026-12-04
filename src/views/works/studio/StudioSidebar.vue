@@ -50,12 +50,12 @@
         <option v-for="item in otherWorks" :key="item.workId" :value="item.workId">{{ item.title }}（{{ stateOf(item.status).label }}）</option>
       </select>
       <button v-if="moreWorks" type="button" :disabled="loadingWorks" @click="emit('more-works')">{{ loadingWorks ? '加载中…' : '加载更多作品' }}</button>
-      <button type="button" :disabled="!editable" @click="emit('action', 'settings')">作品设置</button>
+      <button type="button" @click="emit('action', 'settings')">作品设置</button>
       <button type="button" :disabled="!editable || submitting" @click="emit('action', 'submit')">{{ submitting ? '提交中…' : work?.status === 'published' ? '重新提交审核' : '提交审核' }}</button>
       <button v-if="work?.status === 'published'" type="button" :disabled="shelfing" @click="emit('action', 'shelf')">{{ shelfing ? '处理中…' : onShelf ? '下架作品' : '上架到书城' }}</button>
       <button type="button" @click="emit('action', 'versions')">版本历史</button>
       <button type="button" @click="emit('action', 'archive')">作品档案</button>
-      <button type="button" class="danger" :disabled="!editable || deleting" @click="emit('action', 'delete')">删除作品</button>
+      <button type="button" class="danger" :disabled="deleting" @click="emit('action', 'delete')">删除作品</button>
     </div>
 
     <div class="sidebar-footer">作品资料为只读参考，可让 AI 重新整理任一资料；点「开始创作」查看章节与新建。</div>

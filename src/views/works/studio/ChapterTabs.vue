@@ -16,9 +16,14 @@
     />
     <div class="row-actions chapter-actions">
       <span class="cost">{{ summaryWords }} / 500 字</span>
+      <span class="trial-control">
+        <span class="trial-label">开启试读</span>
+        <el-switch :model-value="trial" :disabled="!canEdit || trialSaving || !trialAllowed" aria-label="开启本章试读" @change="value => emit('update:trial', value)" />
+      </span>
       <button class="btn light" type="button" :disabled="!canEdit || saving" @click="emit('save', 'summary')">{{ saving ? '保存中…' : '保存概要' }}</button>
       <button class="btn ghost" type="button" @click="emit('goto', 'text')">去写章节文本 →</button>
     </div>
+    <p v-if="!trialAllowed" class="cost trial-hint">作品审核通过后才能开启试读。</p>
   </section>
 
   <section v-else-if="tab === 'text'" class="paper fill" aria-label="本章章节文本">
@@ -198,9 +203,13 @@ const props = defineProps({
   canEdit: Boolean,
   saving: Boolean,
   // 正文是否有未保存改动：供右上角保存抽屉显示状态点。
-  textDirty: Boolean
+  textDirty: Boolean,
+  // 试读开关：章节级设置，与章节数据一起保存口径（独立接口即时生效）。
+  trial: { type: Boolean, default: false },
+  trialSaving: Boolean,
+  trialAllowed: { type: Boolean, default: false }
 })
-const emit = defineEmits(['update:summary', 'update:text', 'update:storyboard', 'save', 'goto', 'open-modal', 'view-work', 'ai-create'])
+const emit = defineEmits(['update:summary', 'update:text', 'update:storyboard', 'update:trial', 'save', 'goto', 'open-modal', 'view-work', 'ai-create'])
 const shotArea = ref(null)
 
 /* ── 正文右上角保存抽屉：紧贴按钮锚定，Escape / 点击外部收起 ── */

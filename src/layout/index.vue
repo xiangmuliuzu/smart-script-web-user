@@ -132,9 +132,9 @@ const railGroups = [
     { module: 'videos', label: '视频', note: '视频作品目录' },
   ] },
   { label: '交易', items: [
+    { module: 'orders', label: '订单', note: '订单 / 合同 / 印章 / 询盘' },
     { module: 'copyright', label: '版权', note: '申请 / 资产 / 证书 / 交割' },
     { module: 'finance', label: '收益', note: '结算与提现' },
-    { module: 'orders', label: '订单', note: '订单 / 合同 / 印章 / 询盘' },
   ] },
 ]
 // 工作台模块路由：所有跨模块入口统一带上 query，由 workbench 消费并定位到具体记录。
