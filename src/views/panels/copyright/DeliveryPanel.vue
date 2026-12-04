@@ -1,27 +1,28 @@
 <template>
   <div class="delivery-panel">
-    <RightsFilters>
-      <select v-model="roleFilter" class="toolbar-control" aria-label="交割角色" :disabled="pending" @change="reload">
+    <div class="delivery-filters">
+      <label for="delivery-role">交割角色</label>
+      <select id="delivery-role" v-model="roleFilter" class="delivery-filter" :disabled="pending" @change="reload">
         <option value="">全部角色</option>
-        <option value="seller">我转出的</option>
-        <option value="buyer">我获得的</option>
+        <option value="seller">我卖出的</option>
+        <option value="buyer">我买到的</option>
       </select>
-      <select v-model="statusFilter" class="toolbar-control" aria-label="交割状态" :disabled="pending" @change="reload">
+      <label for="delivery-status">交割状态</label>
+      <select id="delivery-status" v-model="statusFilter" class="delivery-filter" :disabled="pending" @change="reload">
         <option value="">全部状态</option>
         <option value="pending_upload">待卖方上传</option>
         <option value="pending_confirm">等待买家收货</option>
         <option value="completed">已完成</option>
         <option value="cancelled">已取消</option>
       </select>
-      <button class="btn quiet sm toolbar-btn" type="button" :disabled="pending" @click="reload">查询</button>
-    </RightsFilters>
+    </div>
 
     <LoadState
       :pending="pending && !list.length"
       :error="loadError"
       :retry="load"
       :empty="!pending && !loadError && !list.length"
-      empty-text="暂无交割记录。需走完交易流程并完成付款后，才会在此生成交割单。"
+      :empty-text="statusFilter || roleFilter ? '没有符合筛选条件的交割记录。' : '暂无交割记录。需走完交易流程并完成付款后，才会在此生成交割单。'"
     />
 
     <WorkPager v-if="!loadError && list.length" :page="pageNum" :page-count="pageCount" :disabled="pending" label="版权交割" @update:page="loadPage">
@@ -136,7 +137,6 @@ import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PortalLayer from '../../../components/PortalLayer.vue'
 import LoadState from '../../../components/LoadState.vue'
-import RightsFilters from '../RightsFilters.vue'
 import WorkPager from '../../../components/WorkPager.vue'
 import CopyrightWorkCard from './CopyrightWorkCard.vue'
 import { useCopyrightPage } from './useCopyrightPage.js'
@@ -334,8 +334,12 @@ onMounted(load)
 </script>
 
 <style scoped>
-
-
+.delivery-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; color: var(--ink-3); font-size: 13px; }
+.delivery-filter {
+  height: 32px; min-width: 128px; padding: 0 8px;
+  border: 1px solid var(--rule-2); border-radius: var(--radius);
+  background: var(--paper-2); color: var(--ink); font-size: 13px;
+}
 .delivery-panel .tbl table { width: 100%; border-collapse: collapse }
 .delivery-panel .tbl th, .delivery-panel .tbl td {
   padding: 12px 10px; border-bottom: 1px solid var(--rule);
