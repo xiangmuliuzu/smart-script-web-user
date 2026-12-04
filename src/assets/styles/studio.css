@@ -298,7 +298,10 @@
 .v3-scope .studio { position: relative; display: flex; min-width: 0; background: var(--paper-3); overflow: hidden; }
 .v3-scope .studio-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 /* 顶栏工具条：左栏菜单下线后，作品设置与删除作品放到编辑区右上角 */
-.v3-scope .studio-toolbar { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 28px 0; background: var(--paper); flex: none; }
+.v3-scope .studio-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 28px 0; background: var(--paper); flex: none; }
+.v3-scope .studio-toolbar-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--serif); font-size: 15px; color: var(--ink-2); }
+.v3-scope .studio-toolbar-actions { display: inline-flex; gap: 8px; margin-left: auto; }
+.v3-scope .studio-back { margin-right: 2px; }
 .v3-scope .studio-toolbar .danger { color: var(--cinnabar); }
 @media (max-width: 900px) { .v3-scope .studio-toolbar { padding: 8px 18px 0; } }
 .v3-scope .studio-head { padding: 10px 28px 0; background: var(--paper); border-bottom: 1px solid var(--rule); flex: none; }
@@ -771,3 +774,49 @@
 .v3-scope .sub-item.sub-submit { color: var(--indigo); }
 .v3-scope .sub-item.sub-submit b { color: var(--indigo); }
 .v3-scope .sub-item:disabled { opacity: .5; cursor: not-allowed; }
+/* 分镜逐镜卡片：每镜独立展示并支持单镜 AI 优化 */
+.v3-scope .shot-grid { display: grid; gap: 10px; margin: 14px 0 16px; }
+.v3-scope .shot-card { padding: 12px 14px; border: 1px solid var(--rule-2); background: #fff; }
+.v3-scope .shot-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.v3-scope .shot-no { font-family: var(--serif); font-size: 15px; color: var(--indigo); min-width: 26px; }
+.v3-scope .shot-meta { font-size: 12px; color: var(--ink-3); }
+.v3-scope .shot-ai { margin-left: auto; }
+.v3-scope .shot-body { margin: 8px 0 0; font-size: 13.5px; line-height: 1.85; color: var(--ink-2); white-space: pre-wrap; }
+.v3-scope .toolbar button.on { background: var(--indigo-wash); color: var(--indigo); }
+.v3-scope .ai-select { width: 100%; padding: 8px 10px; border: 1px solid var(--rule-2); border-radius: 3px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; }
+.v3-scope .style-hint { margin: 6px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--ink-3); }
+
+/* 作品导航底部操作：作品设置、提交审核 */
+/* 大纲编辑：书名 / 故事主线 / 三幕 / 结尾悬念均可直接改 */
+.v3-scope .outline-editor { display: grid; gap: 16px; margin-top: 12px; }
+.v3-scope .outline-field { display: grid; gap: 6px; }
+.v3-scope .outline-label { font-size: 12.5px; letter-spacing: .06em; color: var(--ink-3); }
+.v3-scope .outline-field input,
+.v3-scope .outline-field textarea,
+.v3-scope .outline-acts textarea { width: 100%; box-sizing: border-box; padding: 9px 11px; border: 1px solid var(--rule-2); border-radius: 3px; background: #fff; color: var(--ink); font: inherit; font-size: 14px; line-height: 1.75; resize: vertical; }
+.v3-scope .outline-field input:focus,
+.v3-scope .outline-field textarea:focus,
+.v3-scope .outline-acts textarea:focus { outline: none; border-color: var(--indigo); }
+.v3-scope .outline-field input:disabled,
+.v3-scope .outline-field textarea:disabled,
+.v3-scope .outline-acts textarea:disabled { background: var(--paper-2); color: var(--ink-2); }
+.v3-scope .outline-acts { display: grid; gap: 6px; }
+.v3-scope .outline-acts-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.v3-scope .outline-acts-head small { color: var(--ink-3); font-size: 11.5px; }
+.v3-scope .paper h2 .head-actions { display: inline-flex; gap: 8px; margin-left: auto; }
+/* 本章资产选用：从作品级人物/物品勾选加入本章资料 */
+.v3-scope .asset-pick-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.v3-scope .asset-pick-inline { margin-top: 14px; }
+.asset-pick-mask { position: fixed; inset: 0; z-index: 3000; display: grid; place-items: center; padding: 24px; background: rgb(12 18 24 / 42%); }
+.asset-pick-panel { width: min(460px, 100%); max-height: min(70vh, 600px); display: flex; flex-direction: column; padding: 18px 20px 16px; border-radius: 8px; background: #fff; box-shadow: 0 24px 60px rgb(9 21 31 / 28%); }
+.asset-pick-panel header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.asset-pick-panel h3 { margin: 0; font-family: var(--serif); font-size: 18px; }
+.asset-pick-panel .close { border: 0; background: none; font-size: 20px; line-height: 1; color: var(--ink-3); cursor: pointer; }
+.asset-pick-hint { margin: 6px 0 10px; font-size: 12px; color: var(--ink-3); }
+.asset-pick-list { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 2px; padding-right: 4px; }
+.asset-pick-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 4px; font-size: 13.5px; cursor: pointer; }
+.asset-pick-row:hover { background: var(--paper-2); }
+.asset-pick-name { flex: none; color: var(--ink); }
+.asset-pick-row small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); font-size: 11.5px; }
+.asset-pick-empty { margin: 10px 0; font-size: 13px; color: var(--ink-3); }
+.asset-pick-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule); }

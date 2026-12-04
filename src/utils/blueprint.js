@@ -1006,6 +1006,34 @@ export function appendToDocument(content, text) {
   return [str(content).trim(), addition].filter(Boolean).join('\n\n')
 }
 
+/** 分镜行号列表：取每行行首的镜号，用于「单镜优化」的下拉选择。 */
+export function shotNumbers(content) {
+  const nos = []
+  for (const line of String(content || '').split(String.fromCharCode(10))) {
+    const match = line.match(/^[ 	]*(\d{1,4})/)
+    if (match) nos.push(Number(match[1]))
+  }
+  return nos.filter(no => no > 0)
+}
+
+/** 单镜替换：按行首镜号找到目标行（找不到时按序号折算），只替换这一行，其余保持原样。 */
+export function replaceShot(existing, shotNo, text) {
+  const target = Number(shotNo) || 0
+  const replacement = compact(String(text || '')).map(line => line.replace(/^\s*\d{1,4}\s*[.、:：|｜]?\s*/, '').trim()).filter(Boolean)
+  if (!target || !replacement.length) return { content: String(existing || ''), replaced: false }
+  const lines = String(existing || '').split(String.fromCharCode(10))
+  let index = lines.findIndex(line => Number((line.match(/^[ 	]*(\d{1,4})/) || [])[1]) === target)
+  if (index < 0) {
+    const numbered = lines.map((line, i) => ({ i, no: Number((line.match(/^[ 	]*(\d{1,4})/) || [])[1]) || 0 })).filter(item => item.no > 0)
+    const byOrder = numbered.find(item => item.no === target) || numbered[target - 1]
+    if (byOrder) index = byOrder.i
+  }
+  if (index < 0) return { content: String(existing || ''), replaced: false }
+  const prefix = String((lines[index].match(/^[ 	]*(\d{1,4})/) || [])[1] || String(target).padStart(2, '0'))
+  lines[index] = `${prefix} ${replacement.join(' ')}`.trim()
+  return { content: lines.join(String.fromCharCode(10)), replaced: true }
+}
+
 /** 分镜追加：保留已有镜号，AI 结果按已有最大镜号续号，返回新内容与新增条数。 */
 export function appendStoryboard(existing, incoming) {
   const current = cleanText(existing)

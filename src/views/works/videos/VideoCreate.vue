@@ -142,6 +142,25 @@
           <span class="confirm-key">简介</span>
           <textarea v-model="form.summary" rows="4" maxlength="500" placeholder="一句话介绍这条视频。" aria-label="简介" />
         </label>
+        <label class="confirm-row">
+          <span class="confirm-key">生成提示词</span>
+          <textarea v-model="form.prompt" rows="4" maxlength="700" placeholder="按这一镜的画面、动作、运镜写；留空则用分镜原文自动生成。" aria-label="生成提示词" />
+        </label>
+        <div class="confirm-row confirm-cast">
+          <span class="confirm-key">出镜人物</span>
+          <div class="cast-pick">
+            <p v-if="charactersPending" class="confirm-note">正在加载作品人物…</p>
+            <p v-else-if="!characters.length" class="confirm-note">这部作品还没有人物资产，可先在工作台的「资产信息」里补充。</p>
+            <div v-else class="cast-picks" role="group" aria-label="出镜人物">
+              <label v-for="character in characters" :key="character.characterId" class="cast-pick-row">
+                <input v-model="form.characterIds" type="checkbox" :value="character.characterId" :disabled="submitting" />
+                <span class="cast-name">{{ character.name }}</span>
+                <small>{{ character.alias || roleLabel(character.roleType) }}</small>
+              </label>
+            </div>
+            <button v-if="characters.length" type="button" class="btn sm ghost cast-pick-all" :disabled="submitting" @click="toggleAllCast">{{ form.characterIds.length === characters.length ? '取消全选' : '全选' }}</button>
+          </div>
+        </div>
         <div class="confirm-row">
           <span class="confirm-key">生成模型</span>
           <div v-if="models.length" class="model-picks" role="radiogroup" aria-label="生成模型">
@@ -225,7 +244,26 @@ const chaptersPending = ref(false)
 const chaptersError = ref('')
 const selectedChapterId = ref(null)
 const step = ref(1)
-const form = reactive({ title: '', summary: '' })
+const form = reactive({ title: '', summary: '', prompt: '', characterIds: [] })
+const characters = ref([])
+const charactersPending = ref(false)
+const roleLabels = { lead: '主角', supporting: '配角', guest: '客串' }
+const roleLabel = role => roleLabels[role] || '角色'
+function toggleAllCast() {
+  form.characterIds = form.characterIds.length === characters.value.length ? [] : characters.value.map(item => item.characterId)
+}
+async function loadCharacters() {
+  if (!workId.value) return
+  charactersPending.value = true
+  try {
+    const rows = await api.value.listWorkCharacters(workId.value)
+    characters.value = (Array.isArray(rows) ? rows : []).filter(item => item && item.characterId)
+  } catch {
+    characters.value = []
+  } finally {
+    charactersPending.value = false
+  }
+}
 const models = ref([])
 const modelsError = ref('')
 const selectedModel = ref('')
@@ -254,8 +292,12 @@ function pickWork(work) {
   chapters.value = []
   form.title = ''
   form.summary = ''
+  form.prompt = ''
+  form.characterIds = []
+  characters.value = []
   submitError.value = ''
   step.value = 2
+  loadCharacters()
   if (mode.value === 'ai') loadStoryboards()
   else loadChapters()
 }
@@ -346,6 +388,8 @@ async function submit() {
       storyboardId: selectedId.value,
       title,
       summary: form.summary.trim(),
+      prompt: form.prompt.trim() || undefined,
+      characterIds: form.characterIds.length ? form.characterIds : undefined,
       model: selectedModel.value || undefined
     })
     router.replace('/works/videos/' + created.video.videoId)
@@ -465,4 +509,14 @@ onMounted(async () => { await load(); loadModels(); await resumeFromQuery() })
   .pick-grid { grid-template-columns: minmax(0, 1fr); }
   .step-foot { flex-direction: column; align-items: flex-start; }
 }
+
+/* 确认页：生成提示词与出镜人物 */
+.confirm-cast .cast-pick { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cast-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px; }
+.cast-pick-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; font-size: 13px; cursor: pointer; }
+.cast-pick-row:hover { border-color: var(--rule-2); }
+.cast-pick-row input { flex: none; }
+.cast-name { color: var(--ink); }
+.cast-pick-row small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); font-size: 11.5px; }
+.cast-pick-all { align-self: flex-start; }
 </style>

@@ -18,13 +18,13 @@
         </template>
         <template v-else-if="preview || generating">
           <div class="ai-result" aria-live="polite">
-            <div class="rh">{{ generating ? '正在生成…' : (mode === 'text' ? `AI 草稿 · 第 ${chapterNo} 章` : `AI 分镜 · 第 ${chapterNo} 章`) }}</div>
+            <div class="rh">{{ generating ? '正在生成…' : (mode === 'text' ? `AI 草稿 · 第 ${chapterNo} 章` : shotNo > 0 ? `AI 优化 · 第 ${String(shotNo).padStart(2, '0')} 镜` : `AI 分镜 · 第 ${chapterNo} 章`) }}</div>
             <div class="preview">{{ preview }}</div>
           </div>
           <p v-if="error" class="note bad" role="alert">{{ error }}</p>
           <div class="ai-actions">
             <button class="btn sm" type="button" :disabled="generating || !preview.trim() || !canEdit" @click="apply">
-              {{ mode === 'text' ? '插入到正文' : '应用到分镜页' }}
+              {{ mode === 'text' ? '插入到正文' : shotNo > 0 ? '替换第 ' + String(shotNo).padStart(2, '0') + ' 镜' : '应用到分镜页' }}
             </button>
             <button class="btn sm ghost" type="button" :disabled="generating" @click="generate">重新生成</button>
             <button class="btn quiet sm" type="button" :disabled="generating" @click="reset">丢弃</button>
@@ -38,6 +38,20 @@
             <span class="ref" :class="{ on: refs.summary }" tabindex="0" role="checkbox" :aria-checked="refs.summary" @click="refs.summary = !refs.summary" @keydown.enter.prevent="refs.summary = !refs.summary"><i aria-hidden="true"></i>内容概要</span>
             <span class="ref" :class="{ on: refs.prev }" tabindex="0" role="checkbox" :aria-checked="refs.prev" @click="refs.prev = !refs.prev" @keydown.enter.prevent="refs.prev = !refs.prev"><i aria-hidden="true"></i>上一章</span>
           </div>
+          <template v-if="mode === 'storyboard'">
+            <div class="ai-label">目标分镜</div>
+            <select v-model.number="shotNo" class="ai-select" aria-label="目标分镜">
+              <option :value="0">整章重新拆镜</option>
+              <option v-for="no in shotOptions" :key="no" :value="no">只重做第 {{ String(no).padStart(2, '0') }} 镜</option>
+              <option v-if="shotNo > 0 && !shotOptions.includes(shotNo)" :value="shotNo">第 {{ String(shotNo).padStart(2, '0') }} 镜（来自分镜卡片）</option>
+            </select>
+            <div class="ai-label">分镜风格模板</div>
+            <select v-model="styleKey" class="ai-select" aria-label="分镜风格模板">
+              <option v-if="!styles.length" value="">默认风格（电影感）</option>
+              <option v-for="item in styles" :key="item.key" :value="item.key">{{ item.name }}</option>
+            </select>
+            <p class="style-hint">风格模板由管理员维护；可在下方「分镜要求」里补充本次调整，不会改动模板本身。</p>
+          </template>
           <div class="ai-label">{{ mode === 'text' ? '写作要求' : '分镜要求' }}</div>
           <textarea
             v-model="instruction"
@@ -66,7 +80,8 @@
   </aside>
 </template>
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { request } from '../../../auth.js'
 import { usePortal } from '../../../utils/portal.js'
 import { studioStoryboardScript, studioWritePrompt } from '../../../utils/blueprint.js'
 
@@ -82,13 +97,43 @@ const props = defineProps({
   chapterNo: { type: Number, default: 1 },
   canEdit: Boolean,
   quota: { type: Number, default: null },
-  currentContent: { type: String, default: '' }
+  currentContent: { type: String, default: '' },
+  // 分镜页的可选镜号与当前镜号：单镜优化入口
+  shots: { type: Array, default: () => [] },
+  shotNo: { type: Number, default: 0 }
 })
-const emit = defineEmits(['update:modelValue', 'apply', 'used', 'recharge'])
+const emit = defineEmits(['update:modelValue', 'apply', 'used', 'recharge', 'optimize'])
 const { api } = usePortal()
 
 const refs = ref({ work: true, summary: true, prev: false })
+// 分镜风格模板由管理端维护，这里只选用；请求时把模板原文随请求下发，避免生成过程中模板被改导致前后不一致。
+const styles = ref([])
+const styleKey = ref('')
+const stylePending = ref(false)
+const activeStyle = computed(() => styles.value.find(item => item.key === styleKey.value) || styles.value[0] || null)
+const stylePrompt = computed(() => activeStyle.value?.content || '')
+async function loadStyles() {
+  if (styles.value.length || stylePending.value) return
+  if (!api.value?.generateStream) return
+  stylePending.value = true
+  try {
+    const result = await request('/api/v1/content/ai/storyboard-styles')
+    styles.value = Array.isArray(result?.data) ? result.data : (Array.isArray(result) ? result : [])
+    if (!styleKey.value && styles.value.length) styleKey.value = styles.value[0].key
+  } catch {
+    styles.value = []
+  } finally {
+    stylePending.value = false
+  }
+}
+watch(() => props.mode, mode => {
+  if (mode === 'storyboard') loadStyles()
+  else { shotNo.value = 0 }
+})
 const instruction = ref('')
+// 0 = 整章拆镜；>0 = 只重做该镜号
+const shotNo = ref(0)
+const shotOptions = computed(() => (Array.isArray(props.shots) ? props.shots : []).map(no => Number(no)).filter(no => no > 0))
 const preview = ref('')
 const generating = ref(false)
 const error = ref('')
@@ -102,7 +147,11 @@ const chapterLabel = computed(() => `第 ${props.chapterNo} 章 · ${props.chapt
 
 // 切 Tab / 切章时清空预览，避免把上一章的结果插到新章。
 watch(() => [props.mode, props.chapterNo], () => reset())
-watch(() => props.modelValue, open => { if (!open) { /* 保留预览，便于再次打开继续确认 */ } })
+// 打开时补一次风格模板：分镜页默认展开，首次打开可能还没拉过列表。
+watch(() => props.modelValue, open => {
+  if (open && props.mode === 'storyboard') loadStyles()
+})
+onMounted(() => { if (props.mode === 'storyboard') loadStyles() })
 
 function reset() {
   preview.value = ''
@@ -160,7 +209,8 @@ async function generate() {
       const result = await api.value.generateStream('storyboard', {
         script,
         workId: props.work?.workId || undefined,
-        chapterTitle: props.chapter?.chapterTitle || undefined
+        chapterTitle: props.chapter?.chapterTitle || undefined,
+        stylePrompt: stylePrompt.value || undefined
       }, delta => { preview.value += delta })
       if (result?.recordId) lastRecordId.value = result.recordId
       if (!preview.value.trim() && result?.content) preview.value = result.content
@@ -179,7 +229,16 @@ async function generate() {
 
 function apply() {
   if (!preview.value.trim()) return
-  emit('apply', { mode: props.mode, content: preview.value, recordId: lastRecordId.value })
+  emit('apply', { mode: props.mode, content: preview.value, recordId: lastRecordId.value, shotNo: shotNo.value })
   applied.value = true
 }
+
+// 分镜页某一镜点「AI 优化」：带着该镜镜号打开抽屉，生成后只替换这一行。
+watch(() => [props.shotNo, props.modelValue], ([no, open]) => {
+  if (open && props.mode === 'storyboard' && Number(no) > 0) {
+    shotNo.value = Number(no)
+    reset()
+    loadStyles()
+  }
+}, { immediate: true })
 </script>

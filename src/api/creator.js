@@ -32,7 +32,9 @@ export const deleteWorkStoryboard = (workId, storyboardId) =>
 export const listReviews = async id => asList(await data(workPath(id) + '/review-records'))
 export const listVersions = async id => asList(await data(`/api/v1/content/works/${encodeURIComponent(id)}/versions`))
 export const createWork = form => data('/api/v1/content/works', { method: 'POST', body: { title: form.title.trim(), description: form.summary, scriptUrl: form.scriptUrl, scriptName: form.scriptName, scriptSize: form.scriptSize, duration: form.duration } })
-export const updateWork = (id, form) => data(workPath(id), { method: 'PUT', body: { title: form.title?.trim(), summary: form.summary, cover: form.cover, priceNonExclusive: form.priceNonExclusive, priceExclusive: form.priceExclusive, priceAdaptation: form.priceAdaptation, duration: form.duration } })
+export const updateWork = (id, form) => data(workPath(id), { method: 'PUT', body: { title: form.title?.trim(), summary: form.summary, cover: form.cover, tradeType: form.tradeType, priceNonExclusive: form.priceNonExclusive, priceExclusive: form.priceExclusive, priceAdaptation: form.priceAdaptation, duration: form.duration } })
+// 交易类型选项（字典 trade_license_type，管理端维护）
+export const listTradeTypes = async () => asList(await data('/api/v1/users/me/works/trade-types'))
 export const sendWorkDeletionCode = id => data(`/api/v1/content/works/${encodeURIComponent(id)}/delete-code`, { method: 'POST' })
 export const deleteWork = (id, code) => data(`/api/v1/content/works/${encodeURIComponent(id)}`, { method: 'DELETE', body: { code } })
 export const submitWork = id => data(workPath(id) + '/submit', { method: 'POST' })
@@ -513,7 +515,7 @@ export const getVideoStats = () => data(videoBase + '/stats')
 export const listVideoModels = async () => asList(await data(videoBase + '/models'))
 // AI 生成记录：按剧本返回每次生成的模型、时长与结果（失败原因一并给出）
 export const listVideoRecords = async workId => asList(await data(videoBase + '/records' + qs({ workId })))
-export const createVideo = form => data(videoBase, { method: 'POST', body: { storyboardId: form.storyboardId, title: form.title, summary: form.summary, model: form.model } })
+export const createVideo = form => data(videoBase, { method: 'POST', body: { storyboardId: form.storyboardId, title: form.title, summary: form.summary, prompt: form.prompt, characterIds: form.characterIds, model: form.model } })
 // 创作者上传自有成片：multipart 直传，最大 500MB，给足上传超时。
 export const uploadVideo = form => {
   const body = new FormData()

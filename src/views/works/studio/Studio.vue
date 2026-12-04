@@ -33,8 +33,12 @@
       <section class="studio">
         <div class="studio-main">
           <div class="studio-toolbar">
-            <button type="button" class="btn quiet sm" @click="settingsVisible = true">作品设置</button>
-            <button type="button" class="btn quiet sm danger" :disabled="deleting" @click="confirmDeleteWork">{{ deleting ? '删除中…' : '删除作品' }}</button>
+            <!-- 左上角返回：回到该作品的作品详情页（上一级） -->
+            <button type="button" class="back-icon-btn studio-back" aria-label="返回作品详情" title="返回作品详情" @click="backToDetail"><el-icon aria-hidden="true"><Back /></el-icon></button>
+            <span class="studio-toolbar-title">{{ work?.title ? '《' + work.title + '》' : '' }}</span>
+            <span class="studio-toolbar-actions">
+              <button type="button" class="btn quiet sm" @click="settingsVisible = true">作品设置</button>
+            </span>
           </div>
           <header v-if="viewTabs.length" class="studio-head">
             <div class="tab-row">
@@ -163,10 +167,15 @@
                 :minutes="workMeta.minutesPerEpisode"
                 :regenerating="Boolean(regenerating)"
                 :can-edit="editable"
+                :ledger-outline="ledger.outline"
+                :work-title="work?.title || ''"
+                :saving="saving || outlineSaving"
                 @open-modal="openModal"
                 @regenerate="regenerate"
                 @images="applyGenImages"
                 @new-chapter="newChapter"
+                @save-outline="acceptOutlineDraft"
+                @request-save="saveNow"
                 />
               </template>
             </section>
@@ -202,6 +211,9 @@
               @open-modal="openModal"
               @view-work="navigate"
               @ai-create="openAiCreate"
+              @optimize-shot="optimizeShot"
+              @save-cast="option => pickChapterAssets('cast', option)"
+              @save-items="option => pickChapterAssets('items', option)"
             >
               <template #ai-action>
                 <button
@@ -241,6 +253,8 @@
           :chapter-no="chapterNo"
           :can-edit="editable"
           :current-content="currentChapter?.plainText || ''"
+          :shots="shotOptions"
+          :shot-no="aiShotNo"
           :quota="quota"
           @apply="applyAi"
           @used="onAiUsed"
@@ -262,14 +276,14 @@
       @clone="cloneCharacterVariant"
     />
 
-    <WorkSettings v-if="settingsVisible && work" v-model="settingsVisible" :work="work" @saved="reloadWork" />
+    <WorkSettings v-if="settingsVisible && work" v-model="settingsVisible" :work="work" @saved="reloadWork" @delete="settingsVisible = false; deleteVisible = true" />
     <WorkDelete v-if="deleteVisible && work" v-model="deleteVisible" :work="work" @deleted="afterDeleted" />
     <PortalLayer :model-value="Boolean(assetEditor)" modal title="修改资产档案" @update:model-value="closeAssetEditor">
       <form v-if="assetEditor" class="asset-form" @submit.prevent="saveAssetEditor">
         <label v-for="field in assetFields" :key="field.key" class="asset-field">
           <span>{{ field.label }}<em v-if="field.required"> *</em></span>
-          <textarea v-if="field.type === 'textarea'" v-model="assetEditor.draft[field.key]" rows="3" :disabled="assetSaving" />
-          <input v-else v-model="assetEditor.draft[field.key]" type="text" :disabled="assetSaving" />
+          <textarea v-if="field.type === 'textarea'" v-model="assetEditor.draft[field.key]" rows="3" :disabled="assetSaving" @input="markAssetDraft(assetEditor.kind, assetEditor.key, assetEditor.draft)" />
+          <input v-else v-model="assetEditor.draft[field.key]" type="text" :disabled="assetSaving" @input="markAssetDraft(assetEditor.kind, assetEditor.key, assetEditor.draft)" />
         </label>
         <p v-if="!editable" class="asset-form-note">作品审核中或没有编辑权限，当前只能查看。</p>
         <div class="row-actions">
@@ -307,7 +321,9 @@ import {
   emptyChapterMeta,
   ledgerToBlueprint,
   normalizeChapterMeta,
-  normalizeBlueprint
+  normalizeBlueprint,
+  replaceShot,
+  shotNumbers
 } from '../../../utils/blueprint.js'
 import {
   readStudioDraft,
@@ -368,11 +384,14 @@ const activeView = ref('outline')
 const chapterNo = ref(1)
 const tab = ref('summary')
 const aiOpen = ref(false)
+// 分镜单镜优化：携带目标镜号打开 AI 抽屉，生成后只替换该行。
+const aiShotNo = ref(0)
+const shotOptions = computed(() => shotNumbers(currentChapter.value?.storyboardContent))
 // 「AI 已生成本章起稿概要」提示仅在首次进入本章概要页时展示，切走再回来后隐藏。
 const showAiSummaryHint = ref(false)
 let aiSummaryVisitKey = ''
 
-const dirty = reactive({ summary: false, text: false, storyboard: false })
+const dirty = reactive({ summary: false, text: false, storyboard: false, outline: false, assets: false })
 const saving = ref(false)
 const saveStep = ref('')
 const lastSavedAt = ref('')
@@ -407,6 +426,45 @@ const editable = computed(() => editing.value && !saving.value && !creatingChapt
 // 试读开关：章节级设置从详情页收进工作台，放在「内容概要」页与章节资料一起编辑。
 const trialSaving = ref(null)
 const trialAllowed = computed(() => canSetChapterTrial(currentChapter.value, work.value?.status))
+// 大纲手改：书名走作品基础信息，故事主线/三幕/结尾悬念写回台账 outline 原文。
+// 编辑中的值先留在 outlineDraft，任何位置点保存时由统一 save() 落盘。
+const outlineSaving = ref(false)
+const outlineDraft = ref(null)
+function acceptOutlineDraft(draft) {
+  outlineDraft.value = draft
+  dirty.outline = Boolean(draft && (String(draft.outline || '').trim() || draft.title !== (work.value?.title || '')))
+}
+/** 把大纲草稿写库：书名走作品设置接口，大纲原文走台账。 */
+async function flushOutline() {
+  const draft = outlineDraft.value
+  const workId = work.value?.workId
+  if (!draft || !workId) return true
+  try {
+    await api.value.updateWork(workId, { title: draft.title, summary: work.value.summary, cover: work.value.cover })
+    work.value.title = draft.title
+    await api.value.saveWorkLedger(workId, { outline: draft.outline })
+    ledger.outline = draft.outline
+    // 重新从台账派生资料，资产页与其它视图同步看到新大纲。
+    const fromLedger = ledgerToBlueprint({ ...ledger, updateTime: work.value.updateTime })
+    if (blueprintSeed.value) {
+      blueprintSeed.value.outline = fromLedger.outline
+      blueprintSeed.value.storyCore = fromLedger.storyCore
+      try { writeBlueprint(workId, blueprintSeed.value) } catch { /* 本地兜底失败不阻塞展示 */ }
+    }
+    outlineDraft.value = null
+    return true
+  } catch (failure) {
+    await handleError(failure)
+    return false
+  }
+}
+
+// 返回上一级：作品编辑页的上一级是作品详情。
+function backToDetail() {
+  if (work.value?.workId) router.push('/works/' + work.value.workId)
+  else goWorks()
+}
+
 async function toggleTrial(enabled) {
   if (!editing.value || !trialAllowed.value || trialSaving.value !== null) return
   const chapter = currentChapter.value
@@ -463,7 +521,7 @@ const currentStoryboard = computed(() => storyboards.value.find(board => boardMa
 const activeTabForAi = computed(() => tab.value === 'text' || tab.value === 'storyboard')
 const aiMode = computed(() => tab.value === 'storyboard' ? 'storyboard' : 'text')
 const aiAvailable = computed(() => isChapterView.value && activeTabForAi.value && Boolean(currentChapter.value))
-const anyDirty = computed(() => dirty.summary || dirty.text || dirty.storyboard)
+const anyDirty = computed(() => dirty.summary || dirty.text || dirty.storyboard || dirty.outline || dirty.assets)
 const genRunning = computed(() => Boolean(genJob.value) && ['queued', 'running'].includes(genJob.value.status))
 const genResumable = computed(() => Boolean(genJob.value) && genJob.value.status === 'paused')
 const genVisible = computed(() => genRunning.value || genResumable.value)
@@ -614,6 +672,11 @@ function loadChapterContent(chapter) {
   return request
 }
 
+// 分镜页默认打开 AI 助手：左侧菜单下线后，拆镜入口只在这里。
+watch([loading, isChapterView, currentChapter, tab], ([ready, inChapter, chapter, currentTab]) => {
+  if (!ready || !inChapter || !chapter || !editing.value) return
+  if (currentTab === 'storyboard' && !aiOpen.value) aiOpen.value = true
+}, { immediate: false })
 watch([loading, isChapterView, currentChapter, tab, aiOpen], () => {
   if (!isChapterView.value) return
   if (tab.value === 'text' || aiOpen.value) loadChapterContent(currentChapter.value)
@@ -721,6 +784,7 @@ async function pollGenJob() {
 
 /** 队列推进后刷新章节列表；有未保存修改时不动，避免覆盖手写内容。 */
 async function refreshAfterGen() {
+  // 全书任何一处有未保存修改时都不整体重载，避免覆盖手写的大纲 / 资产。
   if (anyDirty.value || saving.value || creatingChapter.value) return
   await reloadWork()
   loadQuota()
@@ -822,6 +886,7 @@ async function setTab(next) {
   if (next === tab.value) return
   if (anyDirty.value && !await save({ silent: true })) return
   tab.value = next
+  // 分镜页保留 AI 助手（拆镜默认入口），其余页签收起。
   if (next !== 'text' && next !== 'storyboard') aiOpen.value = false
   pushRoute()
 }
@@ -845,19 +910,34 @@ function updateStoryboard(value) {
   dirty.storyboard = true
 }
 
-/** 统一保存：章节（概要+正文）与分镜一次提交，全成才清 dirty；失败保留 dirty 并暂存本机。 */
+/**
+ * 统一保存：任何位置点保存都落全书的改动（章节概要/正文、分镜、作品大纲、资产档案、作品设置）。
+ * 全部成功才清 dirty；失败保留 dirty 并暂存本机。
+ */
 async function save({ silent = false } = {}) {
   const chapter = currentChapter.value
-  if (!chapter) return true
+  const needChapter = Boolean(chapter) && (dirty.summary || dirty.text)
+  const needStoryboard = Boolean(chapter) && dirty.storyboard
+  const pending = { chapter: needChapter, storyboard: needStoryboard, outline: dirty.outline, assets: dirty.assets }
+  if (!Object.values(pending).some(Boolean)) { if (!silent) ElMessage.info('没有需要保存的修改'); return true }
   if (!editable.value) { if (!silent) ElMessage.warning('作品审核中或没有编辑权限，暂不能保存'); return false }
-  const needChapter = dirty.summary || dirty.text
-  const needStoryboard = dirty.storyboard
-  if (!needChapter && !needStoryboard) { if (!silent) ElMessage.info('没有需要保存的修改'); return true }
   if (saving.value) return false
   saving.value = true
-  saveStep.value = needChapter && needStoryboard ? '正在保存章节与分镜…' : needChapter ? '正在保存章节…' : '正在保存分镜…'
+  saveStep.value = '正在保存全书…'
   let failed = false
   try {
+    // 作品大纲 / 资产先落盘：它们是作品级资料，失败时不再继续写章节，避免只保存一半。
+    if (dirty.outline) {
+      const ok = await flushOutline()
+      if (!ok) throw new Error('作品大纲保存失败，请稍后重试')
+      dirty.outline = false
+    }
+    if (dirty.assets) {
+      const ok = await flushPendingAsset()
+      if (!ok) throw new Error('资产档案保存失败，请稍后重试')
+      dirty.assets = false
+    }
+
     if (needChapter) {
       const payload = {
         chapterId: chapter.chapterId || undefined,
@@ -900,7 +980,7 @@ async function save({ silent = false } = {}) {
       lastSavedAt.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
       saveFailed.value = false
       clearStudioDraft(work.value.workId)
-      if (!silent) ElMessage.success('已保存本章')
+      if (!silent) ElMessage.success('已保存全书')
     }
   } catch (failure) {
     failed = true
@@ -920,6 +1000,14 @@ async function saveNow() { return save({ silent: false }) }
 // 空白稿纸里点「让 AI 帮你展开灵感」：直接展开右侧 AI 创作抽屉（只读时不响应）。
 function openAiCreate() {
   if (!editing.value || !aiAvailable.value) return
+  aiShotNo.value = 0
+  aiOpen.value = true
+}
+
+// 分镜页单镜「AI 优化」：打开抽屉并锁定镜号。
+function optimizeShot(no) {
+  if (!editing.value || !aiAvailable.value) return
+  aiShotNo.value = Number(no) || 0
   aiOpen.value = true
 }
 
@@ -1024,6 +1112,27 @@ async function newChapter() {
   }
 }
 
+// 本章资产选用：把作品级人物 / 物品写进本章资料（去重、保留本章已有记录）。
+async function pickChapterAssets(kind, { additions, done, fail }) {
+  const workId = work.value?.workId
+  const chapter = currentChapter.value
+  if (!workId || !chapter || !editable.value) { fail?.(); return }
+  const number = chapter.chapterNo
+  const stored = chapterMetas.value[number] || emptyChapterMeta(number)
+  const existing = Array.isArray(stored[kind]) ? stored[kind] : []
+  const seen = new Set(existing.map(entry => entry?.key))
+  const merged = existing.concat((additions || []).filter(entry => entry?.key && !seen.has(entry.key) && (seen.add(entry.key), true)))
+  try {
+    const saved = await api.value.saveChapterMeta(workId, number, { ...stored, [kind]: merged, source: 'manual' })
+    if (work.value?.workId === workId) chapterMetas.value = { ...chapterMetas.value, [number]: normalizeChapterMeta(saved || { ...stored, [kind]: merged }, number) }
+    ElMessage.success(kind === 'cast' ? '已把选中人物加入本章' : '已把选中物品加入本章')
+    done?.()
+  } catch (failure) {
+    fail?.()
+    await handleError(failure)
+  }
+}
+
 async function organizeChapterMeta() {
   if (!editable.value || organizingMeta.value || !currentChapter.value) return
   const workId = work.value.workId
@@ -1113,11 +1222,9 @@ const ITEM_FIELDS = [
 ]
 const assetFields = computed(() => assetEditor.value?.kind === 'characters' ? CHARACTER_FIELDS : ITEM_FIELDS)
 function openAssetEditor(kind, item) {
-  assetEditor.value = {
-    kind,
-    key: item.key,
-    draft: Object.fromEntries((kind === 'characters' ? CHARACTER_FIELDS : ITEM_FIELDS).map(field => [field.key, item[field.key] ?? '']))
-  }
+  const draft = Object.fromEntries((kind === 'characters' ? CHARACTER_FIELDS : ITEM_FIELDS).map(field => [field.key, item[field.key] ?? '']))
+  assetEditor.value = { kind, key: item.key, draft }
+  markAssetDraft(kind, item.key, draft)
 }
 function closeAssetEditor() { if (!assetSaving.value) assetEditor.value = null }
 // 人物 / 物品文本回写台账：键名与 parseCharacterBlocks / parsePropsText 的解析口径一致。
@@ -1147,10 +1254,19 @@ function assetLine(kind, entry) {
   }
   return [entry.name, entry.count, entry.owner, entry.state, entry.desc].map(cell).join('｜')
 }
-async function saveAssetEditor() {
-  if (!assetEditor.value || !editable.value || assetSaving.value) return
-  const { kind, key, draft } = assetEditor.value
-  if (!String(draft.name || '').trim()) { ElMessage.warning('名称不能为空'); return }
+// 资产档案修改先记在编辑草稿里；弹窗内保存与任意位置保存都走 flushPendingAsset。
+const assetDraft = ref(null)
+function markAssetDraft(kind, key, draft) {
+  assetDraft.value = { kind, key, draft: { ...draft } }
+  dirty.assets = true
+}
+/** 把资产草稿写回台账；无草稿时视为成功。 */
+async function flushPendingAsset() {
+  const pending = assetDraft.value
+  if (!pending) return true
+  if (!editable.value) return false
+  const { kind, key, draft } = pending
+  if (!String(draft.name || '').trim()) { ElMessage.warning('名称不能为空'); return false }
   const entries = kind === 'characters' ? blueprint.value.characters : blueprint.value.items
   const index = (entries || []).findIndex(entry => entry.key === key)
   const previousName = index >= 0 ? entries[index].name : ''
@@ -1179,10 +1295,19 @@ async function saveAssetEditor() {
       else blueprintSeed.value.items = fromLedger.items
       try { writeBlueprint(work.value?.workId, blueprintSeed.value) } catch { /* 本地兜底失败不阻塞展示 */ }
     }
-    ElMessage.success('资产资料已更新')
-    assetEditor.value = null
+    assetDraft.value = null
+    return true
   } catch (failure) {
     await handleError(failure)
+    return false
+  }
+}
+async function saveAssetEditor() {
+  if (!assetEditor.value || !editable.value || assetSaving.value) return
+  assetSaving.value = true
+  try {
+    const ok = await flushPendingAsset()
+    if (ok) { assetEditor.value = null; ElMessage.success('资产资料已更新') }
   } finally {
     assetSaving.value = false
   }
@@ -1217,13 +1342,24 @@ async function regenerate(section, instruction = '', key = '') {
 
 /* ───────── AI 抽屉写入 ───────── */
 
-function applyAi({ mode, content }) {
+function applyAi({ mode, content, shotNo }) {
   if (!currentChapter.value || !editable.value) return
   if (mode === 'text') {
     currentChapter.value.content = appendToDocument(currentChapter.value.content, content)
     currentChapter.value.plainText = documentText(currentChapter.value.content)
     dirty.text = true
     ElMessage.success('已插入到正文，可继续修改后保存')
+  } else if (Number(shotNo) > 0) {
+    // 单镜优化：只替换目标镜号那一行，其余镜头保持不动。
+    const result = replaceShot(currentChapter.value.storyboardContent, shotNo, content)
+    if (result.replaced) {
+      currentChapter.value.storyboardContent = result.content
+      dirty.storyboard = true
+      aiShotNo.value = 0
+      ElMessage.success(`已替换第 ${String(shotNo).padStart(2, '0')} 镜，可保存本章`)
+    } else {
+      ElMessage.warning('没有找到该镜号，可改用整章重做')
+    }
   } else {
     const result = appendStoryboard(currentChapter.value.storyboardContent, content)
     if (result.added) {
@@ -1302,14 +1438,6 @@ async function showVersions() {
 
 function afterDeleted() { ElMessage.success('作品已删除'); router.replace('/works') }
 
-// 左栏删除后：作品设置与删除作品改走顶部工具条，二次确认后再打开删除弹窗。
-function confirmDeleteWork() {
-  if (!work.value || deleting.value) return
-  ElMessageBox.confirm('删除作品后不可恢复，章节、分镜与成片会一并移除，确认删除？', '删除作品', { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' })
-    .then(() => { deleteVisible.value = true })
-    .catch(() => {})
-}
-
 /* ───────── 键盘、拦截、自动保存 ───────── */
 
 function onKeydown(event) {
@@ -1337,7 +1465,7 @@ function startAutoSave() {
 onBeforeRouteLeave(async () => {
   if (!anyDirty.value) return true
   try {
-    await ElMessageBox.confirm('本章还有未保存的修改，离开前是否保存？', '未保存的修改', { confirmButtonText: '保存并离开', cancelButtonText: '放弃修改', distinguishCancelAndClose: true, type: 'warning' })
+    await ElMessageBox.confirm('全书中还有未保存的修改（章节 / 分镜 / 大纲 / 资产），离开前是否保存？', '未保存的修改', { confirmButtonText: '保存并离开', cancelButtonText: '放弃修改', distinguishCancelAndClose: true, type: 'warning' })
     return await save({ silent: true })
   } catch (action) {
     return action === 'cancel'

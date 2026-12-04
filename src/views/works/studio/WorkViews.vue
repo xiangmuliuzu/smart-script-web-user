@@ -102,45 +102,36 @@
 
   <section v-else class="paper" aria-label="作品大纲">
     <h2>作品大纲
-      <button class="btn quiet sm head-action" type="button" :disabled="regenerating" @click="emit('regenerate', 'outline')">{{ regenerating ? '正在整理…' : '让 AI 重新整理' }}</button>
+      <span class="head-actions">
+        <button class="btn quiet sm" type="button" :disabled="!canEdit || saving" @click="emit('request-save')">{{ saving ? '保存中…' : '保存全书' }}</button>
+        <button class="btn quiet sm" type="button" :disabled="regenerating" @click="emit('regenerate', 'outline')">{{ regenerating ? '正在整理…' : '让 AI 重新整理' }}</button>
+      </span>
     </h2>
-    <p class="muted">整体结构、悬念与关键物品；不含章节级大纲，章节内容在右侧目录逐章生成。</p>
-    <div class="prose">
-      <h4>故事主线</h4>
-      <p>{{ blueprint.outline.mainline || blueprint.storyCore.logline || '故事主线尚未整理。' }}</p>
-      <h4>三幕结构</h4>
-      <dl v-if="blueprint.outline.acts.length" class="dl">
-        <template v-for="act in blueprint.outline.acts" :key="act.name">
-          <dt>{{ act.name }}{{ act.range ? ' · ' + act.range : '' }}</dt>
-          <dd>{{ act.summary }}<ul v-if="act.beats.length"><li v-for="(beat, index) in act.beats" :key="index">{{ beat }}</li></ul></dd>
-        </template>
-      </dl>
-      <p v-else>三幕结构尚未整理，可让 AI 重新整理作品大纲。</p>
-      <h4>结尾悬念</h4>
-      <p>{{ blueprint.outline.endingHanger || '暂无结尾悬念。' }}</p>
-      <template v-if="blueprint.items.length">
-        <h4>关键物品</h4>
-        <div class="item-list">
-          <div v-for="item in blueprint.items" :key="item.key" class="item-row">
-            <div class="item-thumb"><ItemGlyph :icon="item.icon" :name="item.name" /></div>
-            <div>
-              <span class="ir-name">{{ item.name }}</span>
-              <p>{{ item.desc || item.state || '暂无描述' }}</p>
-              <div class="track">
-                <span v-for="(point, index) in item.track" :key="index">第 {{ point.chapterNo || '?' }} 章 {{ point.event }}</span>
-                <span v-if="!item.track.length" class="track-empty">{{ item.owner || '持有人待定' }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </template>
+    <p class="muted">大纲可直接修改；保存后写入作品台账，AI 重新整理会覆盖这里的文本。</p>
+    <div class="prose outline-editor">
+      <label class="outline-field">
+        <span class="outline-label">书名</span>
+        <input v-model="outlineForm.title" type="text" maxlength="100" :disabled="!canEdit || saving" placeholder="作品书名" />
+      </label>
+      <label class="outline-field">
+        <span class="outline-label">故事主线</span>
+        <textarea v-model="outlineForm.mainline" rows="3" :disabled="!canEdit || saving" placeholder="一句话说清故事往哪里走、冲突是什么。" />
+      </label>
+      <div class="outline-acts">
+        <div class="outline-acts-head"><span class="outline-label">三幕结构</span><small>每幕一行，格式：第一幕 · 集数：本幕概要</small></div>
+        <textarea v-model="outlineForm.acts" rows="4" class="manuscript" :disabled="!canEdit || saving" placeholder="第一幕 · 1–4 集：发现留言，开始查父亲死因&#10;第二幕 · 5–8 集：被周家察觉，证据被毁&#10;第三幕 · 9–12 集：摊牌，选择放过或揭发" />
+      </div>
+      <label class="outline-field">
+        <span class="outline-label">结尾悬念</span>
+        <textarea v-model="outlineForm.endingHanger" rows="2" :disabled="!canEdit || saving" placeholder="结尾留什么钩子，给下一部或结局一个余味。" />
+      </label>
     </div>
     <div class="summary-box">章节级概要不再在大纲阶段生成。点「新建章节」由 AI 依据作品资料生成下一章概要；点左侧章节打开创作页。</div>
     <div class="row-actions"><button class="btn light" type="button" :disabled="!canEdit" @click="emit('new-chapter')">＋ 新建章节</button></div>
   </section>
 </template>
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import CharacterAvatar from '../../../components/blueprint/CharacterAvatar.vue'
 import ItemGlyph from '../../../components/blueprint/ItemGlyph.vue'
@@ -157,10 +148,65 @@ const props = defineProps({
   planEpisodes: { type: Number, default: 12 },
   minutes: { type: Number, default: 2 },
   regenerating: Boolean,
-  canEdit: Boolean
+  canEdit: Boolean,
+  // 大纲编辑：写入作品台账（outline 原文）与作品书名
+  ledgerOutline: { type: String, default: '' },
+  workTitle: { type: String, default: '' },
+  saving: Boolean
 })
-const emit = defineEmits(['open-modal', 'regenerate', 'new-chapter', 'images'])
+const emit = defineEmits(['open-modal', 'regenerate', 'new-chapter', 'images', 'save-outline', 'request-save'])
 const introLogline = computed(() => props.blueprint.storyCore.logline || props.blueprint.storyCore.summary || '暂无一句话梗概。')
+// 大纲编辑：台账原文优先（保留用户手改），没有时用蓝图派生值兜底。
+const NL = String.fromCharCode(10)
+const outlineForm = reactive({ title: '', mainline: '', acts: '', endingHanger: '' })
+// 台账原文里有手写大纲时（含「故事主线/第X幕/结尾悬念」），以它为准还原表单，保证再次打开看到的是自己改过的版本。
+function parseOutlineRaw(text) {
+  const result = { mainline: '', acts: [], endingHanger: '' }
+  const actLines = []
+  for (const raw of String(text || '').split(NL)) {
+    const line = raw.trim()
+    if (!line) continue
+    if (/^故事主线\s*[：:]/.test(line)) result.mainline = line.replace(/^故事主线\s*[：:]\s*/, '')
+    else if (/^结尾悬念\s*[：:]/.test(line)) result.endingHanger = line.replace(/^结尾悬念\s*[：:]\s*/, '')
+    else if (/^第\s*[一二三四五六七八九十]\s*幕/.test(line)) actLines.push(line)
+  }
+  return { ...result, acts: actLines.join(NL) }
+}
+function applyOutlineSource() {
+  const raw = String(props.ledgerOutline || '').trim()
+  const fromLedger = raw ? parseOutlineRaw(raw) : null
+  const outline = props.blueprint.outline || {}
+  outlineForm.title = props.workTitle || ''
+  outlineForm.mainline = fromLedger?.mainline || outline.mainline || props.blueprint.storyCore?.logline || ''
+  outlineForm.acts = fromLedger?.acts || (outline.acts || []).map(act => {
+    const head = act.name + (act.range ? ' · ' + act.range : '')
+    let summary = act.summary || ''
+    if (act.beats?.length) summary += '；' + act.beats.join('；')
+    return head + '：' + summary
+  }).join(NL)
+  outlineForm.endingHanger = fromLedger?.endingHanger || outline.endingHanger || ''
+}
+watch(() => [props.ledgerOutline, props.workTitle, props.blueprint], applyOutlineSource, { immediate: true, deep: true })
+// 表单任何改动都上报草稿，避免用户在别处点保存时丢掉大纲。
+watch(outlineForm, () => emit('save-outline', outlinePayload()), { deep: true })
+function outlinePayload() {
+  const lines = []
+  if (outlineForm.mainline.trim()) lines.push('故事主线：' + outlineForm.mainline.trim())
+  for (const line of outlineForm.acts.split(NL)) {
+    const act = line.trim()
+    if (act) lines.push(act)
+  }
+  if (outlineForm.endingHanger.trim()) lines.push('结尾悬念：' + outlineForm.endingHanger.trim())
+  return { title: outlineForm.title.trim(), outline: lines.join(NL) }
+}
+// 保存由父级统一入口完成（书名 + 大纲一起落盘），这里只负责把当前表单交出去。
+function saveOutlineAll() {
+  if (!props.canEdit || props.saving) return
+  const payload = outlinePayload()
+  if (!payload.title) { ElMessage.warning('书名不能为空'); return }
+  emit('save-outline', payload)
+  emit('request-save')
+}
 const itemIconText = icon => ({ tape: '▤', radio: '◇', note: '▧', key: '⚿', mask: '◈' })[icon] || '◇'
 const hasItemViews = item => ITEM_VIEWS.some(view => itemViewUrls(item)[view.key])
 const itemGen = reactive({})

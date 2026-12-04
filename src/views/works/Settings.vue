@@ -20,28 +20,29 @@
         <section class="settings-fields" aria-label="作品信息">
           <label class="field">书名<input v-model="form.title" maxlength="100" placeholder="请输入作品名称" /></label>
           <label class="field">简介<textarea v-model="form.summary" placeholder="介绍你的故事、人物或看点" /></label>
+          <label class="field">交易类型
+            <select v-model="form.tradeType" :disabled="tradeTypesPending || !tradeTypes.length">
+              <option value="">{{ tradeTypesPending ? '正在加载…' : tradeTypes.length ? '请选择交易类型' : '暂无可选交易类型' }}</option>
+              <option v-for="item in tradeTypes" :key="item.value" :value="item.value">{{ item.label }}</option>
+            </select>
+          </label>
+          <p class="settings-hint">交易类型由平台维护（管理端字典 trade_license_type），新增或停用后这里会自动更新。</p>
           <div class="settings-pricing">
-            <div class="pricing-head"><span>合作方式</span><span>定价（元）</span></div>
-            <label class="price-row">
-              <span class="price-row__name"><b>非独家授权</b><small>仅授权一次，不可转授第三方</small></span>
-              <input v-model.trim="form.priceNonExclusive" type="text" inputmode="decimal" placeholder="请输入价格" aria-label="非独家授权价格" />
+            <div class="pricing-head"><span>授权定价（元）</span><span>价格</span></div>
+            <label v-for="row in priceRows" :key="row.key" class="price-row">
+              <span class="price-row__name"><b>{{ row.label }}</b><small>{{ row.note }}</small></span>
+              <input v-model.trim="form[row.key]" type="text" inputmode="decimal" placeholder="请输入价格" :aria-label="row.label + '价格'" />
             </label>
-            <label class="price-row">
-              <span class="price-row__name"><b>独家授权</b><small>同类型独家，不可再授权他人</small></span>
-              <input v-model.trim="form.priceExclusive" type="text" inputmode="decimal" placeholder="请输入价格" aria-label="独家授权价格" />
-            </label>
-            <label class="price-row">
-              <span class="price-row__name"><b>改编授权</b><small>含改编权，可进行短剧/影视等二次创作</small></span>
-              <input v-model.trim="form.priceAdaptation" type="text" inputmode="decimal" placeholder="请输入价格" aria-label="改编授权价格" />
-            </label>
+            <p v-if="!priceRows.length" class="settings-hint">当前交易类型没有对应定价项，可先在管理端维护交易类型字典。</p>
           </div>
-          <p class="settings-hint">三档需同时填写；作品详情页展示三档最低价「¥xx 起」，发起询盘时按所选授权类型展示对应价格。实际交易的授权范围以双方达成的协议为准。</p>
+          <p class="settings-hint">按所选交易类型填写对应价格；作品详情页展示「¥xx 起」，发起询盘时按所选类型展示。实际交易的授权范围以双方达成的协议为准。</p>
         </section>
       </div>
       <div class="settings-errors">
         <p v-if="error" class="note bad" role="alert">{{ error }}</p>
       </div>
       <div class="settings-footer">
+        <button type="button" class="danger-link" :disabled="saving || uploading || generating || !canEdit(user.value, props.work)" @click="deleteWork">删除作品</button>
         <button type="button" class="btn quiet" :disabled="saving || uploading || generating" @click="beforeClose(() => visible = false)">取消</button>
         <button class="btn" :disabled="saving || uploading || generating">{{ saving ? '保存中…' : '保存设置' }}</button>
       </div>
@@ -49,7 +50,7 @@
   </PortalLayer>
 </template>
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { usePortal } from '../../utils/portal.js'
 import { canEdit, validateFile, validateWork } from '../../utils/creator.js'
@@ -57,23 +58,48 @@ import PortalLayer from '../../components/PortalLayer.vue'
 import { avatarUrl } from '../../utils/avatarUrl.js'
 import { generateWorkCover } from '../../utils/assetImage.js'
 const props = defineProps({ modelValue: Boolean, work: Object })
-const emit = defineEmits(['update:modelValue', 'saved'])
+const emit = defineEmits(['update:modelValue', 'saved', 'delete'])
 const { api, user, handleError } = usePortal()
 const visible = computed({ get: () => props.modelValue, set: value => emit('update:modelValue', value) })
 const form = reactive({
   title: props.work.title,
+  tradeType: props.work.tradeType || '', 
   summary: props.work.summary || '',
   cover: props.work.cover || '',
   priceNonExclusive: props.work.priceNonExclusive == null ? '' : String(props.work.priceNonExclusive),
   priceExclusive: props.work.priceExclusive == null ? '' : String(props.work.priceExclusive),
   priceAdaptation: props.work.priceAdaptation == null ? '' : String(props.work.priceAdaptation),
 })
-const original = JSON.stringify(form)
-const priceFields = () => [
-  ['非独家授权', form.priceNonExclusive],
-  ['独家授权', form.priceExclusive],
-  ['改编授权', form.priceAdaptation],
+// 交易类型：字典驱动，管理端增删项后刷新即生效。
+const tradeTypes = ref([])
+const tradeTypesPending = ref(false)
+// 定价行按交易类型渲染：旧三档各自对应一列，字典新增的类型落到主价格档。
+const PRICE_ROWS = [
+  { value: 'non_exclusive', key: 'priceNonExclusive', label: '非独家授权', note: '仅授权一次，不可转授第三方' },
+  { value: 'exclusive', key: 'priceExclusive', label: '独家授权', note: '同类型独家，不可再授权他人' },
+  { value: 'adaptation', key: 'priceAdaptation', label: '改编授权', note: '含改编权，可进行短剧/影视等二次创作' }
 ]
+const priceRows = computed(() => {
+  if (!tradeTypes.value.length) return PRICE_ROWS
+  return tradeTypes.value.map((item, index) => {
+    const known = PRICE_ROWS.find(row => row.value === item.value)
+    return known || { value: item.value, key: index === 0 ? 'priceNonExclusive' : 'priceAdaptation' === known ? 'priceAdaptation' : 'priceExclusive', label: item.label, note: '按平台维护的授权类型定价' }
+  })
+})
+async function loadTradeTypes() {
+  tradeTypesPending.value = true
+  try {
+    const rows = await api.value.listTradeTypes()
+    tradeTypes.value = (Array.isArray(rows) ? rows : []).filter(item => item && item.value)
+  } catch {
+    tradeTypes.value = []
+  } finally {
+    tradeTypesPending.value = false
+  }
+}
+onMounted(loadTradeTypes)
+const original = JSON.stringify(form)
+const priceFields = () => priceRows.value.map(row => [row.label, form[row.key]])
 const error = ref('')
 const saving = ref(false)
 const uploading = ref(false)
@@ -105,12 +131,22 @@ async function uploadCover(file) {
   catch (failure) { error.value = failure.message; await handleError(failure) }
   finally { uploading.value = false }
 }
+// 删除作品：保留原有的二次确认与删除弹窗（Delete.vue），这里只把入口从工作台顶栏挪进设置。
+async function deleteWork() {
+  if (!canEdit(user.value, props.work)) return
+  try {
+    await ElMessageBox.confirm('删除作品后不可恢复，章节、分镜与成片会一并移除，确认删除？', '删除作品', { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' })
+  } catch { return }
+  emit('delete')
+}
+
 async function save() {
   if (saving.value || uploading.value || generating.value || !canEdit(user.value, props.work)) return
   error.value = validateWork(form)
   if (!error.value) {
-    for (const [label, value] of priceFields()) {
-      if (value === '' || value == null) { error.value = `请填写${label}价格`; break }
+    const filled = priceFields().filter(([, value]) => value !== '' && value != null)
+    if (!filled.length) error.value = '请至少填写一种授权价格'
+    for (const [label, value] of filled) {
       if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(value) || Number(value) > 9999999999.99) {
         error.value = `${label}价格须为 0 到 9999999999.99，最多两位小数`
         break
@@ -119,7 +155,7 @@ async function save() {
   }
   if (error.value) return
   saving.value = true
-  try { await api.value.updateWork(props.work.workId, { title: form.title, summary: form.summary, cover: form.cover, priceNonExclusive: form.priceNonExclusive, priceExclusive: form.priceExclusive, priceAdaptation: form.priceAdaptation }); ElMessage.success('作品设置已保存'); emit('saved'); visible.value = false }
+  try { await api.value.updateWork(props.work.workId, { title: form.title, summary: form.summary, cover: form.cover, priceNonExclusive: form.priceNonExclusive, priceExclusive: form.priceExclusive, priceAdaptation: form.priceAdaptation, tradeType: form.tradeType || undefined }); ElMessage.success('作品设置已保存'); emit('saved'); visible.value = false }
   catch (failure) { error.value = failure.message; await handleError(failure) }
   finally { saving.value = false }
 }
@@ -177,4 +213,9 @@ async function save() {
   .settings-footer { padding: 14px 18px; }
 }
 @media (max-width: 360px) { .price-row input { width: 100%; } }
+
+/* 设置页底部：删除作品入口放在左侧，与保存分开 */
+.settings-footer .danger-link { margin-right: auto; border: 0; background: none; padding: 0; color: var(--cinnabar); font-size: 13px; cursor: pointer; }
+.settings-footer .danger-link:hover:not(:disabled) { text-decoration: underline; }
+.settings-footer .danger-link:disabled { opacity: .5; cursor: not-allowed; }
 </style>

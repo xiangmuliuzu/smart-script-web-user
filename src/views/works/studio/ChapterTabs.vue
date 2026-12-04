@@ -92,7 +92,7 @@
 
   <section v-else-if="tab === 'storyboard'" class="paper fill" aria-label="本章分镜">
     <h2>章节分镜</h2>
-    <p class="muted">稿纸式分镜区，逐镜换行书写，本章分镜独立保存；可用 AI 创作生成分镜。</p>
+    <p class="muted">逐镜拆分，单镜可单独交给 AI 优化；也可以用下方整体编辑框直接改全章。</p>
     <div class="toolbar" role="toolbar" aria-label="分镜工具">
       <button type="button" :disabled="!canEdit" @click="insertShot('特写')">特写</button>
       <button type="button" :disabled="!canEdit" @click="insertShot('中景')">中景</button>
@@ -101,9 +101,29 @@
       <button type="button" :disabled="!canEdit" @click="insertShot('缓慢推近')">缓慢推近</button>
       <button type="button" :disabled="!canEdit" @click="insertShot('固定机位')">固定机位</button>
       <button type="button" :disabled="!canEdit" @click="insertShot('跟拍')">跟拍</button>
-      <span class="count">{{ shotLines }} 行</span>
+      <span class="sep" aria-hidden="true"></span>
+      <button type="button" :class="{ on: wholeEdit }" :aria-pressed="wholeEdit" @click="wholeEdit = !wholeEdit">{{ wholeEdit ? '收起整体编辑' : '整体编辑' }}</button>
+      <span class="count">{{ shotRows.length }} 镜</span>
     </div>
-    <div class="storyboard-shell">
+
+    <div v-if="shotRows.length" class="shot-grid">
+      <article v-for="shot in shotRows" :key="shot.no" class="shot-card">
+        <header class="shot-head">
+          <b class="shot-no">{{ String(shot.no).padStart(2, '0') }}</b>
+          <span class="shot-meta">{{ shot.meta || '未标注景别 / 运镜' }}</span>
+          <button class="btn sm ghost shot-ai" type="button" :disabled="!canEdit" @click="emit('optimize-shot', shot.no)">✦ AI 优化此镜</button>
+        </header>
+        <p class="shot-body">{{ shot.body || '（这一镜还没有内容）' }}</p>
+      </article>
+    </div>
+    <div v-else class="first-draft-hint storyboard-hint">
+      <p>还没有分镜。可以<button type="button" class="ai-prompt-link" :disabled="!canEdit" @click.stop="emit('ai-create')">让 AI 把本章拆成分镜</button>，或直接在整体编辑里逐行写。</p>
+      <p>按镜头逐行写，例如：</p>
+      <p>01 特写｜黑暗中，红色指示灯亮起。｜缓慢推近</p>
+      <p>02 中景｜主角抬头看向门外。｜固定机位</p>
+    </div>
+
+    <div v-show="wholeEdit || !shotRows.length" class="storyboard-shell">
       <textarea
         ref="shotArea"
         class="manuscript"
@@ -113,12 +133,6 @@
         @compositionstart="onStoryboardCompositionStart"
         @compositionend="onStoryboardCompositionEnd"
       />
-      <div v-if="showStoryboardHint" class="first-draft-hint storyboard-hint">
-        <p>在这里写下第一镜，或<button type="button" class="ai-prompt-link" :disabled="!canEdit" @click.stop="emit('ai-create')">让 AI 帮你生成分镜</button>。</p>
-        <p>按镜头逐行写，例如：</p>
-        <p>01 特写｜黑暗中，红色指示灯亮起。｜缓慢推近</p>
-        <p>02 中景｜主角抬头看向门外。｜固定机位</p>
-      </div>
     </div>
     <div class="row-actions chapter-actions">
       <span class="cost">保存后同步到本章分镜目录，等待平台审核。</span>
@@ -144,9 +158,15 @@
     <div v-else class="empty">
       <div>
         <h3>本章还没有人物信息</h3>
-        <p>可由 AI 依据本章概要与作品人物整理本章出场人物；也可以直接查看作品级人物资料。</p>
-        <button class="btn light" type="button" @click="emit('view-work', 'characters')">查看作品人物信息</button>
+        <p>可由 AI 依据本章概要与作品人物整理，也可以直接从作品人物资料里选用。</p>
+        <div class="asset-pick-actions">
+          <button class="btn light" type="button" :disabled="!canEdit || !pickableCharacters.length" @click="picker = 'characters'">从作品人物选用</button>
+          <button class="btn quiet" type="button" @click="emit('view-work', 'characters')">查看作品人物信息</button>
+        </div>
       </div>
+    </div>
+    <div v-if="pickableCharacters.length && castRows.length" class="asset-pick-actions asset-pick-inline">
+      <button class="btn sm ghost" type="button" :disabled="!canEdit" @click="picker = 'characters'">＋ 从作品人物补充本章</button>
     </div>
   </section>
 
@@ -166,11 +186,15 @@
     <div v-else class="empty">
       <div>
         <h3>本章还没有物品信息</h3>
-        <p>可由 AI 依据本章概要与作品物品整理本章出场物品。</p>
-        <button class="btn light" type="button" @click="emit('view-work', 'objects')">查看作品物品信息</button>
+        <p>可由 AI 依据本章概要与作品物品整理，也可以直接从作品物品资料里选用。</p>
+        <div class="asset-pick-actions">
+          <button class="btn light" type="button" :disabled="!canEdit || !pickableItems.length" @click="picker = 'items'">从作品物品选用</button>
+          <button class="btn quiet" type="button" @click="emit('view-work', 'objects')">查看作品物品信息</button>
+        </div>
       </div>
     </div>
-    <div v-if="itemRows.length" class="row-actions">
+    <div class="row-actions">
+      <button v-if="pickableItems.length" class="btn sm ghost" type="button" :disabled="!canEdit" @click="picker = 'items'">＋ 从作品物品选用本章</button>
       <button class="btn sm ghost" type="button" @click="emit('view-work', 'objects')">查看作品物品信息</button>
     </div>
   </section>
@@ -185,6 +209,30 @@
       @select="key => emit('open-modal', { kind: 'character', key })"
     />
   </section>
+  <Teleport to="body">
+    <div v-if="picker" class="asset-pick-mask" role="dialog" aria-modal="true" :aria-label="picker === 'characters' ? '选用作品人物' : '选用作品物品'" @click.self="picker = ''">
+      <div class="asset-pick-panel">
+        <header>
+          <h3>{{ picker === 'characters' ? '选用作品人物' : '选用作品物品' }}</h3>
+          <button type="button" class="close" aria-label="关闭" @click="picker = ''">×</button>
+        </header>
+        <p class="asset-pick-hint">勾选后写入本章资料，只影响这一章的出场记录，不改作品级资产。</p>
+        <div v-if="pickerOptions.length" class="asset-pick-list">
+          <label v-for="option in pickerOptions" :key="option.key" class="asset-pick-row">
+            <input v-model="picked" type="checkbox" :value="option.key" :disabled="pickerSaving" />
+            <span class="asset-pick-name">{{ option.name }}</span>
+            <small>{{ option.note }}</small>
+          </label>
+        </div>
+        <p v-else class="asset-pick-empty">作品里还没有可选用的人物。可先在「资产信息」里补充，或让 AI 整理本章资料。</p>
+        <div class="asset-pick-foot">
+          <button type="button" class="btn quiet" :disabled="pickerSaving" @click="picker = ''">取消</button>
+          <button type="button" class="btn" :disabled="pickerSaving || !picked.length" @click="confirmPick">{{ pickerSaving ? '保存中…' : `加入本章（${picked.length}）` }}</button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
+
 </template>
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
@@ -209,7 +257,34 @@ const props = defineProps({
   trialSaving: Boolean,
   trialAllowed: { type: Boolean, default: false }
 })
-const emit = defineEmits(['update:summary', 'update:text', 'update:storyboard', 'update:trial', 'save', 'goto', 'open-modal', 'view-work', 'ai-create'])
+const emit = defineEmits(['update:summary', 'update:text', 'update:storyboard', 'update:trial', 'save', 'goto', 'open-modal', 'view-work', 'ai-create', 'optimize-shot', 'save-cast', 'save-items'])
+/* ── 本章资产选用：章节资料还没生成（或不全）时，直接从作品级人物 / 物品里勾选 ── */
+const picker = ref('')
+const picked = ref([])
+const pickerSaving = ref(false)
+const castKeys = computed(() => new Set((props.meta.cast || []).map(entry => entry.key)))
+const itemKeys = computed(() => new Set((props.meta.items || []).map(entry => entry.key)))
+const pickableCharacters = computed(() => (props.blueprint.characters || []).filter(item => !castKeys.value.has(item.key)))
+const pickableItems = computed(() => (props.blueprint.items || []).filter(item => !itemKeys.value.has(item.key)))
+const pickerOptions = computed(() => (picker.value === 'characters' ? pickableCharacters.value : pickableItems.value)
+  .map(item => ({ key: item.key, name: item.name, note: item.role || item.desc || item.owner || '' })))
+watch(picker, value => { if (!value) return; picked.value = [] })
+function confirmPick() {
+  const keys = picked.value.slice()
+  const source = picker.value === 'characters' ? props.blueprint.characters : props.blueprint.items
+  const additions = keys.map(key => {
+    const item = (source || []).find(entry => entry.key === key)
+    return item ? { key, name: item.name || '', role: item.role || item.state || '', change: '' } : null
+  }).filter(Boolean)
+  if (!additions.length) return
+  pickerSaving.value = true
+  emit(picker.value === 'characters' ? 'save-cast' : 'save-items', {
+    additions,
+    done: () => { pickerSaving.value = false; picker.value = ''; picked.value = [] },
+    fail: () => { pickerSaving.value = false }
+  })
+}
+
 const shotArea = ref(null)
 
 /* ── 正文右上角保存抽屉：紧贴按钮锚定，Escape / 点击外部收起 ── */
@@ -269,7 +344,23 @@ const relationCharacters = computed(() => {
 })
 const summaryWords = computed(() => String(props.chapter.summary || '').replace(/\s/g, '').length)
 const textWords = computed(() => String(props.chapter.plainText || '').replace(/\s/g, '').length)
-const shotLines = computed(() => String(props.chapter.storyboardContent || '').split('\n').filter(line => line.trim()).length)
+const wholeEdit = ref(false)
+// 分镜拆分：每行一镜，镜号取行首数字；行内「｜」第一段是景别/运镜说明，其余是画面内容。
+const shotRows = computed(() => {
+  const rows = []
+  for (const raw of String(props.chapter.storyboardContent || '').split(String.fromCharCode(10))) {
+    const line = raw.trim()
+    const match = line.match(/^(\d{1,4})\s*[.、:：]?\s*(.*)$/)
+    if (!match) continue
+    const no = Number(match[1])
+    const rest = match[2] || ''
+    const cells = rest.split('｜').map(cell => cell.trim()).filter(Boolean)
+    const meta = cells.length > 1 && /特写|近景|中景|全景|远景|大特写|镜头|跟拍|固定|推|拉|摇|移|俯|仰/.test(cells[0]) ? cells.shift() : ''
+    rows.push({ no, meta, body: cells.join(' · ') })
+  }
+  return rows
+})
+const shotLines = computed(() => shotRows.value.length)
 
 // 分镜空白提示：DOM 提示层替代原生 placeholder，仅提示语里的 AI 按钮可点；
 // 中文输入法组合态时先隐藏，组合结束再按实际内容恢复。
