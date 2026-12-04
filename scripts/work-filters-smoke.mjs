@@ -27,10 +27,12 @@ try {
 
   const cards = page.locator('.work-page-content:not([inert]) .workitem')
   const pager = page.locator('.work-page-numbers')
-  async function checkPagerInViewport() {
-    const box = await pager.boundingBox()
-    assert.ok(box && box.y >= 0 && box.y + box.height <= page.viewportSize().height,
-      `pagination is outside the initial viewport at ${page.viewportSize().width}px (${JSON.stringify(box)})`)
+  async function checkPagerPosition() {
+    const [pagerBox, statsBox, firstCard] = await Promise.all([pager.boundingBox(), stats.boundingBox(), cards.first().boundingBox()])
+    assert.ok(pagerBox && pagerBox.y + pagerBox.height <= page.viewportSize().height,
+      `pagination is outside the initial viewport at ${page.viewportSize().width}px (${JSON.stringify({ pagerBox, statsBox })})`)
+    assert.ok(statsBox && firstCard && pagerBox.y >= statsBox.y + statsBox.height && pagerBox.y + pagerBox.height <= firstCard.y,
+      `pagination should be between script statistics and cards at ${page.viewportSize().width}px`)
     assert.equal(await page.evaluate(() => window.scrollY), 0)
   }
   const stats = page.getByRole('group', { name: '剧本统计' })
@@ -59,7 +61,7 @@ try {
   assert.equal(await cards.count(), 9)
   await cards.getByRole('heading', { name: '生成中的作品资料' }).waitFor()
   await cards.getByRole('heading', { name: '生成失败的作品资料' }).waitFor()
-  await checkPagerInViewport()
+  await checkPagerPosition()
   await pager.locator('.btn-next').click()
   await cards.first().waitFor()
   assert.equal(await pager.locator('[aria-current="true"]').innerText(), '2')
@@ -70,6 +72,7 @@ try {
   await keyword.fill('谜案')
   await stat('全部剧本').filter({ hasText: '3 部' }).waitFor()
   assert.equal(await count('全部剧本'), 3)
+  assert.equal(await pager.isVisible(), false)
   assert.equal(await count('待修改'), 2)
   await stat('待修改').click()
   await cards.first().waitFor()
@@ -87,7 +90,12 @@ try {
     await page.setViewportSize({ width, height })
     await page.reload()
     await cards.first().waitFor()
-    await checkPagerInViewport()
+    assert.equal(await pager.isVisible(), false)
+    await page.getByRole('button', { name: '筛选 / 搜索' }).click()
+    await recency.selectOption({ label: '全部时间' })
+    await stat('全部剧本').filter({ hasText: '12 部' }).waitFor()
+    await page.getByRole('button', { name: '筛选 / 搜索' }).click()
+    await checkPagerPosition()
     const [scrollWidth, clientWidth] = await stats.evaluate(group => [group.scrollWidth, group.clientWidth])
     assert.ok(scrollWidth <= clientWidth, `stat buttons overflow at ${width}px (${scrollWidth} > ${clientWidth})`)
   }

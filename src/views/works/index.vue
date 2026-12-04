@@ -330,6 +330,10 @@ onBeforeUnmount(() => {
 @media (max-width:1180px) {
   .worklist { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@media (max-width:760px) {
+  .scripts-page .stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 8px; }
+  .scripts-page .stats > .stat { align-items: center; padding: 6px 4px; text-align: center; }
+}
 @media (max-width:720px) {
   .worklist { grid-template-columns: minmax(0, 1fr); }
   .workitem { grid-template-columns: 108px minmax(0, 1fr); }

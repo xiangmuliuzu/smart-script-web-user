@@ -1,9 +1,9 @@
 <template>
   <div class="work-pager">
-    <div v-if="controlsOnTop && $slots.default" ref="topControls" class="work-page-top-controls">
+    <slot name="before-grid" />
+    <div v-if="controlsOnTop && $slots.default && pageCount > 1" ref="topControls" class="work-page-top-controls">
       <el-pagination class="work-page-numbers" :aria-label="label + '分页'" :current-page="page" :page-count="pageCount" :disabled="disabled" :pager-count="5" layout="prev, pager, next" @update:current-page="go" />
     </div>
-    <slot name="before-grid" />
     <div v-if="$slots.default" ref="frame" class="work-pager-frame" :class="{ 'work-pager-frame-full': controlsOnTop }" :aria-busy="disabled">
       <button v-if="!controlsOnTop" type="button" class="page-arrow" :aria-label="'上一页' + label" :disabled="disabled || page <= 1" @click="go(page - 1)"><el-icon><ArrowLeft /></el-icon></button>
       <div class="work-page-stage">
