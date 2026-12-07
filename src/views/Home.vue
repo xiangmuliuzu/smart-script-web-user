@@ -36,6 +36,9 @@
 
       <section id="home-end" class="screen end-section"><div class="end-halo"></div><div class="end-copy"><p class="eyebrow"><i></i> YOUR STORY STARTS HERE</p><h2>下一部好故事，<br><em>可以从现在开始。</em></h2><p>写下灵感，AI 帮你起稿。后面的故事，由你继续。</p><button class="gold-button" @click="startCreate">立即创作 <b>↗</b></button><small>设定　·　大纲　·　章节</small></div><footer><RouterLink to="/">剧云策</RouterLink><span>让每个灵感，都有机会成为好故事。</span></footer></section>
     </main>
+    <div class="home-account">
+      <button type="button" class="account-btn" :class="{ solid: loggedIn }" @click="goAccount">{{ loggedIn ? '进入创作台' : '登录' }}</button>
+    </div>
     <nav class="section-dots" aria-label="首页分区"><button v-for="(item,index) in sections" :key="item.id" :class="{ active: currentSection===index }" :aria-label="item.label" @click="scrollTo(item.id)"><i></i></button></nav>
     <div v-if="activeWork" class="work-modal-backdrop" role="presentation">
       <section class="work-modal" role="dialog" aria-modal="true" :aria-label="title(activeWork) + '作品预览'">
@@ -128,6 +131,8 @@ async function readChapter(chapter) {
   finally { chapterLoading.value = false }
 }
 function closeWork() { activeWork.value = null; selectedChapter.value = null; chapterContent.value = ''; previewChapters.value = [] }
+// 首页右上角账号入口：未登录进登录页，已登录直接回创作台。
+function goAccount() { return router.push(loggedIn.value ? '/works' : '/login') }
 function startCreate() { return goProtected('/works/create/ai', 'AI 创作') }
 function goProtected(path, feature = '该功能') {
   if (loggedIn.value) return router.push(path)
@@ -263,5 +268,10 @@ h1,h2,h3,p{overflow-wrap:anywhere}
 .home-brand{position:absolute;top:28px;left:clamp(20px,7vw,108px);z-index:2;display:inline-flex;align-items:center;gap:10px;color:var(--ink)}
 .home-brand b{font:700 18px var(--serif);letter-spacing:.08em}
 .home-brand span:last-child{padding-left:10px;border-left:1px solid var(--rule);font-size:12px;color:var(--ink-3);letter-spacing:.14em}
-@media(max-width:620px){.home-brand{top:18px;left:16px}.home-brand span:last-child{display:none}}
+.home-account{position:absolute;top:22px;right:clamp(20px,7vw,108px);z-index:5}
+.account-btn{min-width:92px;padding:9px 20px;border:1px solid var(--indigo);border-radius:2px;background:#fff;color:var(--indigo);font-size:13px;font-weight:600;letter-spacing:.1em;cursor:pointer;transition:.2s}
+.account-btn:hover{border-color:#1c3e56;background:var(--indigo-wash)}
+.account-btn.solid{border-color:var(--indigo);background:var(--indigo);color:#fff}
+.account-btn.solid:hover{border-color:#1c3e56;background:#1c3e56;box-shadow:0 8px 20px rgb(36 78 107 / 20%)}
+@media(max-width:620px){.home-brand{top:18px;left:16px}.home-brand span:last-child{display:none}.home-account{top:12px;right:16px}.account-btn{min-width:72px;padding:7px 14px;font-size:12px;letter-spacing:.06em}}
 </style>
