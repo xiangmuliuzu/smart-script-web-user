@@ -11,7 +11,6 @@
         <RightsFilters inline default-open>
           <form class="toolbar script-filter-form" role="search" @submit.prevent>
             <div class="script-filter-options">
-              <div class="field"><select v-model="status" aria-label="作品状态"><option v-for="option in scriptStatusOptions" :key="option.value" :value="option.value">{{ option.value ? option.label : '全部状态' }}</option></select></div>
               <div class="field"><select v-model="recency" aria-label="最近编辑时间"><option v-for="option in workRecencyOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select></div>
               <button type="button" class="btn quiet sm" @click="resetFilters">重置</button>
             </div>
@@ -283,7 +282,7 @@ onBeforeUnmount(() => {
 .scripts-page .head-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; min-width: 0; container-type: inline-size; --filter-side-space: 150px; }
 .scripts-page .head-actions > .btn { white-space: nowrap; }
 .script-filter-form { display: grid; gap: 8px; width: 400px; max-width: 100%; margin: 0; }
-.script-filter-options { display: grid; grid-template-columns: repeat(2, minmax(0, 100px)) auto; justify-content: end; align-items: center; gap: 8px; }
+.script-filter-options { display: grid; grid-template-columns: minmax(0, 100px) auto; justify-content: end; align-items: center; gap: 8px; }
 .script-filter-form .field { min-width: 0; }
 .script-filter-form .field > :is(input, select) { height: 32px; margin: 0; padding-inline: 8px; }
 .script-filter-options .btn { height: 32px; white-space: nowrap; }
@@ -291,8 +290,8 @@ onBeforeUnmount(() => {
   .scripts-page .head-actions { align-items: start; }
 }
 @media (max-width: 360px) {
-  .script-filter-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .script-filter-options .btn { grid-column: 2; justify-self: end; }
+  .script-filter-options { grid-template-columns: minmax(0, 1fr); }
+  .script-filter-options .btn { justify-self: end; }
 }
 .worklist {
   display: grid;

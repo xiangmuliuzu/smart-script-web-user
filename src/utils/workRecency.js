@@ -1,4 +1,5 @@
-export const defaultWorkRecency = 3
+// 剧本页默认展示全部时间：时间筛选只在用户主动选择时收窄。
+export const defaultWorkRecency = 0
 export const workRecencyOptions = [
   { value: 3, label: '近三天' },
   { value: 7, label: '近七天' },
