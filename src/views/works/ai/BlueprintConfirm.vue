@@ -151,7 +151,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { usePortal } from '../../../utils/portal.js'
-import { quotaTip } from '../../../utils/creator.js'
+import { quotaTip, MIN_POINTS_PER_EPISODE } from '../../../utils/creator.js'
 import { normalizeBlueprint } from '../../../utils/blueprint.js'
 import { clearDraft, readBlueprint, takeDraft } from '../../../composables/useBlueprint.js'
 import BlueprintDetailModal from '../../../components/blueprint/BlueprintDetailModal.vue'
@@ -266,8 +266,8 @@ function openModal(kind, key = '') {
 async function regenerate(section, instruction = '', key = '') {
   if (!hasDraft.value || regenerating.value || busySection.value) return
   if (blueprint.value.status === 'confirmed') { ElMessage.info('资料已确认，请到工作台修改'); return }
-  if (quota.value === 0) {
-    ElMessage.warning(quotaTip(0))
+  if (quota.value < MIN_POINTS_PER_EPISODE) {
+    ElMessage.warning(quotaTip(quota.value))
     openPanel?.('recharge')
     return
   }
@@ -349,8 +349,8 @@ async function confirmBatch() {
   if (!hasDraft.value || busy.value || regenerating.value) return
   const count = Math.min(Math.max(Number(batchEpisodes.value) || 0, 1), maxBatch)
   batchEpisodes.value = count
-  if (quota.value === 0) {
-    ElMessage.warning(quotaTip(0))
+  if (quota.value < MIN_POINTS_PER_EPISODE) {
+    ElMessage.warning(quotaTip(quota.value))
     openPanel?.('recharge')
     return
   }

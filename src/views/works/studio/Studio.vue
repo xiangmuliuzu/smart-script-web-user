@@ -312,7 +312,7 @@ import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { isAuthFailure } from '../../../auth.js'
 import { usePortal } from '../../../utils/portal.js'
-import { canEdit as canEditWork, dateText, quotaTip } from '../../../utils/creator.js'
+import { canEdit as canEditWork, dateText, quotaTip, MIN_POINTS_PER_EPISODE } from '../../../utils/creator.js'
 import { canSetChapterTrial } from '../../../utils/chapterReview.js'
 import { documentText } from '../../../utils/document.js'
 import {
@@ -734,6 +734,12 @@ function onAiUsed() {
   window.dispatchEvent(new CustomEvent('points-changed'))
 }
 
+/** 后台队列每推一集/收尾时刷新顶栏积分：refreshAfterGen 有未保存修改会提前返回，这里不受影响。 */
+function notifyPointsChanged() {
+  loadQuota()
+  window.dispatchEvent(new CustomEvent('points-changed'))
+}
+
 /* ───────── 批量生成进度（后台队列） ───────── */
 
 function stopGenPolling() {
@@ -770,11 +776,12 @@ async function pollGenJob() {
     const before = Number(genJob.value?.doneCount) || 0
     const beforeStatus = genJob.value?.status
     genJob.value = latest
-    if (latest.doneCount !== before) await refreshAfterGen()
+    if (latest.doneCount !== before) { await refreshAfterGen(); notifyPointsChanged() }
     if (!genRunning.value) {
       stopGenPolling()
       if (latest.status === 'succeeded' && beforeStatus !== 'succeeded') {
         await refreshAfterGen()
+        notifyPointsChanged()
         ElMessage.success(`AI 已生成 ${latest.total} 集`)
       }
     }
@@ -1327,7 +1334,7 @@ async function regenerate(section, instruction = '', key = '') {
   if (!editable.value) { ElMessage.warning('作品审核中或没有编辑权限'); return }
   if (regenerating.value) return
   if (!blueprintSessionId.value) { ElMessage.info('此作品没有已确认的 AI 起稿会话'); return }
-  if (quota.value === 0) { ElMessage.warning(quotaTip(0)); openPanel?.('recharge'); return }
+  if (quota.value != null && quota.value < MIN_POINTS_PER_EPISODE) { ElMessage.warning(quotaTip(quota.value)); openPanel?.('recharge'); return }
   regenerating.value = section
   try {
     const result = await api.value.generateStream('blueprint/regenerate', {

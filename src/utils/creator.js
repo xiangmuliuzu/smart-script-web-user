@@ -11,7 +11,10 @@ export const workStates = {
 export const stateOf = status => workStates[status] || { label: '状态待确认', tone: 'off', stamp: 'draft', action: '查看详情' }
 export const canEdit = (user, work) => user?.authorCapability === true && Object.hasOwn(workStates, work?.status) && work.status !== 'reviewing'
 // 积分不足时面向 PC 用户的提示文案（AI 创作按实际 token 消耗直接扣积分）。
-export const quotaTip = available => available > 0 ? '' : '积分不足，无法使用 AI 创作。可点击右上角「充值」按钮充值积分，或在手机 App 的「福利中心」完成任务、观看广告获取积分后，再回来继续创作。'
+// 门槛与后端一致：低于「生成一集平均消耗」不允许发起生成（P06 实测 45.7 分/集，取 46）。
+export const MIN_POINTS_PER_EPISODE = 46
+export const quotaTip = available => (Number(available) || 0) >= MIN_POINTS_PER_EPISODE ? ''
+  : `积分不足：当前余额 ${Number(available) || 0} 积分，生成一集约需 ${MIN_POINTS_PER_EPISODE} 积分。可点击右上角「充值」按钮充值，或在手机 App「福利中心」完成任务、看广告领积分后再继续。`
 export const asList = data => Array.isArray(data) ? data : data?.list || data?.rows || []
 
 /**

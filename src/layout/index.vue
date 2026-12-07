@@ -66,7 +66,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, ArrowLeft, ArrowRight, Bell, ChatDotRound, Tickets } from '@element-plus/icons-vue'
 import { getInfo, getToken, isAuthFailure, logout } from '../auth.js'
 import { portalKey } from '../utils/portal.js'
@@ -264,6 +264,25 @@ provide(portalKey, { api, user, canCreate, basePath, openPanel, openDemandChat, 
 async function refreshRealName() { try { realNameStatus.value = (await api.value.getRealName())?.status || '' } catch (failure) { if (isAuthFailure(failure)) await handleError(failure) } }
 onMounted(load)
 
+// 余额低于「生成一集所需积分」：弹窗引导充值（AI 写稿/润色/大纲/分镜/起稿共用同一入口）。
+let pointsPrompting = false
+async function onPointsInsufficient(event) {
+  if (pointsPrompting) return
+  pointsPrompting = true
+  try {
+    const message = event?.detail?.message || '积分不足，生成一集约需 46 积分，请先充值'
+    await ElMessageBox.confirm(message, '积分不足', {
+      confirmButtonText: '去充值',
+      cancelButtonText: '稍后再说',
+      type: 'warning'
+    })
+    openPanel('recharge')
+  } catch { /* 用户选择稍后再充 */ } finally {
+    pointsPrompting = false
+    loadBalance()
+  }
+}
+
 // 长连接在线时角标无需定时轮询：帧到达即补拉一次；断开则退回 60s 兜底轮询。
 let realtimeOff = []
 let unreadTimer = null
@@ -280,6 +299,7 @@ onMounted(() => {
   applyUnreadCadence()
   window.addEventListener('recharge-success', loadBalance)
   window.addEventListener('points-changed', loadBalance)
+  window.addEventListener('points-insufficient', onPointsInsufficient)
   realtimeOff = [
     onRealtime('connected', applyUnreadCadence),
     onRealtime('disconnected', applyUnreadCadence),
@@ -291,6 +311,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('recharge-success', loadBalance)
   window.removeEventListener('points-changed', loadBalance)
+  window.removeEventListener('points-insufficient', onPointsInsufficient)
   realtimeOff.forEach(off => off())
   realtimeOff = []
   clearInterval(unreadTimer)

@@ -88,7 +88,7 @@
             <p v-if="skillError || modelError" class="cost">{{ skillError || modelError }}</p>
             <footer class="sheet-foot">
               <small>{{ quotaText }}。生成作品资料将按实际 token 扣积分。</small>
-              <button v-if="quota === 0" class="btn quiet" type="button" @click="openRecharge">充值</button>
+              <button v-if="quota < MIN_POINTS_PER_EPISODE" class="btn quiet" type="button" @click="openRecharge">充值</button>
               <button class="btn quiet" type="button" @click="openHistory">AI 使用记录<span v-if="historyCount">（{{ historyCount }}）</span></button>
               <button class="btn" type="submit" :disabled="formLocked || !canCreate">{{ generating ? '正在生成作品资料…' : job?.status === 'failed' ? '重试生成 →' : '生成作品资料 →' }}</button>
             </footer>
@@ -138,7 +138,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { isAuthFailure } from '../../../auth.js'
 import { usePortal } from '../../../utils/portal.js'
-import { quotaTip, dateText } from '../../../utils/creator.js'
+import { quotaTip, dateText, MIN_POINTS_PER_EPISODE } from '../../../utils/creator.js'
 import { stashDraft, takeDraft, writeBlueprint } from '../../../composables/useBlueprint.js'
 import PortalLayer from '../../../components/PortalLayer.vue'
 import LoadState from '../../../components/LoadState.vue'
@@ -249,7 +249,7 @@ async function generate() {
   const invalid = validate()
   if (invalid) { error.value = invalid; return }
   if (!canCreate.value) { error.value = '请先开通创作者能力'; return }
-  if (quota.value === 0) { error.value = quotaTip(0); return }
+  if (quota.value < MIN_POINTS_PER_EPISODE) { error.value = quotaTip(quota.value); return }
   const origin = route.fullPath
   submitting.value = true
   try {

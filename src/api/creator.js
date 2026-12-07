@@ -4,6 +4,13 @@ import { asList } from '../utils/creator.js'
 
 // 沿用若依 request，认证响应保持顶层结构，业务接口在这里读取 data。
 const data = async (path, options) => (await request(path, options)).data
+
+// 余额低于「生成一集所需积分」时，后端返回 400 积分文案。这里统一广播一条事件，
+// 由 layout/index.vue 弹「去充值」对话框，避免每个 AI 入口各写一遍。
+function notifyPointsShort(message) {
+  if (!message || !String(message).includes('积分不足')) return
+  window.dispatchEvent(new CustomEvent('points-insufficient', { detail: { message: String(message) } }))
+}
 const workPath = id => '/api/v1/users/me/works/' + encodeURIComponent(id)
 export const listWorks = async () => asList(await data('/api/v1/users/me/works'))
 export const listWorksPage = params => data('/api/v1/users/me/works' + qs(params))
@@ -157,15 +164,17 @@ export const generate = (type, form) => data('/api/v1/content/ai/' + type, { met
 // 与「按大纲生成各章」的区别：队列在后端执行并逐集落库，接口立即返回任务；
 // 每集执行时后端自行从库读最新台账与上一集正文，因此提交前本地章节必须已保存。
 const genBase = id => '/api/v1/content/works/' + encodeURIComponent(id) + '/gen-jobs'
-export const createGenJob = (workId, body) => data(genBase(workId), { method: 'POST', body })
+// 队列类接口（起稿 / 续跑）余额不足时同样返回 400「积分不足」，统一广播充值引导。
+const quotaGuarded = promise => promise.catch(error => { notifyPointsShort(error?.message); throw error })
+export const createGenJob = (workId, body) => quotaGuarded(data(genBase(workId), { method: 'POST', body }))
 export const getLatestGenJob = workId => data(genBase(workId) + '/latest')
 // 当前用户跨作品最近一条生成中/暂停任务，供登录后全局悬浮球轮询。
 export const getActiveGenJob = () => data('/api/v1/content/gen-jobs/active')
 export const getGenJob = (workId, jobId) => data(genBase(workId) + '/' + encodeURIComponent(jobId))
-export const resumeGenJob = (workId, jobId) => data(genBase(workId) + '/' + encodeURIComponent(jobId) + '/resume', { method: 'POST' })
+export const resumeGenJob = (workId, jobId) => quotaGuarded(data(genBase(workId) + '/' + encodeURIComponent(jobId) + '/resume', { method: 'POST' }))
 export const cancelGenJob = (workId, jobId) => data(genBase(workId) + '/' + encodeURIComponent(jobId) + '/cancel', { method: 'POST' })
 // AI 起稿一键生成整季：后端用已确认资料生成事件卡后直接入队（episodes 1–50），同步可能较久。
-export const kickoffGenJob = (workId, body) => data(genBase(workId) + '/kickoff', { method: 'POST', body, timeout: 600000 })
+export const kickoffGenJob = (workId, body) => quotaGuarded(data(genBase(workId) + '/kickoff', { method: 'POST', body, timeout: 600000 }))
 
 // ──── 创作台账（跨端共享：故事简介 / 主要人物 / 人物关系 / 伏笔 / 时间线 / 物品位置 / 未解线索） ────
 // 与 App 同一接口 /api/v1/content/works/{workId}/ledger；作品归属由后端校验（非本人 403）。
@@ -247,6 +256,7 @@ export async function generateStream(type, form, onDelta, onStage) {
       const error = new Error(friendlyErrorMessage({ status: response.status, message: result?.msg || result?.message, fallback: 'AI 生成失败，请稍后重试' }))
       error.status = response.status
       error.code = result?.code
+      notifyPointsShort(error.message)
       throw error
     }
     const reader = response.body.getReader()
@@ -306,6 +316,7 @@ function parseSseBlock(block) {
   if (type === 'error' || payload.error || (typeof payload.code === 'number' && payload.message)) {
     const error = new Error(friendlyErrorMessage({ message: payload.message || (typeof payload.error === 'string' ? payload.error : null), fallback: 'AI 生成失败，请稍后重试' }))
     error.code = payload.code ?? 503
+    notifyPointsShort(error.message)
     throw error
   }
   return {
