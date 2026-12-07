@@ -8,7 +8,7 @@
         <p class="page-note">所有稿件都在这里：继续写下一章、查看审核进度，或从空白作品与已完成草稿开始。</p>
       </div>
       <div class="head-actions">
-        <RightsFilters inline>
+        <RightsFilters inline default-open>
           <form class="toolbar script-filter-form" role="search" @submit.prevent>
             <div class="script-filter-options">
               <div class="field"><select v-model="status" aria-label="作品状态"><option v-for="option in scriptStatusOptions" :key="option.value" :value="option.value">{{ option.value ? option.label : '全部状态' }}</option></select></div>
@@ -22,7 +22,7 @@
       </div>
     </header>
 
-    <WorkPager v-model:page="page" :page-count="pageCount" controls-on-top>
+    <WorkPager v-model:page="page" :page-count="pageCount">
       <template #before-grid>
         <div class="stats" role="group" aria-label="剧本统计">
           <button v-for="item in statsItems" :key="item.value" type="button" class="stat" :aria-selected="status === item.value ? 'true' : 'false'" @click="pickStatus(item.value)">

@@ -27,12 +27,10 @@ try {
 
   const cards = page.locator('.work-page-content:not([inert]) .workitem')
   const pager = page.locator('.work-page-numbers')
-  async function checkPagerPosition() {
-    const [pagerBox, statsBox, firstCard] = await Promise.all([pager.boundingBox(), stats.boundingBox(), cards.first().boundingBox()])
-    assert.ok(pagerBox && pagerBox.y + pagerBox.height <= page.viewportSize().height,
-      `pagination is outside the initial viewport at ${page.viewportSize().width}px (${JSON.stringify({ pagerBox, statsBox })})`)
-    assert.ok(statsBox && firstCard && pagerBox.y >= statsBox.y + statsBox.height && pagerBox.y + pagerBox.height <= firstCard.y,
-      `pagination should be between script statistics and cards at ${page.viewportSize().width}px`)
+  async function checkPagerAtBottom() {
+    const [pagerBox, listBox] = await Promise.all([pager.boundingBox(), page.locator('.work-page-content:not([inert]) .worklist').boundingBox()])
+    assert.ok(pagerBox && listBox && pagerBox.y >= listBox.y + listBox.height + 12,
+      `pagination should sit below the card grid at ${page.viewportSize().width}px (${JSON.stringify({ pagerBox, listBox })})`)
     assert.equal(await page.evaluate(() => window.scrollY), 0)
   }
   const stats = page.getByRole('group', { name: '剧本统计' })
@@ -46,8 +44,9 @@ try {
   const shelfRequests = () => calls.filter(call => call.path === '/api/v1/users/me/works')
   assert.deepEqual(shelfRequests().map(call => [call.query.pageNum, call.query.pageSize]), [['1', '9']])
 
-  await page.getByRole('button', { name: '筛选 / 搜索' }).click()
   const status = page.getByRole('combobox', { name: '作品状态' })
+  assert.equal(await page.getByRole('button', { name: '筛选 / 搜索' }).getAttribute('aria-expanded'), 'true')
+  assert.equal(await page.locator('.filter-reveal[inert]').count(), 0)
   const recency = page.getByRole('combobox', { name: '最近编辑时间' })
   const keyword = page.getByRole('searchbox', { name: '搜索作品' })
   await recency.selectOption({ label: '全部时间' })
@@ -61,7 +60,7 @@ try {
   assert.equal(await cards.count(), 9)
   await cards.getByRole('heading', { name: '生成中的作品资料' }).waitFor()
   await cards.getByRole('heading', { name: '生成失败的作品资料' }).waitFor()
-  await checkPagerPosition()
+  await checkPagerAtBottom()
   await pager.locator('.btn-next').click()
   await cards.first().waitFor()
   assert.equal(await pager.locator('[aria-current="true"]').innerText(), '2')
@@ -91,11 +90,10 @@ try {
     await page.reload()
     await cards.first().waitFor()
     assert.equal(await pager.isVisible(), false)
-    await page.getByRole('button', { name: '筛选 / 搜索' }).click()
+    assert.equal(await page.getByRole('button', { name: '筛选 / 搜索' }).getAttribute('aria-expanded'), 'true')
     await recency.selectOption({ label: '全部时间' })
     await stat('全部剧本').filter({ hasText: '12 部' }).waitFor()
-    await page.getByRole('button', { name: '筛选 / 搜索' }).click()
-    await checkPagerPosition()
+    await checkPagerAtBottom()
     const [scrollWidth, clientWidth] = await stats.evaluate(group => [group.scrollWidth, group.clientWidth])
     assert.ok(scrollWidth <= clientWidth, `stat buttons overflow at ${width}px (${scrollWidth} > ${clientWidth})`)
   }

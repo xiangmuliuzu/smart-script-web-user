@@ -13,7 +13,7 @@
       </div>
       <button v-if="!controlsOnTop" type="button" class="page-arrow" :aria-label="'下一页' + label" :disabled="disabled || page >= pageCount" @click="go(page + 1)"><el-icon><ArrowRight /></el-icon></button>
     </div>
-    <el-pagination v-if="!controlsOnTop" class="work-page-numbers" :aria-label="label + '分页'" :current-page="page" :page-count="pageCount" :disabled="disabled" :pager-count="5" layout="prev, pager, next" @update:current-page="go" />
+    <el-pagination v-if="!controlsOnTop && pageCount > 1" class="work-page-numbers" :aria-label="label + '分页'" :current-page="page" :page-count="pageCount" :disabled="disabled" :pager-count="5" layout="prev, pager, next" @update:current-page="go" />
   </div>
 </template>
 
