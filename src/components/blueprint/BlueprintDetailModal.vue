@@ -3,9 +3,12 @@
     <div v-if="modelValue" class="modal-mask show" @click.self="close">
       <div class="modal blueprint-modal" role="dialog" aria-modal="true" :aria-label="heading.title">
         <header class="modal-head">
-          <div>
-            <h2>{{ heading.title }}</h2>
-            <p>{{ heading.sub }}</p>
+          <div class="head-left">
+            <button v-if="canBack" class="btn sm ghost modal-back" type="button" @click="goBack">{{ backLabel }}</button>
+            <div>
+              <h2>{{ heading.title }}</h2>
+              <p>{{ heading.sub }}</p>
+            </div>
           </div>
           <button class="close" type="button" aria-label="关闭" @click="close">×</button>
         </header>
@@ -417,6 +420,22 @@ const heading = computed(() => {
 const shownCharacters = computed(() => props.kind === 'character' ? (focusedCharacter.value ? [focusedCharacter.value] : []) : props.blueprint.characters)
 const shownItems = computed(() => props.kind === 'item' ? (focusedItem.value ? [focusedItem.value] : []) : props.blueprint.items)
 
+// 单独整理等聚焦视图的返回：记录弹窗打开态下的上一个视图；直接打开（无上一页）时不显示返回。
+const backTo = ref(null)
+watch(() => [props.modelValue, props.kind, props.focusKey], ([open, kind, key], old) => {
+  if (!open || !old || !old[0]) {
+    backTo.value = null
+    return
+  }
+  backTo.value = { kind: old[1], key: old[2] || '' }
+})
+const canBack = computed(() => Boolean(backTo.value) && ['character', 'item'].includes(props.kind))
+const backLabel = computed(() => (['characters', 'items'].includes(backTo.value?.kind) ? '‹ 返回列表' : '‹ 返回'))
+function goBack() {
+  if (!backTo.value) return
+  emit('focus', { kind: backTo.value.kind, key: backTo.value.key })
+}
+
 // 弹窗换目标时清空上一次的调整意见，避免串到另一项。
 watch(() => [props.kind, props.focusKey, props.modelValue], () => { if (props.modelValue) instruction.value = '' })
 
@@ -425,6 +444,8 @@ function regenerate() { emit('regenerate', instruction.value.trim()) }
 </script>
 
 <style scoped>
+.head-left { display: flex; align-items: flex-start; gap: 12px; }
+.modal-back { flex: none; margin-top: 2px; }
 .gen-bar { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .style-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 12px; border: 1px dashed var(--line, #d8d3c8); border-radius: 10px; background: var(--paper-2, #faf8f4); }
 .style-bar-label { font-weight: 600; }

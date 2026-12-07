@@ -20,22 +20,31 @@
         <section class="settings-fields" aria-label="作品信息">
           <label class="field">书名<input v-model="form.title" maxlength="100" placeholder="请输入作品名称" /></label>
           <label class="field">简介<textarea v-model="form.summary" placeholder="介绍你的故事、人物或看点" /></label>
-          <label class="field">交易类型
-            <select v-model="form.tradeType" :disabled="tradeTypesPending || !tradeTypes.length">
-              <option value="">{{ tradeTypesPending ? '正在加载…' : tradeTypes.length ? '请选择交易类型' : '暂无可选交易类型' }}</option>
-              <option v-for="item in tradeTypes" :key="item.value" :value="item.value">{{ item.label }}</option>
-            </select>
-          </label>
-          <p class="settings-hint">交易类型由平台维护（管理端字典 trade_license_type），新增或停用后这里会自动更新。</p>
-          <div class="settings-pricing">
-            <div class="pricing-head"><span>授权定价（元）</span><span>价格</span></div>
-            <label v-for="row in priceRows" :key="row.key" class="price-row">
-              <span class="price-row__name"><b>{{ row.label }}</b><small>{{ row.note }}</small></span>
-              <input v-model.trim="form[row.key]" type="text" inputmode="decimal" placeholder="请输入价格" :aria-label="row.label + '价格'" />
+          <template v-if="copyrighted">
+            <label class="field">交易类型
+              <select v-model="form.tradeType" :disabled="tradeTypesPending || !tradeTypes.length">
+                <option value="">{{ tradeTypesPending ? '正在加载…' : tradeTypes.length ? '请选择交易类型' : '暂无可选交易类型' }}</option>
+                <option v-for="item in tradeTypes" :key="item.value" :value="item.value">{{ item.label }}</option>
+              </select>
             </label>
-            <p v-if="!priceRows.length" class="settings-hint">当前交易类型没有对应定价项，可先在管理端维护交易类型字典。</p>
+            <p class="settings-hint">交易类型由平台维护（管理端字典 trade_license_type），新增或停用后这里会自动更新。</p>
+          </template>
+          <div class="settings-pricing">
+            <div class="pricing-head"><span>{{ copyrighted ? '授权定价（元）' : '定价（元）' }}</span><span>价格</span></div>
+            <template v-if="copyrighted">
+              <label v-for="row in priceRows" :key="row.key" class="price-row">
+                <span class="price-row__name"><b>{{ row.label }}</b><small>{{ row.note }}</small></span>
+                <input v-model.trim="form[row.key]" type="text" inputmode="decimal" placeholder="请输入价格" :aria-label="row.label + '价格'" />
+              </label>
+              <p v-if="!priceRows.length" class="settings-hint">当前交易类型没有对应定价项，可先在管理端维护交易类型字典。</p>
+            </template>
+            <label v-else class="price-row">
+              <span class="price-row__name"><b>直接售卖</b><small>单一价格，买方按标价直接下单</small></span>
+              <input v-model.trim="form.price" type="text" inputmode="decimal" placeholder="请输入价格" aria-label="作品价格" />
+            </label>
           </div>
-          <p class="settings-hint">按所选交易类型填写对应价格；作品详情页展示「¥xx 起」，发起询盘时按所选类型展示。实际交易的授权范围以双方达成的协议为准。</p>
+          <p v-if="copyrighted" class="settings-hint">按所选交易类型填写对应价格，留空表示不修改现价；作品详情页展示「¥xx 起」，发起询盘时按所选类型展示。实际交易的授权范围以双方达成的协议为准。</p>
+          <p v-else class="settings-hint">该作品尚未完成版权登记发证，只能设置单一价格直接售卖；完成版权登记后即可按交易类型设置授权定价。留空表示不修改现价。</p>
         </section>
       </div>
       <div class="settings-errors">
@@ -61,11 +70,14 @@ const props = defineProps({ modelValue: Boolean, work: Object })
 const emit = defineEmits(['update:modelValue', 'saved', 'delete'])
 const { api, user, handleError } = usePortal()
 const visible = computed({ get: () => props.modelValue, set: value => emit('update:modelValue', value) })
+// 多档授权定价仅确权（版权登记发证）作品可用；未确权作品单一标价直接售卖
+const copyrighted = props.work.copyrightRegistrationStatus === 'registered'
 const form = reactive({
   title: props.work.title,
-  tradeType: props.work.tradeType || '', 
+  tradeType: props.work.tradeType || '',
   summary: props.work.summary || '',
   cover: props.work.cover || '',
+  price: props.work.price == null ? '' : String(props.work.price),
   priceNonExclusive: props.work.priceNonExclusive == null ? '' : String(props.work.priceNonExclusive),
   priceExclusive: props.work.priceExclusive == null ? '' : String(props.work.priceExclusive),
   priceAdaptation: props.work.priceAdaptation == null ? '' : String(props.work.priceAdaptation),
@@ -99,6 +111,7 @@ async function loadTradeTypes() {
 }
 onMounted(loadTradeTypes)
 const original = JSON.stringify(form)
+const PRICE_PATTERN = /^\d{1,10}(?:\.\d{1,2})?$/
 const priceFields = () => priceRows.value.map(row => [row.label, form[row.key]])
 const error = ref('')
 const saving = ref(false)
@@ -144,18 +157,27 @@ async function save() {
   if (saving.value || uploading.value || generating.value || !canEdit(user.value, props.work)) return
   error.value = validateWork(form)
   if (!error.value) {
-    const filled = priceFields().filter(([, value]) => value !== '' && value != null)
-    if (!filled.length) error.value = '请至少填写一种授权价格'
-    for (const [label, value] of filled) {
-      if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(value) || Number(value) > 9999999999.99) {
-        error.value = `${label}价格须为 0 到 9999999999.99，最多两位小数`
-        break
+    if (copyrighted) {
+      const filled = priceFields().filter(([, value]) => value !== '' && value != null)
+      if (!filled.length) error.value = '请至少填写一种授权价格'
+      for (const [label, value] of filled) {
+        if (!PRICE_PATTERN.test(value) || Number(value) > 9999999999.99) {
+          error.value = `${label}价格须为 0 到 9999999999.99，最多两位小数`
+          break
+        }
       }
+    } else if (form.price !== '' && (!PRICE_PATTERN.test(form.price) || Number(form.price) > 9999999999.99)) {
+      error.value = '价格须为 0 到 9999999999.99，最多两位小数'
     }
   }
   if (error.value) return
   saving.value = true
-  try { await api.value.updateWork(props.work.workId, { title: form.title, summary: form.summary, cover: form.cover, priceNonExclusive: form.priceNonExclusive, priceExclusive: form.priceExclusive, priceAdaptation: form.priceAdaptation, tradeType: form.tradeType || undefined }); ElMessage.success('作品设置已保存'); emit('saved'); visible.value = false }
+  try {
+    await api.value.updateWork(props.work.workId, copyrighted
+      ? { title: form.title, summary: form.summary, cover: form.cover, priceNonExclusive: form.priceNonExclusive, priceExclusive: form.priceExclusive, priceAdaptation: form.priceAdaptation, tradeType: form.tradeType || undefined }
+      : { title: form.title, summary: form.summary, cover: form.cover, price: form.price === '' ? undefined : form.price })
+    ElMessage.success('作品设置已保存'); emit('saved'); visible.value = false
+  }
   catch (failure) { error.value = failure.message; await handleError(failure) }
   finally { saving.value = false }
 }
