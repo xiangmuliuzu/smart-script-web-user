@@ -38,6 +38,7 @@
             <span class="studio-toolbar-title">{{ work?.title ? '《' + work.title + '》' : '' }}</span>
             <span class="studio-toolbar-actions">
               <button type="button" class="btn quiet sm" @click="settingsVisible = true">作品设置</button>
+              <button type="button" class="btn quiet sm danger" :disabled="deleting" @click="confirmDeleteWork">{{ deleting ? '删除中…' : '删除作品' }}</button>
             </span>
           </div>
           <header v-if="viewTabs.length" class="studio-head">
@@ -1446,6 +1447,14 @@ async function showVersions() {
 }
 
 function afterDeleted() { ElMessage.success('作品已删除'); router.replace('/works') }
+
+// 右上角「删除作品」：与设置页入口同一次二次确认，确认后打开验证码删除弹窗。
+function confirmDeleteWork() {
+  if (!work.value || deleting.value) return
+  ElMessageBox.confirm('删除作品后不可恢复，章节、分镜与成片会一并移除，确认删除？', '删除作品', { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' })
+    .then(() => { deleteVisible.value = true })
+    .catch(() => {})
+}
 
 /* ───────── 键盘、拦截、自动保存 ───────── */
 

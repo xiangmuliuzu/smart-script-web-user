@@ -303,6 +303,8 @@
 .v3-scope .studio-toolbar-actions { display: inline-flex; gap: 8px; margin-left: auto; }
 .v3-scope .studio-back { margin-right: 2px; }
 .v3-scope .studio-toolbar .danger { color: var(--cinnabar); }
+.v3-scope .studio-toolbar .btn.quiet.danger { background: transparent; border-color: var(--rule-2); }
+.v3-scope .studio-toolbar .btn.quiet.danger:hover:not(:disabled) { background: var(--cinnabar-wash, rgb(147 71 58 / 8%)); border-color: var(--cinnabar); }
 @media (max-width: 900px) { .v3-scope .studio-toolbar { padding: 8px 18px 0; } }
 .v3-scope .studio-head { padding: 10px 28px 0; background: var(--paper); border-bottom: 1px solid var(--rule); flex: none; }
 .v3-scope .tab-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: center; gap: 16px; }
