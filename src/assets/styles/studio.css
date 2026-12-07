@@ -116,6 +116,8 @@
 .v3-scope .reg-inline { display: flex; align-items: center; gap: 8px; }
 .v3-scope .reg-inline input { width: 96px; }
 .v3-scope .reg-hint { color: var(--ink-3); font-size: 11.5px; }
+.v3-scope .genre-field input { width: 100%; }
+.v3-scope .genre-field .reg-hint { flex: 0 0 auto; white-space: nowrap; }
 .v3-scope .advanced-toggle { display: inline-flex; align-items: center; gap: 5px; margin-top: 3px; border: 0; background: none; color: var(--ink-3); font-size: 12px; padding: 8px 0; }
 .v3-scope .advanced-toggle::before { content: '⌄'; font-size: 15px; line-height: 1; }
 .v3-scope .advanced-toggle:hover { color: var(--indigo); }

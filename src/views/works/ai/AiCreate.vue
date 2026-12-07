@@ -40,10 +40,20 @@
               </label>
               <label class="reg-row">
                 <span class="reg-key">题材</span>
-                <select v-model="setup.genre" aria-label="题材" :disabled="formLocked">
-                  <option value="">请选择题材</option>
-                  <option v-for="genre in genres" :key="genre" :value="genre">{{ genre }}</option>
-                </select>
+                <div class="reg-inline genre-field">
+                  <input
+                    v-model.trim="setup.genre"
+                    list="genre-presets"
+                    maxlength="20"
+                    aria-label="题材"
+                    placeholder="选择常用题材，或直接输入自定义题材"
+                    :disabled="formLocked"
+                  />
+                  <datalist id="genre-presets">
+                    <option v-for="genre in genres" :key="genre" :value="genre"></option>
+                  </datalist>
+                  <span class="reg-hint">可下拉选择，也可自行输入（最多 20 字）</span>
+                </div>
               </label>
               <label class="reg-row">
                 <span class="reg-key">计划集数</span>
