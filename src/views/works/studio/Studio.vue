@@ -15,7 +15,7 @@
         v-if="hasSubdir"
         :chapters="chapters"
         :storyboards="storyboards"
-        :view="activeView"
+        :view="assetsVisible ? 'assets' : activeView"
         :active-chapter-no="chapterNo"
         :editable="editable"
         :work-status="work?.status || ''"
@@ -89,78 +89,11 @@
                 </div>
                 <div class="view-tabs" role="tablist" aria-label="作品资料视图">
                   <button type="button" role="tab" :aria-selected="activeView === 'outline'" :class="{ active: activeView === 'outline' }" @click="navigate('outline')">大纲总览</button>
-                  <button type="button" role="tab" :aria-selected="activeView === 'assets'" :class="{ active: activeView === 'assets' }" @click="navigate('assets')">资产信息</button>
+                  <button type="button" role="tab" :aria-selected="assetsVisible" @click="openAssets()">资产信息</button>
                 </div>
               </header>
 
-              <template v-if="activeView === 'assets'">
-                <div class="asset-tabs" role="tablist" aria-label="资产分类">
-                  <button type="button" role="tab" :aria-selected="assetTab === 'characters'" :class="{ active: assetTab === 'characters' }" @click="assetTab = 'characters'">人物信息</button>
-                  <button type="button" role="tab" :aria-selected="assetTab === 'items'" :class="{ active: assetTab === 'items' }" @click="assetTab = 'items'">物品信息</button>
-                  <span class="asset-tabs-note">在卡片上点「修改档案」编辑文本，点「管理图片」生成或替换三视图与证件照。</span>
-                </div>
-
-                <div v-if="assetTab === 'characters'" class="asset-grid">
-                  <article v-for="character in blueprint.characters" :key="character.key" class="info-card asset-card">
-                    <CharacterAvatar class="thumb" :name="character.name" :color="character.color" :src="character.portraitUrl" />
-                    <div class="grow">
-                      <h3>{{ character.name }}<em v-if="character.age || character.gender" class="asset-sub">{{ [character.age && character.age + ' 岁', character.gender].filter(Boolean).join(' · ') }}</em></h3>
-                      <div class="role">{{ character.role || '身份待补充' }}</div>
-                      <div class="mini">目标：{{ character.goal || '待补充' }}　性格：{{ character.trait || '待补充' }}</div>
-                      <div class="mini asset-mini-line">{{ character.appearance || '外貌待补充' }}</div>
-                      <div class="card-foot">
-                        <button class="btn sm ghost" type="button" @click="openAssetEditor('characters', character)">修改档案</button>
-                        <button class="btn sm ghost" type="button" @click="openModal({ kind: 'character', key: character.key })">管理图片</button>
-                      </div>
-                    </div>
-                  </article>
-                  <div v-if="!blueprint.characters.length" class="empty asset-empty-panel">
-                    <h3>作品还没有人物资料</h3>
-                    <p>可让 AI 重新整理主要人物，生成后会自动整理人物关系图。</p>
-                    <button class="btn light" type="button" :disabled="Boolean(regenerating)" @click="regenerate('characters')">{{ regenerating ? '正在整理…' : '让 AI 重新整理' }}</button>
-                  </div>
-                </div>
-
-                <section v-if="assetTab === 'characters' && blueprint.characters.length" class="asset-relations">
-                  <div class="rel-head">
-                    <h3>人物关系</h3>
-                    <span>实线合作、虚线隐瞒 / 质疑；点击人物查看档案</span>
-                    <button class="btn light sm head-action" type="button" :disabled="Boolean(regenerating)" @click="regenerate('relations')">{{ regenerating ? '正在整理…' : '让 AI 重新整理' }}</button>
-                  </div>
-                  <RelationBoard
-                    :characters="blueprint.characters"
-                    :edges="blueprint.relations"
-                    empty-text="暂无人物关系。整理人物关系后，这里会显示作品级关系图。"
-                    @select="key => openModal({ kind: 'character', key })"
-                  />
-                </section>
-
-                <div v-else class="asset-grid">
-                  <article v-for="item in blueprint.items" :key="item.key" class="item-card asset-card">
-                    <div class="item-art">
-                      <ThreeViewGlyph v-if="hasItemViews(item)" kind="item" :name="item.name" :icon="item.icon" :urls="itemViewUrls(item)" />
-                      <ItemGlyph v-else :icon="item.icon" :name="item.name" />
-                    </div>
-                    <div class="item-body">
-                      <div class="top"><span class="mark" aria-hidden="true">{{ itemIconText(item.icon) }}</span><h3>{{ item.name }}</h3></div>
-                      <p>{{ item.desc || '暂无物品描述。' }}</p>
-                      <div class="mini">归属 {{ item.owner || '待定' }} · 数量 {{ item.count || '—' }} · 状态 {{ item.state || '待补充' }}</div>
-                      <div class="card-foot">
-                        <button class="btn sm ghost" type="button" @click="openAssetEditor('items', item)">修改档案</button>
-                        <button class="btn sm ghost" type="button" @click="openModal({ kind: 'item', key: item.key })">管理图片</button>
-                      </div>
-                    </div>
-                  </article>
-                  <div v-if="!blueprint.items.length" class="empty asset-empty-panel">
-                    <h3>作品还没有物品资料</h3>
-                    <p>可让 AI 重新整理关键物品，生成后会进入创作台账。</p>
-                    <button class="btn light" type="button" :disabled="Boolean(regenerating)" @click="regenerate('items')">{{ regenerating ? '正在整理…' : '让 AI 重新整理' }}</button>
-                  </div>
-                </div>
-              </template>
-
-              <template v-else>
-                <WorkViews
+              <WorkViews
                 :view="'outline'"
                 :blueprint="blueprint"
                 :plan-episodes="workMeta.planEpisodes"
@@ -176,8 +109,7 @@
                 @new-chapter="newChapter"
                 @save-outline="acceptOutlineDraft"
                 @request-save="saveNow"
-                />
-              </template>
+              />
             </section>
             <LoadState
               v-else-if="currentChapter && tab === 'text' && !currentChapter.contentLoaded"
@@ -209,7 +141,7 @@
               @save="saveNow"
               @goto="setTab"
               @open-modal="openModal"
-              @view-work="navigate"
+              @view-work="openAssets"
               @ai-create="openAiCreate"
               @optimize-shot="optimizeShot"
               @save-cast="option => pickChapterAssets('cast', option)"
@@ -275,6 +207,74 @@
       @images="applyGenImages"
       @clone="cloneCharacterVariant"
     />
+
+    <PortalLayer v-model="assetsVisible" wide title="资产信息">
+      <div class="asset-drawer">
+        <p class="muted asset-drawer-note">作品级人物与物品资产。点「修改档案」编辑文本，点「管理图片」生成或替换三视图与证件照。</p>
+        <div class="asset-tabs" role="tablist" aria-label="资产分类">
+          <button type="button" role="tab" :aria-selected="assetTab === 'characters'" :class="{ active: assetTab === 'characters' }" @click="assetTab = 'characters'">人物信息</button>
+          <button type="button" role="tab" :aria-selected="assetTab === 'items'" :class="{ active: assetTab === 'items' }" @click="assetTab = 'items'">物品信息</button>
+        </div>
+
+        <div v-if="assetTab === 'characters'" class="asset-grid">
+          <article v-for="character in blueprint.characters" :key="character.key" class="info-card asset-card">
+            <CharacterAvatar class="thumb" :name="character.name" :color="character.color" :src="character.portraitUrl" />
+            <div class="grow">
+              <h3>{{ character.name }}<em v-if="character.age || character.gender" class="asset-sub">{{ [character.age && character.age + ' 岁', character.gender].filter(Boolean).join(' · ') }}</em></h3>
+              <div class="role">{{ character.role || '身份待补充' }}</div>
+              <div class="mini">目标：{{ character.goal || '待补充' }}　性格：{{ character.trait || '待补充' }}</div>
+              <div class="mini asset-mini-line">{{ character.appearance || '外貌待补充' }}</div>
+              <div class="card-foot">
+                <button class="btn sm ghost" type="button" @click="openAssetEditor('characters', character)">修改档案</button>
+                <button class="btn sm ghost" type="button" @click="openModal({ kind: 'character', key: character.key })">管理图片</button>
+              </div>
+            </div>
+          </article>
+          <div v-if="!blueprint.characters.length" class="empty asset-empty-panel">
+            <h3>作品还没有人物资料</h3>
+            <p>可让 AI 重新整理主要人物，生成后会自动整理人物关系图。</p>
+            <button class="btn light" type="button" :disabled="Boolean(regenerating)" @click="regenerate('characters')">{{ regenerating ? '正在整理…' : '让 AI 重新整理' }}</button>
+          </div>
+        </div>
+
+        <section v-if="assetTab === 'characters' && blueprint.characters.length" class="asset-relations">
+          <div class="rel-head">
+            <h3>人物关系</h3>
+            <span>实线合作、虚线隐瞒 / 质疑；点击人物查看档案</span>
+            <button class="btn light sm head-action" type="button" :disabled="Boolean(regenerating)" @click="regenerate('relations')">{{ regenerating ? '正在整理…' : '让 AI 重新整理' }}</button>
+          </div>
+          <RelationBoard
+            :characters="blueprint.characters"
+            :edges="blueprint.relations"
+            empty-text="暂无人物关系。整理人物关系后，这里会显示作品级关系图。"
+            @select="key => openModal({ kind: 'character', key })"
+          />
+        </section>
+
+        <div v-else-if="assetTab === 'items'" class="asset-grid">
+          <article v-for="item in blueprint.items" :key="item.key" class="item-card asset-card">
+            <div class="item-art">
+              <ThreeViewGlyph v-if="hasItemViews(item)" kind="item" :name="item.name" :icon="item.icon" :urls="itemViewUrls(item)" />
+              <ItemGlyph v-else :icon="item.icon" :name="item.name" />
+            </div>
+            <div class="item-body">
+              <div class="top"><span class="mark" aria-hidden="true">{{ itemIconText(item.icon) }}</span><h3>{{ item.name }}</h3></div>
+              <p>{{ item.desc || '暂无物品描述。' }}</p>
+              <div class="mini">归属 {{ item.owner || '待定' }} · 数量 {{ item.count || '—' }} · 状态 {{ item.state || '待补充' }}</div>
+              <div class="card-foot">
+                <button class="btn sm ghost" type="button" @click="openAssetEditor('items', item)">修改档案</button>
+                <button class="btn sm ghost" type="button" @click="openModal({ kind: 'item', key: item.key })">管理图片</button>
+              </div>
+            </div>
+          </article>
+          <div v-if="!blueprint.items.length" class="empty asset-empty-panel">
+            <h3>作品还没有物品资料</h3>
+            <p>可让 AI 重新整理关键物品，生成后会进入创作台账。</p>
+            <button class="btn light" type="button" :disabled="Boolean(regenerating)" @click="regenerate('items')">{{ regenerating ? '正在整理…' : '让 AI 重新整理' }}</button>
+          </div>
+        </div>
+      </div>
+    </PortalLayer>
 
     <WorkSettings v-if="settingsVisible && work" v-model="settingsVisible" :work="work" @saved="reloadWork" @delete="settingsVisible = false; deleteVisible = true" />
     <WorkDelete v-if="deleteVisible && work" v-model="deleteVisible" :work="work" @deleted="afterDeleted" />
@@ -355,14 +355,13 @@ const { api, user, goWorks, openPanel, handleError } = usePortal()
 const route = useRoute()
 const router = useRouter()
 
-const VIEWS = new Set(['outline', 'assets', 'chapter'])
-const TABS = new Set(['summary', 'text', 'storyboard', 'cast', 'items', 'relations'])
+const VIEWS = new Set(['outline', 'chapter'])
+const TABS = new Set(['summary', 'text', 'storyboard', 'assets', 'relations'])
 const VIEW_TABS = [
   { key: 'summary', label: '内容概要' },
   { key: 'text', label: '章节文本' },
   { key: 'storyboard', label: '章节分镜' },
-  { key: 'cast', label: '人物信息' },
-  { key: 'items', label: '物品信息' },
+  { key: 'assets', label: '资产信息' },
   { key: 'relations', label: '人物关系' }
 ]
 const SECTION_LABELS = { storyCore: '故事核心', world: '世界与规则', characters: '主要人物', items: '关键物品', outline: '作品大纲', relations: '人物关系', all: '全部资料' }
@@ -482,7 +481,7 @@ async function toggleTrial(enabled) {
 const hasSubdir = computed(() => activeView.value === 'outline' || activeView.value === 'chapter')
 const isChapterView = computed(() => activeView.value === 'chapter')
 const viewTabs = computed(() => isChapterView.value ? VIEW_TABS : [])
-const metaTab = computed(() => isChapterView.value && ['cast', 'items', 'relations'].includes(tab.value))
+const metaTab = computed(() => isChapterView.value && ['assets', 'relations'].includes(tab.value))
 const blueprint = computed(() => normalizeBlueprint(blueprintSeed.value))
 const workMeta = computed(() => ({
   genre: work.value?.genreName || '未分类',
@@ -559,8 +558,7 @@ const footInfo = computed(() => {
   const parts = [`第 ${chapterNo.value} 章 / ${total}`]
   if (tab.value === 'text') parts.push(`正文约 ${stats.value.words} 字`)
   else if (tab.value === 'storyboard') parts.push(`分镜 ${stats.value.shots} 行`)
-  else if (tab.value === 'cast') parts.push(`本章出场 ${stats.value.cast} 人`)
-  else if (tab.value === 'items') parts.push(`本章物品 ${stats.value.items} 件`)
+  else if (tab.value === 'assets') parts.push(`本章出场 ${stats.value.cast} 人 · 物品 ${stats.value.items} 件`)
   else if (tab.value === 'relations') parts.push(`本章关系 ${stats.value.relations} 条`)
   else parts.push(`概要 ${stats.value.summaryWords} 字`, '本章内容独立保存')
   return parts.join(' · ')
@@ -835,7 +833,10 @@ function applyRouteState() {
     const wanted = Number(route.query.chapter)
     const exists = chapters.value.some(chapter => Number(chapter.chapterNo) === wanted)
     chapterNo.value = exists ? wanted : (chapters.value[0]?.chapterNo || 1)
-    tab.value = TABS.has(String(route.query.tab)) ? String(route.query.tab) : 'summary'
+    const rawTab = String(route.query.tab || '')
+    // 旧链接里的 cast / items 页签统一落到合并后的资产信息页。
+    const wantedTab = rawTab === 'cast' || rawTab === 'items' ? 'assets' : rawTab
+    tab.value = TABS.has(wantedTab) ? wantedTab : 'summary'
   } else {
     const first = chapters.value[0]?.chapterNo || 1
     chapterNo.value = Number(route.query.chapter) || first
@@ -864,6 +865,7 @@ watch(() => route.query, async next => {
 /* ───────── 视图切换与保存 ───────── */
 
 async function navigate(view) {
+  if (view === 'assets') { openAssets(); return }
   if (view === activeView.value) return
   if (anyDirty.value && !await save({ silent: true })) return
   activeView.value = view
@@ -1198,6 +1200,13 @@ const modalSection = computed(() => ({ story: 'storyCore', world: 'world', chara
 
 /* ───────── 资产信息：人物 / 物品切换查看与修改 ───────── */
 const assetTab = ref('characters')
+const assetsVisible = ref(false)
+// 资产信息在作品编辑页内以右侧抽屉打开，不切换整页视图。
+function openAssets(tabKey = '') {
+  if (tabKey === 'characters' || tabKey === 'items') assetTab.value = tabKey
+  else if (tabKey === 'objects') assetTab.value = 'items'
+  assetsVisible.value = true
+}
 const assetEditor = ref(null)
 const assetSaving = ref(false)
 const itemIconText = icon => ({ tape: '▤', radio: '◇', note: '▧', key: '⚿', mask: '◈' })[icon] || '◇'

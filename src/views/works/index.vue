@@ -35,15 +35,18 @@
 
       <template v-if="!pending && !error" #default>
         <div class="worklist">
-          <button v-for="work in pageWorks" :key="work.workId" class="workitem" :data-reviewing="work.status === 'reviewing'" @click="openWorkCard(work)">
-            <span class="work-cover" :class="{ 'script-cover': !hasCover(work) }">
-              <img v-if="hasCover(work)" :src="avatarUrl(work.cover)" alt="" @error="failedCovers[work.workId] = work.cover" />
-              <template v-else><span class="script-slip">{{ work.title }}</span><span class="bg-glyph" aria-hidden="true">{{ work.title?.slice(0, 1) }}</span></template>
-              <span v-if="work.status === 'generating'" class="cover-spinner" role="img" aria-label="生成中"></span>
-              <span v-else class="stamp" :data-s="work.status === 'published' && work.shelfStatus === 'on_shelf' ? 'passed' : cardState(work).stamp">{{ work.status === 'published' && work.shelfStatus === 'on_shelf' ? '已上架' : cardState(work).label }}</span>
-            </span>
-            <span class="work-copy"><span class="work-title"><h3>{{ work.title }}</h3><span class="work-kind">{{ work.blueprintSessionId ? 'AI 起稿' : workType(work.workType) }} · {{ work.genreName || '未分类' }}</span></span><span class="work-synopsis">{{ work.summary || (work.blueprintSessionId ? cardState(work).label : '故事还在酝酿中，继续写下你的下一章。') }}</span><span class="work-foot"><span class="work-meta">{{ work.episodeCount != null ? work.episodeCount + ' 章 · ' : '' }}{{ work.blueprintSessionId ? '' : words(work.wordCount) + ' · ' }}更新于 {{ dateText(workEditedAt(work)).slice(5) }}</span><span class="btn sm" :class="{ quiet: !['revision', 'rejected', 'failed'].includes(work.status) }">{{ cardState(work).action }}</span></span></span>
-          </button>
+          <div v-for="work in pageWorks" :key="work.workId" class="workitem-cell">
+            <button class="workitem" :data-reviewing="work.status === 'reviewing'" @click="openWorkCard(work)">
+              <span class="work-cover" :class="{ 'script-cover': !hasCover(work) }">
+                <img v-if="hasCover(work)" :src="avatarUrl(work.cover)" alt="" @error="failedCovers[work.workId] = work.cover" />
+                <template v-else><span class="script-slip">{{ work.title }}</span><span class="bg-glyph" aria-hidden="true">{{ work.title?.slice(0, 1) }}</span></template>
+                <span v-if="work.status === 'generating'" class="cover-spinner" role="img" aria-label="生成中"></span>
+                <span v-else class="stamp" :data-s="work.status === 'published' && work.shelfStatus === 'on_shelf' ? 'passed' : cardState(work).stamp">{{ work.status === 'published' && work.shelfStatus === 'on_shelf' ? '已上架' : cardState(work).label }}</span>
+              </span>
+              <span class="work-copy"><span class="work-title"><h3>{{ work.title }}</h3><span class="work-kind">{{ work.blueprintSessionId ? 'AI 起稿' : workType(work.workType) }} · {{ work.genreName || '未分类' }}</span></span><span class="work-synopsis">{{ work.summary || (work.blueprintSessionId ? cardState(work).label : '故事还在酝酿中，继续写下你的下一章。') }}</span><span class="work-foot"><span class="work-meta">{{ work.episodeCount != null ? work.episodeCount + ' 章 · ' : '' }}{{ work.blueprintSessionId ? '' : words(work.wordCount) + ' · ' }}更新于 {{ dateText(workEditedAt(work)).slice(5) }}</span><span class="btn sm" :class="{ quiet: !['revision', 'rejected', 'failed'].includes(work.status) }">{{ cardState(work).action }}</span></span></span>
+            </button>
+            <button v-if="!work.blueprintSessionId" type="button" class="work-del" :aria-label="`删除作品《${work.title}》`" @click="askDelete(work)">删除</button>
+          </div>
           <LoadState v-if="!pageWorks.length" class="grid-empty" empty :empty-text="hasFilters ? '没有找到符合当前筛选的作品' : '你的故事，从第一部作品开始。'">
             <button v-if="recency" class="btn sm quiet" type="button" @click="recency = 0">查看全部时间</button>
           </LoadState>
@@ -76,6 +79,7 @@
   </div>
 
   <StartCreateDialog ref="startDialog" v-model="startCreate" />
+  <WorkDelete v-if="deleteVisible" v-model="deleteVisible" :work="deleteTarget" @deleted="load" />
 </template>
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
@@ -94,6 +98,7 @@ import CooperationPanel from '../panels/Cooperation.vue'
 import SealPanel from '../panels/seal/SealPanel.vue'
 import VideosPanel from './VideosPanel.vue'
 import StartCreateDialog from './StartCreateDialog.vue'
+import WorkDelete from './Delete.vue'
 const { api, canCreate, goWork, openPanel, handleError } = usePortal()
 const route = useRoute()
 const router = useRouter()
@@ -120,6 +125,13 @@ const rightsRef = ref(null)
 const sealPanelRef = ref(null)
 const startCreate = ref(false)
 const startDialog = ref(null)
+// 作品墙删除：卡片是整块按钮，删除入口做成卡片右下角的独立按钮。
+const deleteVisible = ref(false)
+const deleteTarget = ref(null)
+function askDelete(work) {
+  deleteTarget.value = work
+  deleteVisible.value = true
+}
 const works = ref([])
 const failedCovers = ref({})
 const pending = ref(true)
@@ -290,6 +302,23 @@ onBeforeUnmount(() => {
   margin: 0;
 }
 .grid-empty { grid-column: 1 / -1; align-self: start; }
+.workitem-cell { position: relative; display: grid; min-width: 0; }
+.workitem-cell > .workitem { height: 100%; }
+.work-del {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2;
+  padding: 2px 8px;
+  border: 1px solid var(--rule-2);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--cinnabar);
+  font-size: 11px;
+  line-height: 1.7;
+  cursor: pointer;
+}
+.work-del:hover { border-color: var(--cinnabar); }
 .workitem {
   display: grid;
   grid-template-columns: min(36%, 146px) minmax(0, 1fr);

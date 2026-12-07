@@ -9,7 +9,7 @@
       aria-haspopup="menu"
       @click="open = !open"
     >＋ 新建视频<span class="caret" aria-hidden="true">▾</span></button>
-    <div v-if="open" class="new-video-menu" role="menu">
+    <div v-if="open" class="new-video-menu" :class="{ side }" role="menu">
       <button type="button" role="menuitem" class="new-video-item" @click="choose('ai')">
         <b>AI 创作</b>
         <small>从剧本分镜生成视频</small>
@@ -29,7 +29,9 @@ import { useRouter } from 'vue-router'
 const props = defineProps({
   workId: { type: [Number, String], default: null },
   canCreate: { type: Boolean, default: true },
-  small: { type: Boolean, default: false }
+  small: { type: Boolean, default: false },
+  // 顶栏使用：菜单从按钮左侧弹出，避免向下展开时遮住下方内容区的按钮。
+  side: { type: Boolean, default: false }
 })
 const router = useRouter()
 const root = ref(null)
@@ -61,6 +63,7 @@ onBeforeUnmount(() => {
 .new-video-trigger { white-space: nowrap; }
 .new-video-trigger .caret { margin-left: 4px; font-size: 11px; opacity: .8; }
 .new-video-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; display: flex; flex-direction: column; width: 232px; padding: 6px; border: 1px solid var(--rule); border-radius: 10px; background: #fff; box-shadow: 0 12px 28px rgb(31 58 81 / 16%); }
+.new-video-menu.side { top: 50%; right: calc(100% + 8px); transform: translateY(-50%); }
 .new-video-item { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 0; border-radius: 8px; background: transparent; text-align: left; font: inherit; cursor: pointer; }
 .new-video-item:hover { background: var(--paper-2); }
 .new-video-item:focus-visible { outline: 2px solid var(--indigo); outline-offset: 1px; }

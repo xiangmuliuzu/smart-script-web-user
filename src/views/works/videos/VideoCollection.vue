@@ -3,7 +3,7 @@
     <div class="detail-top">
       <button type="button" class="back" @click="goCollections">← 视频合集</button>
       <div v-if="work" class="head-actions">
-        <NewVideoMenu :work-id="work.workId" :can-create="canCreate" />
+        <NewVideoMenu side :work-id="work.workId" :can-create="canCreate" />
       </div>
     </div>
 

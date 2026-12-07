@@ -41,6 +41,7 @@
               <button type="button" class="btn" :disabled="!!acting" @click="publish">{{ acting === 'publish' ? '发布中…' : '重新发布' }}</button>
               <button v-if="canRegenerate" type="button" class="btn quiet" :disabled="!!acting" @click="sync">{{ acting === 'sync' ? '重新生成中…' : '重新生成' }}</button>
             </template>
+            <button v-if="removable" type="button" class="btn quiet video-delete" :disabled="!!acting" @click="remove">{{ acting === 'delete' ? '删除中…' : '删除视频' }}</button>
             <span class="cost">{{ costNote }}</span>
           </div>
         </section>
@@ -138,6 +139,8 @@ const sourceLabel = computed(() => isUpload.value
   ? (video.value?.chapterTitle ? '本地上传 · ' + video.value.chapterTitle : '本地上传')
   : (video.value?.chapterTitle || '来源分镜'))
 const canRegenerate = computed(() => !!video.value?.sourceStoryboardId && ['draft', 'revision', 'rejected', 'offline'].includes(video.value?.status))
+// 审核中 / 已发布的视频不允许删除，与合集页的删除口径一致。
+const removable = computed(() => !!video.value && !['reviewing', 'published'].includes(video.value.status))
 const generationNote = computed(() => {
   const status = video.value?.generationStatus
   if (status === 'succeeded') return '生成已完成，但还没有拿到可播放的视频地址，请刷新状态。'
@@ -212,6 +215,17 @@ async function submit() {
   try { await ElMessageBox.confirm('提交后审核期间不能重新生成，确认提交？', '提交审核', { confirmButtonText: '确认提交', cancelButtonText: '取消' }) } catch { return }
   await act('submit', () => api.value.submitVideoReview(video.value.videoId), '已提交审核')
 }
+async function remove() {
+  if (acting.value) return
+  try { await ElMessageBox.confirm('删除后视频和版本记录不可恢复，确认删除？', '删除视频', { confirmButtonText: '确认删除', cancelButtonText: '取消', type: 'warning' }) } catch { return }
+  acting.value = 'delete'
+  try {
+    await api.value.deleteVideo(video.value.videoId)
+    ElMessage.success('视频已删除')
+    goCollection()
+  } catch (failure) { await handleError(failure) }
+  finally { acting.value = '' }
+}
 onMounted(load)
 </script>
 
@@ -224,6 +238,8 @@ onMounted(load)
 .detail-heading > * { min-width: 0; max-width: 100%; }
 .detail-status { box-sizing: border-box; width: fit-content; padding: 3px 8px; font-weight: 600; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
 .video-actions { align-items: center; }
+.video-actions .video-delete { color: var(--cinnabar); }
+.video-actions .video-delete:hover:not(:disabled) { border-color: var(--cinnabar); }
 .video-error { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 40px 0; }
 .video-error h1 { margin: 0; font-family: var(--serif); font-size: 24px; }
 .video-error p { margin: 0; color: var(--ink-3); font-size: 13px; }

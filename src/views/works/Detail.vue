@@ -5,8 +5,9 @@
         <el-icon aria-hidden="true"><Back /></el-icon>
       </button>
       <div v-if="work" class="head-actions">
-        <!-- 作品设置、试读、删除统一收进创作工作台；详情页只保留「编辑」入口。 -->
+        <!-- 详情页保留「编辑」入口，并可直接删除作品；作品设置、试读仍收在创作工作台。 -->
         <button type="button" class="btn" @click="editWork"><el-icon aria-hidden="true"><Edit /></el-icon>编辑</button>
+        <button type="button" class="btn quiet danger-text" @click="deleteVisible = true">删除作品</button>
       </div>
     </div>
     <LoadState :pending="pending" :error="error" :retry="load" />
@@ -444,6 +445,8 @@ onMounted(load)
 .detail-page .detail-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .detail-page .detail-top .head-actions { margin-left: auto; }
 .detail-page .detail-top .btn { display: inline-flex; align-items: center; gap: 5px; }
+.detail-page .detail-top .btn.danger-text { color: var(--cinnabar); }
+.detail-page .detail-top .btn.danger-text:hover:not(:disabled) { border-color: var(--cinnabar); }
 .detail-title { overflow-wrap: anywhere; }
 .detail-heading {
   display: flex;

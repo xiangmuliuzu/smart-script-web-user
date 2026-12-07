@@ -141,62 +141,67 @@
     </div>
   </section>
 
-  <section v-else-if="tab === 'cast'" class="paper" aria-label="本章人物信息">
-    <h2>人物信息</h2>
-    <p class="muted">本章出场人物、在章内的身份与本章变化；点击可查看完整人物档案。</p>
-    <div v-if="castRows.length" class="card-grid">
-      <div v-for="row in castRows" :key="row.key" class="info-card">
-        <CharacterAvatar class="thumb" :name="row.character.name" :color="row.character.color" :src="row.character.portraitUrl" />
-        <div class="grow">
-          <h3>{{ row.character.name }}</h3>
-          <div class="role">{{ row.entry.role || row.character.role || '本章出场' }}</div>
-          <div class="mini">本章变化：{{ row.entry.change || '本章暂未记录变化。' }}</div>
-          <div v-if="characterMap.has(row.key)" class="card-foot"><button class="btn sm ghost" type="button" @click="emit('open-modal', { kind: 'character', key: row.key })">查看完整档案</button></div>
-        </div>
-      </div>
+  <section v-else-if="tab === 'assets'" class="paper" aria-label="本章资产信息">
+    <h2>资产信息</h2>
+    <p class="muted">本章出场的人物与物品、在章内的作用与本章变化；点击可查看完整人物档案。</p>
+    <div class="asset-tabs" role="tablist" aria-label="本章资产分类">
+      <button type="button" role="tab" :aria-selected="assetTab === 'characters'" :class="{ active: assetTab === 'characters' }" @click="assetTab = 'characters'">人物信息（{{ castRows.length }}）</button>
+      <button type="button" role="tab" :aria-selected="assetTab === 'items'" :class="{ active: assetTab === 'items' }" @click="assetTab = 'items'">物品信息（{{ itemRows.length }}）</button>
     </div>
-    <div v-else class="empty">
-      <div>
-        <h3>本章还没有人物信息</h3>
-        <p>可由 AI 依据本章概要与作品人物整理，也可以直接从作品人物资料里选用。</p>
-        <div class="asset-pick-actions">
-          <button class="btn light" type="button" :disabled="!canEdit || !pickableCharacters.length" @click="picker = 'characters'">从作品人物选用</button>
-          <button class="btn quiet" type="button" @click="emit('view-work', 'characters')">查看作品人物信息</button>
-        </div>
-      </div>
-    </div>
-    <div v-if="pickableCharacters.length && castRows.length" class="asset-pick-actions asset-pick-inline">
-      <button class="btn sm ghost" type="button" :disabled="!canEdit" @click="picker = 'characters'">＋ 从作品人物补充本章</button>
-    </div>
-  </section>
 
-  <section v-else-if="tab === 'items'" class="paper" aria-label="本章物品信息">
-    <h2>物品信息</h2>
-    <p class="muted">本章出现的物品、在章内的作用与本章变化。</p>
-    <div v-if="itemRows.length" class="card-grid">
-      <div v-for="row in itemRows" :key="row.key" class="info-card">
-        <div class="thumb item-ico"><ItemGlyph :icon="row.item.icon" :name="row.item.name" /></div>
-        <div class="grow">
-          <h3>{{ row.item.name }}</h3>
-          <div class="role">{{ row.entry.role || row.item.state || '本章出场' }}</div>
-          <div class="mini">本章变化：{{ row.entry.change || '本章暂未记录变化。' }}</div>
+    <template v-if="assetTab === 'characters'">
+      <div v-if="castRows.length" class="card-grid">
+        <div v-for="row in castRows" :key="row.key" class="info-card">
+          <CharacterAvatar class="thumb" :name="row.character.name" :color="row.character.color" :src="row.character.portraitUrl" />
+          <div class="grow">
+            <h3>{{ row.character.name }}</h3>
+            <div class="role">{{ row.entry.role || row.character.role || '本章出场' }}</div>
+            <div class="mini">本章变化：{{ row.entry.change || '本章暂未记录变化。' }}</div>
+            <div v-if="characterMap.has(row.key)" class="card-foot"><button class="btn sm ghost" type="button" @click="emit('open-modal', { kind: 'character', key: row.key })">查看完整档案</button></div>
+          </div>
         </div>
       </div>
-    </div>
-    <div v-else class="empty">
-      <div>
-        <h3>本章还没有物品信息</h3>
-        <p>可由 AI 依据本章概要与作品物品整理，也可以直接从作品物品资料里选用。</p>
-        <div class="asset-pick-actions">
-          <button class="btn light" type="button" :disabled="!canEdit || !pickableItems.length" @click="picker = 'items'">从作品物品选用</button>
-          <button class="btn quiet" type="button" @click="emit('view-work', 'objects')">查看作品物品信息</button>
+      <div v-else class="empty">
+        <div>
+          <h3>本章还没有人物信息</h3>
+          <p>可由 AI 依据本章概要与作品人物整理，也可以直接从作品人物资料里选用。</p>
+          <div class="asset-pick-actions">
+            <button class="btn light" type="button" :disabled="!canEdit || !pickableCharacters.length" @click="picker = 'characters'">从作品人物选用</button>
+            <button class="btn quiet" type="button" @click="emit('view-work', 'characters')">查看作品人物信息</button>
+          </div>
         </div>
       </div>
-    </div>
-    <div class="row-actions">
-      <button v-if="pickableItems.length" class="btn sm ghost" type="button" :disabled="!canEdit" @click="picker = 'items'">＋ 从作品物品选用本章</button>
-      <button class="btn sm ghost" type="button" @click="emit('view-work', 'objects')">查看作品物品信息</button>
-    </div>
+      <div v-if="pickableCharacters.length && castRows.length" class="asset-pick-actions asset-pick-inline">
+        <button class="btn sm ghost" type="button" :disabled="!canEdit" @click="picker = 'characters'">＋ 从作品人物补充本章</button>
+      </div>
+    </template>
+
+    <template v-else>
+      <div v-if="itemRows.length" class="card-grid">
+        <div v-for="row in itemRows" :key="row.key" class="info-card">
+          <div class="thumb item-ico"><ItemGlyph :icon="row.item.icon" :name="row.item.name" /></div>
+          <div class="grow">
+            <h3>{{ row.item.name }}</h3>
+            <div class="role">{{ row.entry.role || row.item.state || '本章出场' }}</div>
+            <div class="mini">本章变化：{{ row.entry.change || '本章暂未记录变化。' }}</div>
+          </div>
+        </div>
+      </div>
+      <div v-else class="empty">
+        <div>
+          <h3>本章还没有物品信息</h3>
+          <p>可由 AI 依据本章概要与作品物品整理，也可以直接从作品物品资料里选用。</p>
+          <div class="asset-pick-actions">
+            <button class="btn light" type="button" :disabled="!canEdit || !pickableItems.length" @click="picker = 'items'">从作品物品选用</button>
+            <button class="btn quiet" type="button" @click="emit('view-work', 'objects')">查看作品物品信息</button>
+          </div>
+        </div>
+      </div>
+      <div class="row-actions">
+        <button v-if="pickableItems.length" class="btn sm ghost" type="button" :disabled="!canEdit" @click="picker = 'items'">＋ 从作品物品选用本章</button>
+        <button class="btn sm ghost" type="button" @click="emit('view-work', 'objects')">查看作品物品信息</button>
+      </div>
+    </template>
   </section>
 
   <section v-else class="paper" aria-label="本章人物关系">
@@ -262,6 +267,8 @@ const emit = defineEmits(['update:summary', 'update:text', 'update:storyboard', 
 const picker = ref('')
 const picked = ref([])
 const pickerSaving = ref(false)
+// 合并后资产信息页内部再分人物 / 物品两类。
+const assetTab = ref('characters')
 const castKeys = computed(() => new Set((props.meta.cast || []).map(entry => entry.key)))
 const itemKeys = computed(() => new Set((props.meta.items || []).map(entry => entry.key)))
 const pickableCharacters = computed(() => (props.blueprint.characters || []).filter(item => !castKeys.value.has(item.key)))
