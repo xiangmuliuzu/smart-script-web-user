@@ -427,8 +427,8 @@
 /* 作品资料视图直接挂在 flex 列里：禁止纵向压缩，内容多时交给 .studio-body 滚动。 */
 .v3-scope .studio-body > .card-grid,
 .v3-scope .studio-body > .rel-block { flex-shrink: 0; }
-.v3-scope .info-card { display: flex; gap: 16px; padding: 18px; background: #fff; border: 1px solid var(--rule-2); min-width: 0; }
-.v3-scope .info-card .thumb { width: 76px; height: 96px; flex: none; border-radius: 2px; object-fit: cover; background: var(--paper-3); }
+.v3-scope .info-card { display: flex; gap: 16px; padding: 18px; background: #fff; border: 1px solid var(--rule-2); border-radius: 10px; min-width: 0; }
+.v3-scope .info-card .thumb { width: 76px; height: 96px; flex: none; border-radius: 8px; object-fit: cover; background: var(--paper-3); }
 .v3-scope .info-card .thumb.item-ico { width: 92px; height: 92px; display: grid; place-items: center; padding: 7px; border: 1px solid var(--rule); }
 .v3-scope .info-card .thumb.item-ico svg { width: 100%; height: auto; display: block; }
 .v3-scope .info-card h3 { font-size: 16px; margin-bottom: 2px; overflow-wrap: anywhere; }
@@ -436,7 +436,7 @@
 .v3-scope .info-card .mini { font-size: 12px; color: var(--ink-2); line-height: 1.7; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .v3-scope .info-card .card-foot { margin-top: 10px; display: flex; gap: 8px; }
 .v3-scope .info-card > .grow { flex: 1; min-width: 0; }
-.v3-scope .item-card { background: #fff; border: 1px solid var(--rule-2); overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+.v3-scope .item-card { background: #fff; border: 1px solid var(--rule-2); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
 .v3-scope .item-art { background: var(--paper-3); border-bottom: 1px solid var(--rule); padding: 14px; display: grid; place-items: center; }
 .v3-scope .item-art svg { width: 100%; max-width: 220px; height: auto; display: block; }
 .v3-scope .item-body { padding: 16px 18px; }
@@ -460,7 +460,7 @@
 .v3-scope .item-thumb svg { width: 100%; height: auto; display: block; }
 .v3-scope .item-row .ir-name { font-family: var(--serif); font-weight: 600; font-size: 14.5px; letter-spacing: .02em; }
 .v3-scope .item-row p { margin: 3px 0 7px; font-size: 12px; color: var(--ink-2); line-height: 1.75; }
-.v3-scope .empty { display: grid; place-items: center; min-height: 290px; border: 1px dashed var(--rule-2); color: var(--ink-3); text-align: center; padding: 28px; max-width: 1000px; margin: auto; width: 100%; }
+.v3-scope .empty { display: grid; place-items: center; min-height: 290px; border: 1px dashed var(--rule-2); border-radius: 10px; color: var(--ink-3); text-align: center; padding: 28px; max-width: 1000px; margin: auto; width: 100%; }
 .v3-scope .empty h3 { font-size: 17px; color: var(--ink-2); margin-bottom: 8px; }
 .v3-scope .empty p { margin: 0 0 16px; font-size: 12.5px; }
 
@@ -743,6 +743,24 @@
 
 /* ── 工作区：作品大纲 + 资产信息（人物 / 物品统一归类） ── */
 .v3-scope .work-outline { width: 100%; max-width: 1000px; margin-inline: auto; }
+.v3-scope .asset-drawer { padding: 20px 24px 32px; min-height: 100%; background: var(--paper-2); }
+.v3-scope .asset-drawer-note { margin: 0 0 14px; font-size: 13px; line-height: 1.7; color: var(--ink-3); }
+.v3-scope .asset-drawer .asset-tabs { margin: 0 0 18px; gap: 10px; }
+.v3-scope .asset-drawer .asset-tabs button { padding: 7px 16px; transition: background-color .15s, border-color .15s, color .15s; }
+.v3-scope .asset-drawer .asset-grid { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
+.v3-scope .asset-drawer .asset-card {
+  border-radius: 12px; border: 1px solid var(--rule); background: #fff;
+  box-shadow: 0 2px 10px rgb(23 30 38 / 4%);
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.v3-scope .asset-drawer .asset-card:hover {
+  border-color: color-mix(in srgb, var(--indigo) 32%, var(--rule));
+  box-shadow: 0 6px 18px rgb(23 30 38 / 7%);
+}
+.v3-scope .asset-drawer .info-card .thumb { border-radius: 8px; overflow: hidden; }
+.v3-scope .asset-drawer .item-card .mark { border-radius: 6px; }
+.v3-scope .asset-drawer .btn { border-radius: 6px; }
+.v3-scope .asset-drawer .asset-empty-panel { border-radius: 12px; background: #fff; }
 .v3-scope .asset-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 0 0 6px; padding-bottom: 2px; border-bottom: 1px solid var(--rule); }
 .v3-scope .asset-head h2 { margin: 0; font-size: 22px; }
 .v3-scope .asset-head .muted { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-3); }
@@ -776,7 +794,11 @@
 /* 大纲页：简介 + 大纲视图纵向排列 */
 .v3-scope .outline-stack { display: flex; flex-direction: column; gap: 18px; width: 100%; max-width: 1000px; margin-inline: auto; }
 .v3-scope .outline-stack .paper { width: 100%; }
-.v3-scope .asset-relations { width: 100%; margin-top: 20px; padding: 18px; border: 1px solid var(--rule-2); background: #fff; }
+.v3-scope .asset-relations { width: 100%; margin-top: 20px; padding: 20px 22px; border: 1px solid var(--rule); border-radius: 12px; background: #fff; box-shadow: 0 2px 10px rgb(23 30 38 / 4%); }
+@media (max-width: 760px) {
+  .v3-scope .asset-drawer { padding: 16px 16px 24px; }
+  .v3-scope .asset-drawer .asset-grid { grid-template-columns: 1fr; }
+}
 /* 作品导航底部操作：作品设置、提交审核 */
 .v3-scope .sub-nav-actions { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rule); display: grid; gap: 2px; }
 .v3-scope .sub-item.sub-action b { color: var(--ink-3); }

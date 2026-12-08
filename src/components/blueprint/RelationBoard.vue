@@ -118,6 +118,8 @@ function layout(count) {
   position: relative;
   min-height: 400px;
   border: 1px solid var(--rule);
+  border-radius: 10px;
+  overflow: hidden;
   background: radial-gradient(circle at 1px 1px, var(--rule-2) 1px, transparent 0) 0 0 / 22px 22px;
 }
 .relation-board > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -127,6 +129,7 @@ function layout(count) {
 .node:hover :deep(.character-avatar) { border-color: var(--indigo-wash); }
 .node-name, .edge-label {
   border: 1px solid var(--rule);
+  border-radius: 6px;
   background: #fff;
   color: var(--ink-2);
   line-height: 1.4;
@@ -140,5 +143,5 @@ function layout(count) {
 .rel-legend { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 14px; font-size: 11px; color: var(--ink-3); }
 .rel-legend i { display: inline-block; width: 22px; height: 0; border-top: 2px solid var(--indigo-dim); margin-right: 6px; vertical-align: middle; }
 .rel-legend i.dash { border-top-style: dashed; border-color: var(--ochre); }
-.relation-empty { display: grid; place-items: center; min-height: 200px; border: 1px dashed var(--rule-2); color: var(--ink-3); font-size: 12.5px; text-align: center; padding: 24px; }
+.relation-empty { display: grid; place-items: center; min-height: 200px; border: 1px dashed var(--rule-2); border-radius: 10px; color: var(--ink-3); font-size: 12.5px; text-align: center; padding: 24px; }
 </style>
