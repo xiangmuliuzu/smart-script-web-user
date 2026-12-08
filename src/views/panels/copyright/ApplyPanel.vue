@@ -97,14 +97,14 @@
         </div>
         <div class="field">
           <span class="field-label">证件号码</span>
-          <input v-model.trim="form.idDocNo" maxlength="64" placeholder="请填写证件号码" required :disabled="formBusy" @input="formDirty = true" />
+          <input v-model.trim="form.idDocNo" :maxlength="form.idDocType === 'id_card' ? 18 : 64" :placeholder="form.idDocType === 'id_card' ? '请填写18位居民身份证号码' : '请填写证件号码'" required :disabled="formBusy" @input="formDirty = true" />
         </div>
 
         <div class="field">
           <span class="field-label">作品样本 / 原创性证明</span>
-          <p class="cost">须上传作品样本与身份证明；支持图片（JPG/PNG）和 PDF，最多 10 个文件</p>
+          <p class="cost">须上传作品样本与身份证明；支持 JPG、PNG、PDF、Word（DOC/DOCX）、TXT，每个文件最大 10 MB，最多 10 个文件</p>
           <label class="drop upload-control apply-drop">
-            <input type="file" accept="image/png,image/jpeg,.pdf" multiple :disabled="formBusy || form.sampleMaterials.length >= 10" @change="onFormMaterials('sampleMaterials', $event.target.files, 10); $event.target.value = ''" />
+            <input type="file" :accept="MATERIAL_ACCEPT" multiple :disabled="formBusy || form.sampleMaterials.length >= 10" @change="onFormMaterials('sampleMaterials', $event.target.files, 10); $event.target.value = ''" />
             <span>{{ formBusy && uploadingMaterial === 'sampleMaterials' ? '正在上传材料…' : '点击上传作品样本/原创性证明' }}</span>
           </label>
           <ul v-if="form.sampleMaterials.length" class="material-list">
@@ -117,9 +117,9 @@
 
         <div class="field">
           <span class="field-label">作者身份证明</span>
-          <p class="cost">支持图片（JPG/PNG）和 PDF，最多 5 个文件</p>
+          <p class="cost">支持 JPG、PNG、PDF、Word（DOC/DOCX）、TXT，每个文件最大 10 MB，最多 5 个文件</p>
           <label class="drop upload-control apply-drop">
-            <input type="file" accept="image/png,image/jpeg,.pdf" multiple :disabled="formBusy || form.identityMaterials.length >= 5" @change="onFormMaterials('identityMaterials', $event.target.files, 5); $event.target.value = ''" />
+            <input type="file" :accept="MATERIAL_ACCEPT" multiple :disabled="formBusy || form.identityMaterials.length >= 5" @change="onFormMaterials('identityMaterials', $event.target.files, 5); $event.target.value = ''" />
             <span>{{ formBusy && uploadingMaterial === 'identityMaterials' ? '正在上传材料…' : '点击上传作者身份证明' }}</span>
           </label>
           <ul v-if="form.identityMaterials.length" class="material-list">
@@ -200,9 +200,9 @@
           <template v-if="canSupplement(detail)">
             <div class="field">
               <span class="field-label">补正材料</span>
-              <p class="cost">请按要求上传补充材料，支持图片与 PDF，最多 10 个</p>
+              <p class="cost">请按要求上传补充材料，支持 JPG、PNG、PDF、Word（DOC/DOCX）、TXT，每个文件最大 10 MB，最多 10 个</p>
               <label class="drop upload-control apply-drop">
-                <input type="file" accept="image/png,image/jpeg,.pdf" multiple :disabled="supplementBusy || supplementMaterials.length >= 10" @change="onSupplementMaterials($event.target.files); $event.target.value = ''" />
+                <input type="file" :accept="MATERIAL_ACCEPT" multiple :disabled="supplementBusy || supplementMaterials.length >= 10" @change="onSupplementMaterials($event.target.files); $event.target.value = ''" />
                 <span>{{ supplementBusy && uploadingMaterial === 'supplement' ? '正在上传材料…' : '点击上传补正材料' }}</span>
               </label>
               <ul v-if="supplementMaterials.length" class="material-list">
@@ -286,6 +286,9 @@ import {
   resolveApplyStatus, hasSupplementInfo, supplementNoticeText, supplementDeadlineText,
   idDocTypeLabel, formatFeeAmount, listItemKey, copyrightMaterialItems, materialsToJson, guessFileType
 } from '../../../utils/copyright.js'
+
+const MATERIAL_EXTENSIONS = ['png', 'jpg', 'jpeg', 'pdf', 'doc', 'docx', 'txt']
+const MATERIAL_ACCEPT = MATERIAL_EXTENSIONS.map(ext => `.${ext}`).join(',')
 
 const emit = defineEmits(['open-cert'])
 defineProps({ worksForCovers: { type: Array, default: () => [] } })
@@ -639,7 +642,7 @@ async function uploadMaterialFiles(targetList, fileList, maxCount, errorRef) {
   }
   const slice = files.slice(0, remain)
   for (const file of slice) {
-    const issue = validateFile(file, ['png', 'jpg', 'jpeg', 'pdf'], 10)
+    const issue = validateFile(file, MATERIAL_EXTENSIONS, 10)
     if (issue) {
       errorRef.value = issue
       return false
@@ -696,6 +699,10 @@ async function submitForm() {
   if (!form.completeTime) { formError.value = '请选择作品完成时间'; return }
   if (!form.rightsHolderName.trim()) { formError.value = '请填写权利人姓名'; return }
   if (!form.idDocNo.trim()) { formError.value = '请填写证件号码'; return }
+  if (form.idDocType === 'id_card' && !/^\d{17}[\dXx]$/.test(form.idDocNo.trim())) {
+    formError.value = '请输入18位居民身份证号码，末位可以是数字或X'
+    return
+  }
   if (!form.sampleMaterials.length) { formError.value = '请上传作品样本/原创性证明材料'; return }
   if (!form.identityMaterials.length) { formError.value = '请上传作者身份证明材料'; return }
   if (!resubmitId.value) {
