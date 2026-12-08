@@ -38,6 +38,19 @@
             <span class="ref" :class="{ on: refs.summary }" tabindex="0" role="checkbox" :aria-checked="refs.summary" @click="refs.summary = !refs.summary" @keydown.enter.prevent="refs.summary = !refs.summary"><i aria-hidden="true"></i>内容概要</span>
             <span class="ref" :class="{ on: refs.prev }" tabindex="0" role="checkbox" :aria-checked="refs.prev" @click="refs.prev = !refs.prev" @keydown.enter.prevent="refs.prev = !refs.prev"><i aria-hidden="true"></i>上一章</span>
           </div>
+          <div class="ai-label">模型</div>
+          <select v-model="modelId" class="ai-select" aria-label="模型">
+            <option value="">默认模型</option>
+            <option v-for="item in modelOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
+          </select>
+          <div class="ai-label">导演 Skill</div>
+          <div class="skill-row">
+            <select v-model="skillId" class="ai-select" aria-label="导演 Skill">
+              <option value="">默认导演</option>
+              <option v-for="item in skillOptions" :key="item.id" :value="String(item.id)">{{ item.skillName }}</option>
+            </select>
+            <button v-if="skillId" class="btn quiet sm" type="button" @click="skillDialogOpen = true">查看/编辑内容</button>
+          </div>
           <template v-if="mode === 'storyboard'">
             <div class="ai-label">目标分镜</div>
             <select v-model.number="shotNo" class="ai-select" aria-label="目标分镜">
@@ -77,6 +90,7 @@
         </template>
       </div>
     </div>
+    <AiSkillFilesDialog v-model="skillDialogOpen" :skill-id="skillId" :skill-name="skillNameOf" />
   </aside>
 </template>
 <script setup>
@@ -84,6 +98,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { request } from '../../../auth.js'
 import { usePortal } from '../../../utils/portal.js'
 import { studioStoryboardScript, studioWritePrompt } from '../../../utils/blueprint.js'
+import AiSkillFilesDialog from '../../../components/ai/AiSkillFilesDialog.vue'
 
 // 右侧滑出式 AI 创作抽屉：文本/分镜两种模式，生成结果先预览、确认后才写入
 const props = defineProps({
@@ -106,6 +121,27 @@ const emit = defineEmits(['update:modelValue', 'apply', 'used', 'recharge', 'opt
 const { api } = usePortal()
 
 const refs = ref({ work: true, summary: true, prev: false })
+// 模型与导演 Skill：与起稿页同一套用户端配置，选定后随生成请求下发。
+const skills = ref([])
+const modelChannels = ref([])
+const skillId = ref('')
+const modelId = ref('')
+const skillDialogOpen = ref(false)
+const skillOptions = computed(() => (skills.value || []).filter(skill => props.mode === 'text'
+  ? (!skill.skillType || skill.skillType === 'write')
+  : skill.skillType === 'storyboard'))
+const modelOptions = computed(() => (modelChannels.value || []).flatMap(channel =>
+  (channel.models || []).map(name => ({ value: name, label: `${channel.channelName} · ${name}${name === channel.defaultModel ? '（默认）' : ''}` }))
+))
+const skillNameOf = computed(() => skillOptions.value.find(skill => String(skill.id) === String(skillId.value))?.skillName || '')
+async function loadAiOptions() {
+  if (!skills.value.length && api.value?.listAiSkills) {
+    try { skills.value = await api.value.listAiSkills() } catch { skills.value = [] }
+  }
+  if (!modelChannels.value.length && api.value?.listAiModels) {
+    try { modelChannels.value = await api.value.listAiModels() } catch { modelChannels.value = [] }
+  }
+}
 // 分镜风格模板由管理端维护，这里只选用；请求时把模板原文随请求下发，避免生成过程中模板被改导致前后不一致。
 const styles = ref([])
 const styleKey = ref('')
@@ -127,6 +163,7 @@ async function loadStyles() {
   }
 }
 watch(() => props.mode, mode => {
+  if (skillId.value && !skillOptions.value.some(skill => String(skill.id) === String(skillId.value))) skillId.value = ''
   if (mode === 'storyboard') loadStyles()
   else { shotNo.value = 0 }
 })
@@ -149,9 +186,14 @@ const chapterLabel = computed(() => `第 ${props.chapterNo} 章 · ${props.chapt
 watch(() => [props.mode, props.chapterNo], () => reset())
 // 打开时补一次风格模板：分镜页默认展开，首次打开可能还没拉过列表。
 watch(() => props.modelValue, open => {
-  if (open && props.mode === 'storyboard') loadStyles()
+  if (!open) return
+  loadAiOptions()
+  if (props.mode === 'storyboard') loadStyles()
 })
-onMounted(() => { if (props.mode === 'storyboard') loadStyles() })
+onMounted(() => {
+  loadAiOptions()
+  if (props.mode === 'storyboard') loadStyles()
+})
 
 function reset() {
   preview.value = ''
@@ -191,7 +233,9 @@ async function generate() {
       const result = await api.value.generateStream('write', {
         prompt: promptFor(),
         type: 'script',
-        workId: props.work?.workId || undefined
+        workId: props.work?.workId || undefined,
+        skillId: skillId.value ? Number(skillId.value) : undefined,
+        model: modelId.value || undefined
       }, delta => { preview.value += delta })
       if (result?.recordId) lastRecordId.value = result.recordId
       if (!preview.value.trim() && result?.content) preview.value = result.content
@@ -210,7 +254,9 @@ async function generate() {
         script,
         workId: props.work?.workId || undefined,
         chapterTitle: props.chapter?.chapterTitle || undefined,
-        stylePrompt: stylePrompt.value || undefined
+        stylePrompt: stylePrompt.value || undefined,
+        skillId: skillId.value ? Number(skillId.value) : undefined,
+        model: modelId.value || undefined
       }, delta => { preview.value += delta })
       if (result?.recordId) lastRecordId.value = result.recordId
       if (!preview.value.trim() && result?.content) preview.value = result.content
@@ -242,3 +288,9 @@ watch(() => [props.shotNo, props.modelValue], ([no, open]) => {
   }
 }, { immediate: true })
 </script>
+
+<style scoped>
+.skill-row { display: flex; align-items: center; gap: 8px; }
+.skill-row .ai-select { flex: 1; min-width: 0; }
+.skill-row .btn { flex: 0 0 auto; white-space: nowrap; }
+</style>

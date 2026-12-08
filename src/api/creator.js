@@ -216,6 +216,17 @@ export const listWorkTimeline = (id, params = {}) => {
 // 导演(skill) 列表（E 模块，供「导演(skill)选择」下拉）
 export const listAiSkills = async () => asList(await data('/api/v1/content/ai/skills'))
 
+// 导演(skill) 内容：本人覆盖优先。路径带斜杠，必须逐段 encode 后再拼，不能整串编码。
+const skillBase = id => '/api/v1/content/ai/skills/' + encodeURIComponent(id)
+export const listAiSkillFiles = id => data(skillBase(id) + '/files')
+export const getAiSkillFile = (id, path) =>
+  data(skillBase(id) + '/file?path=' + encodeURIComponent(path))
+export const saveAiSkillFile = (id, path, content) =>
+  data(skillBase(id) + '/file', { method: 'PUT', body: { path, content } })
+export const revertAiSkillFile = (id, path) =>
+  data(skillBase(id) + '/file', { method: 'DELETE', body: { path } })
+export const revertAiSkill = id => data(skillBase(id) + '/override', { method: 'DELETE' })
+
 // AI 渠道模型列表（E 模块，供「模型选择」下拉；返回 [{channelId,channelName,provider,models:[],defaultModel}]，无 apiKey）
 export const listAiModels = async () => asList(await data('/api/v1/content/ai/models'))
 
