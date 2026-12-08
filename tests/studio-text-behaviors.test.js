@@ -122,6 +122,8 @@ test('章节分镜空白提示语含可点击 AI 入口，并支持输入法组�
   const tabs = await source('../src/views/works/studio/ChapterTabs.vue')
   const section = tabs.split("tab === 'storyboard'")[1].split("tab === 'cast'")[0]
   assert.match(section, /class="storyboard-shell"/)
+  const shellBlock = section.split('class="storyboard-shell"')[1].split('class="row-actions')[0]
+  assert.match(shellBlock, /<div v-if="showStoryboardHint" class="first-draft-hint storyboard-hint">/, '空白提示层必须放在 position:relative 的 storyboard-shell 内并由 showStoryboardHint 控制')
   assert.match(section, /ref="shotArea"[\s\S]*?\/>/)
   assert.ok(!/placeholder=/.test(section), '分镜不再使用原生 placeholder')
   assert.match(section, /class="ai-prompt-link" :disabled="!canEdit" @click\.stop="emit\('ai-create'\)"/)

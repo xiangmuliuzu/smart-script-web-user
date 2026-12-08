@@ -120,12 +120,6 @@
         <p class="shot-body">{{ shot.body || '（这一镜还没有内容）' }}</p>
       </article>
     </div>
-    <div v-else class="first-draft-hint storyboard-hint">
-      <p>还没有分镜。可以<button type="button" class="ai-prompt-link" :disabled="!canEdit" @click.stop="emit('ai-create')">让 AI 把本章拆成分镜</button>，或直接在整体编辑里逐行写。</p>
-      <p>按镜头逐行写，例如：</p>
-      <p>01 特写｜黑暗中，红色指示灯亮起。｜缓慢推近</p>
-      <p>02 中景｜主角抬头看向门外。｜固定机位</p>
-    </div>
 
     <div v-show="wholeEdit || !shotRows.length" class="storyboard-shell">
       <textarea
@@ -137,6 +131,12 @@
         @compositionstart="onStoryboardCompositionStart"
         @compositionend="onStoryboardCompositionEnd"
       />
+      <div v-if="showStoryboardHint" class="first-draft-hint storyboard-hint">
+        <p>还没有分镜。可以<button type="button" class="ai-prompt-link" :disabled="!canEdit" @click.stop="emit('ai-create')">让 AI 把本章拆成分镜</button>，或直接在整体编辑里逐行写。</p>
+        <p>按镜头逐行写，例如：</p>
+        <p>01 特写｜黑暗中，红色指示灯亮起。｜缓慢推近</p>
+        <p>02 中景｜主角抬头看向门外。｜固定机位</p>
+      </div>
     </div>
     <div class="row-actions chapter-actions">
       <span class="cost">保存后同步到本章分镜目录，等待平台审核。</span>
