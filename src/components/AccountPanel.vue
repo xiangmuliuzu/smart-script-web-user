@@ -53,7 +53,7 @@ import AgreementDialog from './AgreementDialog.vue'
 const props = defineProps({
   // reset=忘记密码；register=注册个人账号
   mode: { type: String, default: 'reset' },
-  // 注册成功后的引导文案（用户端需要提示去 App 完成创作者认证）
+  // 注册成功后的引导文案（由调用方按门户定制）
   registerTitle: { type: String, default: '账号已创建' },
   registerDesc: { type: String, default: '请使用新账号登录。' }
 })

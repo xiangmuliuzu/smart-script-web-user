@@ -27,7 +27,7 @@
       </div>
     </div>
 
-    <div v-if="!canCreate" class="note info capability-note">创作者能力尚未开通，开通后即可生成并提交视频。<button class="text-button" @click="openPanel('account', 'profile')">查看个人资料 →</button></div>
+    <div v-if="!canCreate" class="note info capability-note">实名认证通过后即可生成并提交视频。<button class="text-button" @click="openPanel('account', 'profile')">查看个人资料 →</button></div>
     <LoadState :pending="pending" :error="error" :retry="load" />
     <WorkPager v-if="!pending && !error" v-model:page="page" :page-count="pageCount" label="视频合集">
       <div class="worklist">

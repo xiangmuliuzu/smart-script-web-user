@@ -170,7 +170,7 @@ async function finish(result) {
     await new Promise((resolve) => setTimeout(resolve, 400))
     await router.replace(safeRedirect(route.query.redirect))
   } catch (failure) {
-    // 准入失败（账号域 / 创作者能力）拦在这里：令牌不落库，直接说明原因，不让用户误以为已登录。
+    // 账号域准入失败拦在这里：令牌不落库，直接说明原因，不让用户误以为已登录。
     failureTitle.value = '无法登录'
     errorMessage.value = failure.message || '账号暂不满足登录条件'
     status.value = 'error'

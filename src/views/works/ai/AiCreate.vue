@@ -248,7 +248,7 @@ async function generate() {
   error.value = ''
   const invalid = validate()
   if (invalid) { error.value = invalid; return }
-  if (!canCreate.value) { error.value = '请先开通创作者能力'; return }
+  if (!canCreate.value) { error.value = '请先完成实名认证'; return }
   if (quota.value < MIN_POINTS_PER_EPISODE) { error.value = quotaTip(quota.value); return }
   const origin = route.fullPath
   submitting.value = true

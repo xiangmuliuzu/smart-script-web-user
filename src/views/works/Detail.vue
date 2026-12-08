@@ -138,7 +138,7 @@
 
       <aside class="side-stack">
         <section v-if="latestReview?.reviewOpinion && ['revision', 'rejected'].includes(work.status)" class="side-card"><div class="note bad">{{ latestReview.reviewOpinion }}</div></section>
-        <section v-if="!canCreate" class="side-card"><div class="note info">创作者能力尚未开通，当前仅可查看作品。</div></section>
+        <section v-if="!canCreate" class="side-card"><div class="note info">实名认证尚未通过，当前仅可查看作品。</div></section>
 
         <section class="side-card">
           <h3>当前状态</h3>

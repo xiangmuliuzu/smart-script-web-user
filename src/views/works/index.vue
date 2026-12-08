@@ -28,7 +28,7 @@
             <span class="k">{{ item.label }}</span><span class="n">{{ item.count }}<small> 部</small></span>
           </button>
         </div>
-        <div v-if="!canCreate" class="note info capability-note">创作者能力尚未开通，开通后即可上传作品与使用 AI 创作。<button class="text-button" @click="openPanel('account', 'profile')">查看个人资料 →</button></div>
+        <div v-if="!canCreate" class="note info capability-note">实名认证通过后即可上传作品与使用 AI 创作。<button class="text-button" @click="openPanel('account', 'profile')">查看个人资料 →</button></div>
         <LoadState :pending="pending" :error="error" :retry="load" />
       </template>
 

@@ -25,12 +25,6 @@ export function assertUser(user) {
     error.code = 40100
     throw error
   }
-  if (user.authorCapability !== true) {
-    const error = new Error('账号未开通创作者能力，暂时无法登录创作者端')
-    error.code = 40100
-    error.reason = 'creator-required'
-    throw error
-  }
   return user
 }
 export async function request(path, { method = 'GET', body, authenticated = true, timeout = 30000 } = {}) {
@@ -105,7 +99,7 @@ export function abortQrLogin(qrToken) {
   return request('/api/v1/auth/qr/abort', { method: 'POST', authenticated: false, body: { qrToken } })
 }
 
-/** 扫码登录成功后的落地：与密码登录同一套校验（账号域 + 创作者能力）。 */
+/** 扫码登录成功后的落地：与密码登录同一套校验（账号域）。 */
 export function acceptQrLogin(result) {
   assertUser(result.user)
   if (typeof result.token !== 'string' || !result.token) throw new Error('登录失败，请稍后重试')
