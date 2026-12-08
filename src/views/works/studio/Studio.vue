@@ -135,7 +135,9 @@
               :trial="currentChapter.isFree === '1'"
               :trial-saving="trialSaving && trialSaving === currentChapter.chapterId"
               :trial-allowed="trialAllowed"
+              :bulk-trial-busy="bulkTrialBusy"
               @update:trial="value => toggleTrial(value)"
+              @bulk-trial="openBulkTrial"
               @update:summary="updateSummary"
               @update:text="updateText"
               @update:storyboard="updateStoryboard"
@@ -302,6 +304,27 @@
           <p>{{ version.versionDesc || version.description || '暂无版本说明' }}</p>
         </li>
       </ul>
+    </PortalLayer>
+    <PortalLayer v-model="bulkTrialOpen" modal title="一键试读" class="bulk-trial-dialog">
+      <div class="bulk-trial">
+        <p class="muted">勾选需要开放试读的章节，确认后统一保存。只有审核通过的章节会出现在这里。</p>
+        <label class="bulk-trial-all">
+          <input type="checkbox" :checked="allTrialSelected" :disabled="bulkTrialBusy" @change="toggleAllTrial($event.target.checked)" />
+          <b>全选（共 {{ trialCandidates.length }} 章）</b>
+          <small>已选 {{ bulkTrialSelected.length }} 章</small>
+        </label>
+        <div class="bulk-trial-list">
+          <label v-for="chapter in trialCandidates" :key="chapter.chapterId" class="bulk-trial-row">
+            <input v-model="bulkTrialSelected" type="checkbox" :value="chapter.chapterId" :disabled="bulkTrialBusy" />
+            <span>{{ chapter.chapterTitle || `第 ${chapter.chapterNo} 章` }}</span>
+            <small>{{ chapter.isFree === '1' ? '当前已开启' : '当前未开启' }}</small>
+          </label>
+        </div>
+        <div class="row-actions">
+          <button type="button" class="btn quiet" :disabled="bulkTrialBusy" @click="bulkTrialOpen = false">取消</button>
+          <button type="button" class="btn" :disabled="bulkTrialBusy" @click="saveBulkTrial">{{ bulkTrialBusy ? '保存中…' : `保存（${bulkTrialSelected.length} 章）` }}</button>
+        </div>
+      </div>
     </PortalLayer>
   </section>
 </template>
@@ -478,6 +501,54 @@ async function toggleTrial(enabled) {
   } catch (failure) {
     await handleError(failure)
   } finally { trialSaving.value = null }
+}
+
+/* ───────── 一键试读：批量勾选章节并统一保存试读开关 ───────── */
+const bulkTrialOpen = ref(false)
+const bulkTrialSelected = ref([])
+const bulkTrialBusy = ref(false)
+const trialCandidates = computed(() => chapters.value.filter(chapter => canSetChapterTrial(chapter, work.value?.status)))
+const allTrialSelected = computed(() => trialCandidates.value.length > 0 && bulkTrialSelected.value.length === trialCandidates.value.length)
+function openBulkTrial() {
+  if (!editing.value) { ElMessage.warning('作品审核中或没有编辑权限，暂不能设置试读'); return }
+  if (!trialCandidates.value.length) { ElMessage.info('还没有可设置试读的章节'); return }
+  bulkTrialSelected.value = trialCandidates.value.filter(chapter => chapter.isFree === '1').map(chapter => chapter.chapterId)
+  bulkTrialOpen.value = true
+}
+function toggleAllTrial(checked) {
+  bulkTrialSelected.value = checked ? trialCandidates.value.map(chapter => chapter.chapterId) : []
+}
+// 只提交与当前状态不同的章节，逐章调用试读接口；部分失败时保留失败章节供重试。
+async function saveBulkTrial() {
+  if (bulkTrialBusy.value) return
+  const workId = work.value?.workId
+  if (!workId) return
+  const selected = new Set(bulkTrialSelected.value)
+  const changes = trialCandidates.value.filter(chapter => (chapter.isFree === '1') !== selected.has(chapter.chapterId))
+  if (!changes.length) { ElMessage.info('试读设置没有变化'); bulkTrialOpen.value = false; return }
+  bulkTrialBusy.value = true
+  let firstFailure = null
+  let failed = 0
+  try {
+    for (const chapter of changes) {
+      const enabled = selected.has(chapter.chapterId)
+      try {
+        await setChapterTrial(workId, chapter.chapterId, enabled)
+        chapter.isFree = enabled ? '1' : '0'
+      } catch (failure) {
+        failed += 1
+        if (!firstFailure) firstFailure = failure
+      }
+    }
+  } finally { bulkTrialBusy.value = false }
+  if (failed) {
+    await handleError(firstFailure)
+    ElMessage.warning(`${changes.length - failed} 章已保存，${failed} 章失败，可重试`)
+    return
+  }
+  const opened = changes.filter(chapter => selected.has(chapter.chapterId)).length
+  ElMessage.success(`已更新 ${changes.length} 章试读（开启 ${opened} 章）`)
+  bulkTrialOpen.value = false
 }
 const hasSubdir = computed(() => activeView.value === 'outline' || activeView.value === 'chapter')
 const isChapterView = computed(() => activeView.value === 'chapter')
@@ -1538,4 +1609,13 @@ onBeforeUnmount(() => {
 .version-list time { color: var(--ink-3); font-size: 12px; }
 .version-list b { display: block; margin: 4px 0; font-family: var(--serif); }
 .version-list p { margin: 0; color: var(--ink-2); }
+/* 一键试读弹窗：批量勾选章节 */
+.bulk-trial .muted { margin: 0 0 14px; font-size: 13px; }
+.bulk-trial-all, .bulk-trial-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.bulk-trial-all { border: 1px solid var(--rule); border-radius: 4px; background: var(--paper-2); }
+.bulk-trial-all small, .bulk-trial-row small { margin-left: auto; color: var(--ink-3); font-size: 12px; }
+.bulk-trial-list { max-height: 46vh; overflow-y: auto; margin-top: 8px; border: 1px solid var(--rule); border-radius: 4px; }
+.bulk-trial-row + .bulk-trial-row { border-top: 1px solid var(--rule); }
+.bulk-trial-row:hover { background: var(--indigo-wash); }
+.bulk-trial .row-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 </style>

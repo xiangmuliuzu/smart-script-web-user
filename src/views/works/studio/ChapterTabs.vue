@@ -23,6 +23,9 @@
       <button class="btn light" type="button" :disabled="!canEdit || saving" @click="emit('save', 'summary')">{{ saving ? '保存中…' : '保存概要' }}</button>
       <button class="btn ghost" type="button" @click="emit('goto', 'text')">去写章节文本 →</button>
     </div>
+    <div v-if="trialAllowed" class="trial-bulk-line">
+      <button class="trial-bulk" type="button" :disabled="!canEdit || trialSaving || bulkTrialBusy" @click="emit('bulk-trial')">{{ bulkTrialBusy ? '保存中…' : '一键试读 · 批量选择章节' }}</button>
+    </div>
     <p v-if="!trialAllowed" class="cost trial-hint">作品审核通过后才能开启试读。</p>
   </section>
 
@@ -86,6 +89,7 @@
       />
     </div>
     <div class="row-actions chapter-actions">
+      <button v-if="trialAllowed" class="trial-bulk" type="button" :disabled="!canEdit || bulkTrialBusy" @click="emit('bulk-trial')">{{ bulkTrialBusy ? '保存中…' : '一键试读 · 批量选择章节' }}</button>
       <slot name="ai-action" />
     </div>
   </section>
@@ -260,9 +264,11 @@ const props = defineProps({
   // 试读开关：章节级设置，与章节数据一起保存口径（独立接口即时生效）。
   trial: { type: Boolean, default: false },
   trialSaving: Boolean,
-  trialAllowed: { type: Boolean, default: false }
+  trialAllowed: { type: Boolean, default: false },
+  // 一键试读弹窗保存中：批量操作期间禁用入口，避免重复提交。
+  bulkTrialBusy: Boolean
 })
-const emit = defineEmits(['update:summary', 'update:text', 'update:storyboard', 'update:trial', 'save', 'goto', 'open-modal', 'view-work', 'ai-create', 'optimize-shot', 'save-cast', 'save-items'])
+const emit = defineEmits(['update:summary', 'update:text', 'update:storyboard', 'update:trial', 'bulk-trial', 'save', 'goto', 'open-modal', 'view-work', 'ai-create', 'optimize-shot', 'save-cast', 'save-items'])
 /* ── 本章资产选用：章节资料还没生成（或不全）时，直接从作品级人物 / 物品里勾选 ── */
 const picker = ref('')
 const picked = ref([])

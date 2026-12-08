@@ -8,6 +8,7 @@ const data = async (path, options) => (await request(path, options)).data
 // 余额低于「生成一集所需积分」时，后端返回 400 积分文案。这里统一广播一条事件，
 // 由 layout/index.vue 弹「去充值」对话框，避免每个 AI 入口各写一遍。
 function notifyPointsShort(message) {
+  if (typeof window === 'undefined') return
   if (!message || !String(message).includes('积分不足')) return
   window.dispatchEvent(new CustomEvent('points-insufficient', { detail: { message: String(message) } }))
 }
@@ -39,7 +40,7 @@ export const deleteWorkStoryboard = (workId, storyboardId) =>
 export const listReviews = async id => asList(await data(workPath(id) + '/review-records'))
 export const listVersions = async id => asList(await data(`/api/v1/content/works/${encodeURIComponent(id)}/versions`))
 export const createWork = form => data('/api/v1/content/works', { method: 'POST', body: { title: form.title.trim(), description: form.summary, scriptUrl: form.scriptUrl, scriptName: form.scriptName, scriptSize: form.scriptSize, duration: form.duration } })
-export const updateWork = (id, form) => data(workPath(id), { method: 'PUT', body: { title: form.title?.trim(), summary: form.summary, cover: form.cover, price: form.price, tradeType: form.tradeType, priceNonExclusive: form.priceNonExclusive, priceExclusive: form.priceExclusive, priceAdaptation: form.priceAdaptation, duration: form.duration } })
+export const updateWork = (id, form) => data(workPath(id), { method: 'PUT', body: { title: form.title?.trim(), summary: form.summary, cover: form.cover, price: form.price, tradeType: form.tradeType, licensePrices: form.licensePrices, priceNonExclusive: form.priceNonExclusive, priceExclusive: form.priceExclusive, priceAdaptation: form.priceAdaptation, duration: form.duration } })
 // 交易类型选项（字典 trade_license_type，管理端维护）
 export const listTradeTypes = async () => asList(await data('/api/v1/users/me/works/trade-types'))
 export const sendWorkDeletionCode = id => data(`/api/v1/content/works/${encodeURIComponent(id)}/delete-code`, { method: 'POST' })

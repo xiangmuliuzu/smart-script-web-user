@@ -366,6 +366,11 @@
 .v3-scope .trial-control { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
 .v3-scope .trial-control .trial-label { white-space: nowrap; }
 .v3-scope .trial-hint { margin: 6px 0 0; text-align: right; font-size: 12px; }
+/* 一键试读入口：概要页在试读开关下方，正文页与 AI 操作同排 */
+.v3-scope .trial-bulk-line { display: flex; justify-content: flex-end; margin-top: 6px; }
+.v3-scope .trial-bulk { border: 0; background: none; padding: 3px 0; color: var(--indigo); font-size: 12px; cursor: pointer; }
+.v3-scope .trial-bulk:hover:not(:disabled) { text-decoration: underline; }
+.v3-scope .trial-bulk:disabled { opacity: .45; cursor: not-allowed; }
 .v3-scope .editor-wrap { display: flex; flex-direction: column; flex: 1 0 auto; min-width: 0; }
 .v3-scope .editor-wrap .document-toolbar-frame { margin: 14px 0 12px; }
 .v3-scope .editor-wrap .ql-container { font-family: var(--serif); font-size: 16px; }

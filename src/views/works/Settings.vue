@@ -30,20 +30,21 @@
             <p class="settings-hint">交易类型由平台维护（管理端字典 trade_license_type），新增或停用后这里会自动更新。</p>
           </template>
           <div class="settings-pricing">
-            <div class="pricing-head"><span>{{ copyrighted ? '授权定价（元）' : '定价（元）' }}</span><span>价格</span></div>
+            <div class="pricing-head"><span>{{ copyrighted ? '授权方式' : '销售方式' }}</span><span>价格（元）</span></div>
             <template v-if="copyrighted">
-              <label v-for="row in priceRows" :key="row.key" class="price-row">
-                <span class="price-row__name"><b>{{ row.label }}</b><small>{{ row.note }}</small></span>
-                <input v-model.trim="form[row.key]" type="text" inputmode="decimal" placeholder="请输入价格" :aria-label="row.label + '价格'" />
-              </label>
-              <p v-if="!priceRows.length" class="settings-hint">当前交易类型没有对应定价项，可先在管理端维护交易类型字典。</p>
+              <div v-for="tier in tiers" :key="tier.rowId" class="price-row">
+                <input v-model.trim="tier.licenseName" class="tier-name" maxlength="20" placeholder="如：短剧改编授权" aria-label="授权方式名称" />
+                <input v-model.trim="tier.price" type="text" inputmode="decimal" placeholder="请输入价格" :aria-label="(tier.licenseName || '授权方式') + '价格'" />
+                <button type="button" class="tier-remove" :disabled="tiers.length <= 1" @click="removeTier(tier)">删除</button>
+              </div>
+              <button type="button" class="tier-add" :disabled="tiers.length >= 10" @click="addTier">+ 添加授权方式</button>
             </template>
             <label v-else class="price-row">
               <span class="price-row__name"><b>直接售卖</b><small>单一价格，买方按标价直接下单</small></span>
               <input v-model.trim="form.price" type="text" inputmode="decimal" placeholder="请输入价格" aria-label="作品价格" />
             </label>
           </div>
-          <p v-if="copyrighted" class="settings-hint">按所选交易类型填写对应价格，留空表示不修改现价；作品详情页展示「¥xx 起」，发起询盘时按所选类型展示。实际交易的授权范围以双方达成的协议为准。</p>
+          <p v-if="copyrighted" class="settings-hint">可自行修改授权方式名称、调整价格并添加档位（最多 10 种）；作品详情页展示「¥xx 起」，询盘与直购按所选授权方式取价。实际交易的授权范围以双方达成的协议为准。</p>
           <p v-else class="settings-hint">该作品尚未完成版权登记发证，只能设置单一价格直接售卖；完成版权登记后即可按交易类型设置授权定价。留空表示不修改现价。</p>
         </section>
       </div>
@@ -78,26 +79,58 @@ const form = reactive({
   summary: props.work.summary || '',
   cover: props.work.cover || '',
   price: props.work.price == null ? '' : String(props.work.price),
-  priceNonExclusive: props.work.priceNonExclusive == null ? '' : String(props.work.priceNonExclusive),
-  priceExclusive: props.work.priceExclusive == null ? '' : String(props.work.priceExclusive),
-  priceAdaptation: props.work.priceAdaptation == null ? '' : String(props.work.priceAdaptation),
 })
 // 交易类型：字典驱动，管理端增删项后刷新即生效。
 const tradeTypes = ref([])
 const tradeTypesPending = ref(false)
-// 定价行按交易类型渲染：旧三档各自对应一列，字典新增的类型落到主价格档。
-const PRICE_ROWS = [
-  { value: 'non_exclusive', key: 'priceNonExclusive', label: '非独家授权', note: '仅授权一次，不可转授第三方' },
-  { value: 'exclusive', key: 'priceExclusive', label: '独家授权', note: '同类型独家，不可再授权他人' },
-  { value: 'adaptation', key: 'priceAdaptation', label: '改编授权', note: '含改编权，可进行短剧/影视等二次创作' }
-]
-const priceRows = computed(() => {
-  if (!tradeTypes.value.length) return PRICE_ROWS
-  return tradeTypes.value.map((item, index) => {
-    const known = PRICE_ROWS.find(row => row.value === item.value)
-    return known || { value: item.value, key: index === 0 ? 'priceNonExclusive' : 'priceAdaptation' === known ? 'priceAdaptation' : 'priceExclusive', label: item.label, note: '按平台维护的授权类型定价' }
-  })
-})
+// 授权定价档位：作者可改名、调价、增删，最多 10 种；确权作品才有。
+const TIER_LIMIT = 10
+const TIER_NAME_MAX = 20
+let tierSeq = 0
+function initialTiers() {
+  const saved = Array.isArray(props.work.licensePrices) ? props.work.licensePrices : []
+  const source = saved.length
+    ? saved
+    : [{ licenseKey: 'non_exclusive', licenseName: '非独家授权', price: props.work.price }]
+  return source.map(tier => ({
+    rowId: ++tierSeq,
+    licenseKey: tier.licenseKey || undefined,
+    licenseName: tier.licenseName || '',
+    price: tier.price == null || tier.price === '' ? '' : String(tier.price)
+  }))
+}
+const tiers = ref(copyrighted ? initialTiers() : [])
+const originalTiers = JSON.stringify(tiers.value)
+function addTier() {
+  if (tiers.value.length >= TIER_LIMIT) return
+  tiers.value.push({ rowId: ++tierSeq, licenseName: '', price: '' })
+}
+function removeTier(tier) {
+  if (tiers.value.length <= 1) return
+  tiers.value = tiers.value.filter(item => item.rowId !== tier.rowId)
+}
+function validateTiers() {
+  if (!tiers.value.length) return '请至少保留一种授权方式'
+  const names = new Set()
+  for (const tier of tiers.value) {
+    const name = String(tier.licenseName || '').trim()
+    if (!name) return '请填写授权方式名称'
+    if (name.length > TIER_NAME_MAX) return `授权方式名称「${name}」最多 ${TIER_NAME_MAX} 个字`
+    if (names.has(name)) return `授权方式名称不能重复：${name}`
+    names.add(name)
+    const value = String(tier.price ?? '').trim()
+    if (!value) return `请填写「${name}」的价格`
+    if (!PRICE_PATTERN.test(value) || Number(value) > 9999999999.99) return `「${name}」价格须为 0 到 9999999999.99，最多两位小数`
+  }
+  return ''
+}
+function tierPayload() {
+  return tiers.value.map(tier => ({
+    ...(tier.licenseKey ? { licenseKey: tier.licenseKey } : {}),
+    licenseName: String(tier.licenseName || '').trim(),
+    price: Number(tier.price)
+  }))
+}
 async function loadTradeTypes() {
   tradeTypesPending.value = true
   try {
@@ -112,7 +145,6 @@ async function loadTradeTypes() {
 onMounted(loadTradeTypes)
 const original = JSON.stringify(form)
 const PRICE_PATTERN = /^\d{1,10}(?:\.\d{1,2})?$/
-const priceFields = () => priceRows.value.map(row => [row.label, form[row.key]])
 const error = ref('')
 const saving = ref(false)
 const uploading = ref(false)
@@ -120,7 +152,7 @@ const generating = ref(false)
 const coverFailed = ref(false)
 async function beforeClose(done) {
   if (saving.value || uploading.value || generating.value) return
-  if (JSON.stringify(form) !== original) { try { await ElMessageBox.confirm('作品设置尚未保存，确定离开？', '未保存的修改', { confirmButtonText: '放弃修改', cancelButtonText: '继续编辑' }) } catch { return } }
+  if (JSON.stringify(form) !== original || JSON.stringify(tiers.value) !== originalTiers) { try { await ElMessageBox.confirm('作品设置尚未保存，确定离开？', '未保存的修改', { confirmButtonText: '放弃修改', cancelButtonText: '继续编辑' }) } catch { return } }
   done()
 }
 async function genCover() {
@@ -156,25 +188,15 @@ async function deleteWork() {
 async function save() {
   if (saving.value || uploading.value || generating.value || !canEdit(user.value, props.work)) return
   error.value = validateWork(form)
-  if (!error.value) {
-    if (copyrighted) {
-      const filled = priceFields().filter(([, value]) => value !== '' && value != null)
-      if (!filled.length) error.value = '请至少填写一种授权价格'
-      for (const [label, value] of filled) {
-        if (!PRICE_PATTERN.test(value) || Number(value) > 9999999999.99) {
-          error.value = `${label}价格须为 0 到 9999999999.99，最多两位小数`
-          break
-        }
-      }
-    } else if (form.price !== '' && (!PRICE_PATTERN.test(form.price) || Number(form.price) > 9999999999.99)) {
-      error.value = '价格须为 0 到 9999999999.99，最多两位小数'
-    }
+  if (!error.value && copyrighted) error.value = validateTiers()
+  else if (!error.value && form.price !== '' && (!PRICE_PATTERN.test(form.price) || Number(form.price) > 9999999999.99)) {
+    error.value = '价格须为 0 到 9999999999.99，最多两位小数'
   }
   if (error.value) return
   saving.value = true
   try {
     await api.value.updateWork(props.work.workId, copyrighted
-      ? { title: form.title, summary: form.summary, cover: form.cover, priceNonExclusive: form.priceNonExclusive, priceExclusive: form.priceExclusive, priceAdaptation: form.priceAdaptation, tradeType: form.tradeType || undefined }
+      ? { title: form.title, summary: form.summary, cover: form.cover, tradeType: form.tradeType || undefined, licensePrices: tierPayload() }
       : { title: form.title, summary: form.summary, cover: form.cover, price: form.price === '' ? undefined : form.price })
     ElMessage.success('作品设置已保存'); emit('saved'); visible.value = false
   }
@@ -209,16 +231,23 @@ async function save() {
 .work-settings .field input, .work-settings .field select, .work-settings .field textarea { margin-top: 7px; padding: 10px 11px; border-radius: 4px; }
 .work-settings .field textarea { min-height: 110px; line-height: 1.7; }
 .settings-pricing { border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; background: var(--paper); }
-.pricing-head { display: flex; justify-content: space-between; padding: 8px 12px; color: var(--ink-3); font-size: 12px; border-bottom: 1px solid var(--rule); }
-.price-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--rule); }
+.pricing-head { display: grid; grid-template-columns: minmax(0, 1fr) 140px 44px; gap: 12px; padding: 8px 12px; color: var(--ink-3); font-size: 12px; border-bottom: 1px solid var(--rule); }
+.price-row { display: grid; grid-template-columns: minmax(0, 1fr) 140px 44px; gap: 12px; align-items: center; padding: 9px 12px; border-bottom: 1px solid var(--rule); }
 .price-row:last-of-type { border-bottom: 0; }
-.price-row__name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--ink-2); }
+.price-row__name { min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--ink-2); }
 .price-row__name b { font-weight: 500; }
 .price-row__name small { color: var(--ink-3); font-size: 11px; }
-.price-row input { width: 160px; flex: none; margin-top: 0; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper-2); }
+.price-row input { width: 100%; min-width: 0; margin-top: 0; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper-2); }
+.price-row input:focus { outline: none; border-color: var(--indigo); }
+.tier-remove { justify-self: end; border: 0; background: none; padding: 4px 2px; color: var(--cinnabar); font-size: 12px; cursor: pointer; }
+.tier-remove:disabled { opacity: .4; cursor: not-allowed; }
+.tier-add { display: block; width: 100%; padding: 10px 12px; border: 0; border-top: 1px solid var(--rule); background: var(--paper); color: var(--indigo); font-size: 13px; cursor: pointer; }
+.tier-add:hover:not(:disabled) { background: var(--indigo-wash); }
+.tier-add:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 520px) {
-  .price-row { align-items: flex-start; flex-direction: column; gap: 8px; }
-  .price-row input { width: 100%; }
+  .pricing-head { display: none; }
+  .price-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .tier-remove { justify-self: end; }
 }
 .settings-hint { margin: 12px 0 0; color: var(--ink-3); font-size: 12px; line-height: 1.6; }
 .settings-errors:not(:empty) { padding: 0 24px; }
