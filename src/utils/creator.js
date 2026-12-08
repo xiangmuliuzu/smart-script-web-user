@@ -180,3 +180,28 @@ export function validateFile(file, extensions, maxMB = 10) {
   if (file.size > maxMB * 1024 * 1024) return `文件不能超过 ${maxMB} MB`
   return ''
 }
+/**
+ * 上架定价前置（与后端 WorkShelfPricingGuard 同口径）：
+ * 未登记版权的作品必须有单一标价；已登记版权的作品必须至少有一种合作方式，
+ * 且每个已配置档位的标价都大于 0。返回空串表示定价完整可以上架。
+ */
+const BUILTIN_LICENSE_TIERS = [
+  ['non_exclusive', '非独家授权', 'priceNonExclusive'],
+  ['exclusive', '独家授权', 'priceExclusive'],
+  ['adaptation', '改编授权', 'priceAdaptation']
+]
+export function publishPricingBlockReason(work) {
+  if (!work) return ''
+  if (work.copyrightRegistrationStatus !== 'registered') {
+    return Number(work.price) > 0 ? '' : '该作品尚未登记版权，上架前请先设置标价'
+  }
+  const tiers = Array.isArray(work.licensePrices) && work.licensePrices.length
+    ? work.licensePrices
+    : BUILTIN_LICENSE_TIERS
+        .filter(([, , column]) => work[column] != null)
+        .map(([licenseKey, licenseName, column]) => ({ licenseKey, licenseName, price: work[column] }))
+  if (!tiers.length) return '该作品已登记版权，上架前请至少设置一种合作方式及其标价'
+  const missing = tiers.find(tier => !(Number(tier.price) > 0))
+  if (!missing) return ''
+  return `已登记版权的作品上架前须设置「${missing.licenseName || missing.licenseKey}」的标价`
+}

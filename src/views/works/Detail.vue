@@ -143,7 +143,7 @@
         <section class="side-card">
           <h3>当前状态</h3>
           <dl class="summary side-summary"><div><dt>审核状态</dt><dd :class="workDisplayState.tone">{{ reviewApproved ? '已通过' : stateOf(work.status).label }}</dd></div><div><dt>书城状态</dt><dd :class="onShelf ? 'ok' : reviewApproved ? 'wait' : 'off'">{{ onShelf ? '已上架' : reviewApproved ? '待手动上架' : '未上架' }}</dd></div><div><dt>审核通过章节</dt><dd>{{ chapters.filter(trialAllowed).length }} <small>/ {{ work.episodeCount ?? chapters.length }}</small></dd></div><div><dt>章节总数</dt><dd>{{ chapters.length }}</dd></div></dl>
-          <div v-if="reviewApproved" class="shelf-action"><button class="btn shelf-primary" :disabled="shelfing" @click="toggleShelf">{{ shelfing ? '处理中…' : onShelf ? '下架作品' : '上架到书城' }}</button><p>{{ onShelf ? '作品当前已在书城展示。' : '审核已通过，点击后才会展示在书城。' }}</p></div>
+          <div v-if="reviewApproved" class="shelf-action"><button class="btn shelf-primary" :disabled="shelfing" @click="toggleShelf">{{ shelfing ? '处理中…' : onShelf ? '下架作品' : '上架到书城' }}</button><p>{{ pricingBlock || (onShelf ? '作品当前已在书城展示。' : '审核已通过，点击后才会展示在书城。') }}</p></div>
           <div class="row section-actions"><button class="btn" :disabled="!editable || !chapters.length || submitting" @click="submit">{{ submitting ? '提交中…' : reviewApproved ? '重新提交审核' : '提交审核' }}</button><button class="btn quiet" :disabled="submitting" @click="settingsVisible = true">作品设置</button><button class="btn quiet" @click="showVersions">查看版本历史</button></div>
           <p class="cost">审核通过不会自动上架；已上架作品改动后需要重新提交审核。</p>
         </section>
@@ -180,7 +180,7 @@ import { Back, Edit } from '@element-plus/icons-vue'
 import { chapterReviewState, canSetChapterTrial } from '../../utils/chapterReview.js'
 import { usePortal } from '../../utils/portal.js'
 import { avatarUrl, mediaUrl } from '../../utils/avatarUrl.js'
-import { canEdit, stateOf, words, dateText } from '../../utils/creator.js'
+import { canEdit, stateOf, words, dateText, publishPricingBlockReason } from '../../utils/creator.js'
 import { applyStatusLabel, applyStatusTone, resolveApplyStatus } from '../../utils/copyright.js'
 import { formatDuration, generationStateOf, ledgerLines, videoStateOf } from '../../utils/video.js'
 import { ledgerToBlueprint } from '../../utils/blueprint.js'
@@ -270,6 +270,9 @@ const creating = ref(false)
 const editable = computed(() => canEdit(user.value, work.value))
 const reviewApproved = computed(() => work.value?.status === 'published')
 const onShelf = computed(() => work.value?.shelfStatus === 'on_shelf')
+// 后端同样会拦，这里先算出上架前置原因，避免点一次失败请求。
+const pricingBlock = computed(() => reviewApproved.value && !onShelf.value
+  ? publishPricingBlockReason(work.value) : '')
 const workDisplayState = computed(() => reviewApproved.value
   ? (onShelf.value ? { label: '已上架', tone: 'ok', stamp: 'passed' } : { label: '审核通过，待上架', tone: 'wait', stamp: 'passed' })
   : stateOf(work.value?.status))
@@ -362,6 +365,7 @@ async function load() {
 }
 async function toggleShelf() {
   if (!reviewApproved.value || shelfing.value) return
+  if (!onShelf.value && pricingBlock.value) { ElMessage.warning(pricingBlock.value); return }
   const nextStatus = onShelf.value ? 'off_shelf' : 'on_shelf'
   const action = nextStatus === 'on_shelf' ? '上架到书城' : '下架作品'
   try { await ElMessageBox.confirm(nextStatus === 'on_shelf' ? '审核已通过。确认后作品才会展示在书城，是否继续？' : '下架后读者将暂时无法在书城看到该作品，是否继续？', action, { confirmButtonText: '确认', cancelButtonText: '取消', type: nextStatus === 'on_shelf' ? 'success' : 'warning' }) } catch { return }

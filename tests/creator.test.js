@@ -4,7 +4,7 @@ import { safeRedirect, request, getToken } from '../src/auth.js'
 import { portal } from '../src/portal.js'
 import * as api from '../src/api/creator.js'
 import { chapterReviewState, canSetChapterTrial } from '../src/utils/chapterReview.js'
-import { canEdit, validateWork, validateChapter, validateFile, wordCount, dateText, quotaTip, sortWorksDesc, outlineToText, outlineChapters, matchOutlineChapter, planOutlineChapters } from '../src/utils/creator.js'
+import { canEdit, validateWork, validateChapter, validateFile, wordCount, dateText, quotaTip, sortWorksDesc, outlineToText, outlineChapters, matchOutlineChapter, planOutlineChapters, publishPricingBlockReason } from '../src/utils/creator.js'
 import { splitOutlineSections } from '../src/utils/creatorAi.js'
 const storage = new Map([[portal.tokenKey, 'test-user-token']])
 test('chapter outlines are split by explicit episode headings without inventing chapters', () => {
@@ -426,4 +426,20 @@ test('work list falls back to create time and workId when update time is missing
   const input = [{ workId: 1 }, { workId: 2 }]
   sortWorksDesc(input)
   assert.deepEqual(input.map(work => work.workId), [1, 2])
+})
+
+test('上架前置按版权口径校验标价，文案与后端 WorkShelfPricingGuard 一致', () => {
+  assert.equal(publishPricingBlockReason(null), '')
+  assert.equal(publishPricingBlockReason({ price: 0 }), '该作品尚未登记版权，上架前请先设置标价')
+  assert.equal(publishPricingBlockReason({ price: 199 }), '')
+  assert.equal(publishPricingBlockReason({ copyrightRegistrationStatus: 'registered' }),
+    '该作品已登记版权，上架前请至少设置一种合作方式及其标价')
+  assert.equal(publishPricingBlockReason({ copyrightRegistrationStatus: 'registered', priceNonExclusive: 0, priceExclusive: 899 }),
+    '已登记版权的作品上架前须设置「非独家授权」的标价')
+  assert.equal(publishPricingBlockReason({ copyrightRegistrationStatus: 'registered',
+    licensePrices: [{ licenseKey: 'c_promo', licenseName: '', price: 0 }] }),
+    '已登记版权的作品上架前须设置「c_promo」的标价')
+  assert.equal(publishPricingBlockReason({ copyrightRegistrationStatus: 'registered', priceNonExclusive: 499 }), '')
+  assert.equal(publishPricingBlockReason({ copyrightRegistrationStatus: 'registered',
+    licensePrices: [{ licenseKey: 'non_exclusive', licenseName: '非独家授权', price: 499 }] }), '')
 })
