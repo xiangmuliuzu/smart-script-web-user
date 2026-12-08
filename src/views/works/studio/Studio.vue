@@ -208,12 +208,11 @@
       @focus="openModal"
       @regenerate="instruction => regenerate(modalSection, instruction, modalKey)"
       @images="applyGenImages"
-      @clone="cloneCharacterVariant"
     />
 
     <PortalLayer v-model="assetsVisible" wide title="资产信息">
       <div class="asset-drawer">
-        <p class="muted asset-drawer-note">作品级人物与物品资产。点「修改档案」编辑文本，点「管理图片」生成或替换三视图与证件照。</p>
+        <p class="muted asset-drawer-note">作品级人物与物品资产。点「修改档案」编辑文本，点「管理图片」生成或替换三视图（证件照随正面图自动裁剪）。</p>
         <div class="asset-tabs" role="tablist" aria-label="资产分类">
           <button type="button" role="tab" :aria-selected="assetTab === 'characters'" :class="{ active: assetTab === 'characters' }" @click="assetTab = 'characters'">人物信息</button>
           <button type="button" role="tab" :aria-selected="assetTab === 'items'" :class="{ active: assetTab === 'items' }" @click="assetTab = 'items'">物品信息</button>
@@ -1240,18 +1239,6 @@ function openModal(payload) {
   modalKind.value = payload.kind
   modalKey.value = payload.key || ''
   modalOpen.value = true
-}
-
-// 形态变体：同一角色不同形态必须另立人物卡，避免生图时混形态。
-function cloneCharacterVariant({ key }) {
-  if (!blueprintSeed.value) blueprintSeed.value = normalizeBlueprint(blueprint.value)
-  const source = (blueprintSeed.value.characters || []).find(item => item.key === key)
-  if (!source) return
-  const clone = { ...source, name: `${source.name}（${source.role ? source.role.slice(0, 8) : '新形态'}）`, key: `${source.key}-v${(blueprintSeed.value.characters || []).filter(item => item.name.startsWith(source.name)).length}`, role: source.role, threeViewUrls: {}, portraitUrl: '' }
-  blueprintSeed.value.characters.push(clone)
-  try { writeBlueprint(work.value?.workId, blueprintSeed.value) } catch { /* 本地兜底失败不阻塞展示 */ }
-  persistBlueprintMedia('characters', clone.key, { name: clone.name, role: clone.role })
-  ElMessage.success(`已复制「${source.name}」为新人物「${clone.name}」，编辑外貌后单独生成三视图`)
 }
 
 // 生成图/新人物卡写回远端 blueprint 会话，刷新与换端后仍能从服务器拿到；无会话时仅存本地。

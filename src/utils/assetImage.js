@@ -3,13 +3,12 @@
  *
  * 三视图按视角分开生成：先出正面，再以正面图为参考图出侧面、背面，保证同一角色一致。
  * 提示词吃 PC 人物卡/物品卡的结构化字段（name/role/age/gender/appearance、name/desc/state），
- * 生成走 jimeng-demo 的 /api/generate（方舟 Seedream）；成品图随即转传后端 /content/upload 落库，
- * 资料卡里只保存服务器返回的 /profile 相对路径（方舟直链 24 小时过期，不能入库）。
+ * 生成走后端代理 `/api/v1/content/ai/generate-image`（与 App 同一链路，密钥不进浏览器）：
+ * 服务端调方舟 Seedream、把成品转存 /profile 并按每张 50 积分扣费，前端直接拿永久相对地址入库；
+ * 参考图传 /profile 相对地址即可（后端读取转 data URL 透传方舟）。
  */
 
-const API_BASE = import.meta.env.VITE_IMAGE_API_BASE || '/jimeng'
-
-import { upload, listImagePrompts } from '../api/creator.js'
+import { upload, listImagePrompts, generateImage } from '../api/creator.js'
 import { mediaUrl } from './avatarUrl.js'
 
 export const CHARACTER_VIEWS = [
@@ -161,29 +160,28 @@ export function itemViewPrompt(item, view, { style = '', notes = '', styleId = 0
   ].filter(Boolean).join('\n')
 }
 
-async function postGenerate(body) {
-  const resp = await fetch(`${API_BASE}/api/generate`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  })
-  return resp.json().catch(() => ({ ok: false, error: `生图服务不可用（HTTP ${resp.status}）` }))
-}
-
+/**
+ * 单张生成：走后端代理，成功即已转存 /profile 并扣 50 积分。
+ * 竖幅尺寸不被渠道支持时退回默认 2K，不让构图要求拖垮整次生成；
+ * 积分不足的 400 文案由 request 抛出，交调用方提示，不做重试。
+ */
 async function callGenerate({ prompt, refs = [], size = '2K', negative = '' }) {
-  const body = { prompt, refs, size, watermark: false }
-  if (negative) body.negative_prompt = negative
-  let data = await postGenerate(body)
-  // 竖幅尺寸不被渠道支持时退回默认 2K，不让构图要求拖垮整次生成
-  if (!data.ok && size !== '2K' && /size|resolution|分辨率|参数|support|invalid/i.test(String(data.error || ''))) {
-    data = await postGenerate({ ...body, size: '2K' })
+  const body = { prompt, refs, size }
+  if (negative) body.negativePrompt = negative
+  let shot
+  try {
+    shot = await generateImage(body)
+  } catch (error) {
+    if (size !== '2K' && /size|resolution|分辨率|参数|support|invalid/i.test(String(error?.message || ''))) {
+      shot = await generateImage({ ...body, size: '2K' })
+    } else {
+      throw error
+    }
   }
-  if (!data.ok) throw new Error(data.error || '生图服务不可用')
-  const image = (data.images || [])[0] || {}
-  return {
-    url: image.url || '',
-    local: image.local ? `${API_BASE}${image.local}` : ''
-  }
+  const url = shot?.url || ''
+  if (!url) throw new Error('生图服务未返回图片，请重试')
+  window.dispatchEvent(new CustomEvent('points-changed'))
+  return { url, view: mediaUrl(url) }
 }
 
 /** 纯白背景下扫描首末行的非白像素占比，判断人物是否被画面上下边缘裁切。 */
@@ -218,34 +216,13 @@ function edgeCoverage(src) {
 
 /** 疑似半身/裁切：画面底边或顶边被人物大面积占满（正常全身图应留纯白边距）。读不到像素时放行。 */
 async function looksCropped(shot) {
-  if (!shot.local) return false
-  const edges = await edgeCoverage(shot.local)
+  if (!shot.view) return false
+  const edges = await edgeCoverage(shot.view)
   if (!edges) return false
   return edges.bottom > 0.15 || edges.top > 0.1
 }
 
-/**
- * 生成图转存平台服务器，库里只留 /profile 相对路径。
- * 方舟直链 24 小时过期、/jimeng 代理只在开发机可达，直接存两者都会「隔天图片消失」；
- * 重新生成时新地址覆盖旧地址。
- */
-async function uploadBlob(blob, fileName) {
-  const file = new File([blob], fileName, { type: blob.type || 'image/jpeg' })
-  const result = await upload(file, 'cover')
-  const url = result?.url || ''
-  if (!url) throw new Error('生成图上传服务器失败')
-  return url
-}
-
-async function persistToServer(shot, fileName) {
-  const source = shot.local || shot.url
-  if (!source) throw new Error('生图服务未返回图片')
-  const resp = await fetch(source)
-  if (!resp.ok) throw new Error(`取回生成图失败（HTTP ${resp.status}），请确认生图服务在运行`)
-  return uploadBlob(await resp.blob(), fileName)
-}
-
-/** 浏览器侧把代理本地图读成 data URL：/api/generate 的参考图只收 http(s) 或 data:image。 */
+/** 浏览器侧把服务器图读成 data URL（证件照本地裁切用）。 */
 async function toDataUrl(src) {
   const resp = await fetch(src)
   if (!resp.ok) throw new Error(`读取参考图失败（HTTP ${resp.status}）`)
@@ -258,10 +235,18 @@ async function toDataUrl(src) {
   })
 }
 
-/** 参考图优先用方舟直链（当次会话内有效），落盘图兜底转 data URL。 */
-async function refFor(shot) {
+/** 浏览器裁切产物（证件照）转存服务器，库里只留 /profile 相对路径。 */
+async function uploadBlob(blob, fileName) {
+  const file = new File([blob], fileName, { type: blob.type || 'image/jpeg' })
+  const result = await upload(file, 'cover')
+  const url = result?.url || ''
+  if (!url) throw new Error('图片上传服务器失败')
+  return url
+}
+
+/** 参考图直接传 /profile 相对地址，后端读取转 data URL 透传方舟。 */
+function refFor(shot) {
   if (shot.url) return shot.url
-  if (shot.local) return toDataUrl(shot.local)
   throw new Error('正面图未返回可用参考图')
 }
 
@@ -269,7 +254,7 @@ async function refFor(shot) {
  * 人物三视图：正面 → 侧面/背面（各带正面参考图）。
  * 每次生成后自动检测画面上下边缘是否吃掉身体，疑似半身/裁切则带修正语重试一次，
  * 两次都不合格直接报错，绝不静默交付半身图。
- * 入库地址走服务器转存，参考图走方舟直链/data URL（/api/generate 不接受 /outputs 裸路径）。
+ * 后端已转存 /profile，返回的即入库地址；参考图直接回传该相对地址。
  * onProgress(viewKey, done|failed) 供 UI 展示逐张进度。
  */
 export async function generateCharacterViews(character, { style = '', notes = '', styleId = 0, onProgress } = {}) {
@@ -279,7 +264,6 @@ export async function generateCharacterViews(character, { style = '', notes = ''
   for (const meta of CHARACTER_VIEWS) {
     prompts[meta.key] = characterViewPrompt(character, meta.key, { style, notes, styleId })
   }
-  const slug = str(character.key) || str(character.name) || 'character'
   const negative = negativeOf('ai.image.character_negative', VIEW_NEGATIVE, styleId)
   async function generateView(key, refs) {
     for (let attempt = 1; attempt <= 2; attempt++) {
@@ -296,13 +280,13 @@ export async function generateCharacterViews(character, { style = '', notes = ''
   try {
     onProgress?.('front', 'running')
     const front = await generateView('front', [])
-    const frontRef = await refFor(front)
-    urls.front = await persistToServer(front, `${slug}-front.jpg`)
+    const frontRef = refFor(front)
+    urls.front = front.url
     onProgress?.('front', 'done')
     for (const key of ['side', 'back']) {
       onProgress?.(key, 'running')
       const shot = await generateView(key, [frontRef])
-      urls[key] = await persistToServer(shot, `${slug}-${key}.jpg`)
+      urls[key] = shot.url
       onProgress?.(key, 'done')
     }
   } catch (error) {
@@ -324,18 +308,17 @@ export async function generateItemViews(item, { style = '', notes = '', styleId 
   for (const meta of ITEM_VIEWS) {
     prompts[meta.key] = itemViewPrompt(item, meta.key, { style, notes, styleId })
   }
-  const slug = str(item.key) || str(item.name) || 'item'
   const negative = negativeOf('ai.image.item_negative', ITEM_NEGATIVE, styleId)
   try {
     onProgress?.('front', 'running')
     const front = await callGenerate({ prompt: prompts.front, refs: [], size: VIEW_SIZE, negative })
-    const frontRef = await refFor(front)
-    urls.front = await persistToServer(front, `${slug}-front.jpg`)
+    const frontRef = refFor(front)
+    urls.front = front.url
     onProgress?.('front', 'done')
     for (const key of ['side', 'back']) {
       onProgress?.(key, 'running')
       const shot = await callGenerate({ prompt: prompts[key], refs: [frontRef], size: VIEW_SIZE, negative })
-      urls[key] = await persistToServer(shot, `${slug}-${key}.jpg`)
+      urls[key] = shot.url
       onProgress?.(key, 'done')
     }
   } catch (error) {
@@ -364,11 +347,12 @@ export async function generateWorkCover(work, { style = '', notes = '' } = {}) {
   ].filter(Boolean).join('\n')
   const negative = negativeOf('ai.image.cover_negative', '任何文字, 标题, 字母, 数字, 排版, 水印, logo, 立体书模型, 书脊, 手持的书, 模糊, 低分辨率')
   const shot = await callGenerate({ prompt, refs: [], size: VIEW_SIZE, negative })
-  return persistToServer(shot, `${str(work.key) || 'work'}-cover.jpg`)
+  return shot.url
 }
 
 /**
- * 证件照不走 AI 生成：直接裁三视图正面图，保留胸口以上，3:4 构图。
+ * 证件照不走 AI 生成，也没有单独入口：三视图（AI 生成或图库拆图）完成后自动调用，
+ * 直接裁正面图，保留胸口以上，3:4 构图。
  * 按纯白背景扫描定位头顶与脚底，取人体上缘约 46%（头+肩+胸），横向按躯干质心居中。
  */
 export async function generateIdPhoto(character) {
@@ -377,32 +361,6 @@ export async function generateIdPhoto(character) {
   const dataUrl = await toDataUrl(mediaUrl(front))
   const blob = await cropToIdPhoto(dataUrl)
   return uploadBlob(blob, `${str(character.key) || str(character.name) || 'character'}-idphoto.jpg`)
-}
-
-/**
- * 图库免费素材：把三视图拼图按横向三等分拆开（左=正面、中=侧面、右=背面），
- * 每份单独转存服务器，返回与 AI 生成同构的 {front, side, back}。
- * 纯本地裁切 + 上传，不调用生图服务、不消耗积分。
- */
-export async function galleryViewsFromSheet(sheetUrl, slug = 'character') {
-  const img = await loadImage(mediaUrl(sheetUrl))
-  if (img.naturalWidth < 90 || img.naturalHeight < 60) throw new Error('素材图太小，无法拆分为三视图')
-  const partWidth = Math.floor(img.naturalWidth / 3)
-  const keys = ['front', 'side', 'back']
-  const urls = {}
-  for (let i = 0; i < keys.length; i++) {
-    const canvas = document.createElement('canvas')
-    canvas.width = i === keys.length - 1 ? img.naturalWidth - partWidth * i : partWidth
-    canvas.height = img.naturalHeight
-    const ctx = canvas.getContext('2d')
-    ctx.fillStyle = '#ffffff'
-    ctx.fillRect(0, 0, canvas.width, canvas.height)
-    ctx.drawImage(img, partWidth * i, 0, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height)
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.92))
-    if (!blob) throw new Error('三视图拼图拆分失败')
-    urls[keys[i]] = await uploadBlob(blob, `${slug}-${keys[i]}.jpg`)
-  }
-  return urls
 }
 
 function loadImage(src) {

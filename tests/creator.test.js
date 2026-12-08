@@ -208,10 +208,10 @@ test('timezone-qualified timestamps display in Hong Kong while server wall times
   assert.equal(dateText('2026-10-14 09:20:00'), '2026-10-14 09:20')
   assert.equal(dateText(null), '—')
 })
-test('quota tip appears below one episode of points and steers PC users to the phone app', () => {
+test('quota tip blocks balances below the 46-point per-episode floor and steers PC users to recharge', () => {
   assert.equal(quotaTip(46), '')
-  assert.ok(quotaTip(45).includes('积分不足'))
-  assert.ok(quotaTip(3).includes('余额 3 积分'))
+  assert.equal(quotaTip(100), '')
+  assert.ok(quotaTip(3).includes('46'))
   assert.ok(quotaTip(0).includes('手机 App'))
   assert.ok(quotaTip(-1).includes('福利中心'))
 })
