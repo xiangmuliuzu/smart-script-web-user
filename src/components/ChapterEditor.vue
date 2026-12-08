@@ -46,7 +46,7 @@ async function save() {
   if (saving.value || importing.value) return
   error.value = validateChapter(form)
   if (error.value) return
-  if (!canCreate.value) { error.value = '请先开通创作者能力'; return }
+  if (!canCreate.value) { error.value = '请先完成实名认证'; return }
   saving.value = true
   try { await api.value.saveChapter(props.workId, form); ElMessage.success('章节已保存'); emit('saved'); visible.value = false }
   catch (failure) { error.value = failure.message; await handleError(failure) }

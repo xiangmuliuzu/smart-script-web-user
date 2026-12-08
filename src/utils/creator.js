@@ -9,7 +9,7 @@ export const workStates = {
   published: { label: '审核通过', tone: 'ok', stamp: 'passed', action: '上架到书城' }
 }
 export const stateOf = status => workStates[status] || { label: '状态待确认', tone: 'off', stamp: 'draft', action: '查看详情' }
-export const canEdit = (user, work) => user?.authorCapability === true && Object.hasOwn(workStates, work?.status) && work.status !== 'reviewing'
+export const canEdit = (user, work) => user?.realNameStatus === 'APPROVED' && Object.hasOwn(workStates, work?.status) && work.status !== 'reviewing'
 // 积分不足时面向 PC 用户的提示文案（AI 创作按实际 token 消耗直接扣积分）。
 // 门槛与后端一致：低于「生成一集平均消耗」不允许发起生成（P06 实测 45.7 分/集，取 46）。
 export const MIN_POINTS_PER_EPISODE = 46

@@ -106,7 +106,8 @@ const railCollapsed = ref(false)
 const railToggleLabel = computed(() => railCollapsed.value ? '展开侧目录' : '收起侧目录')
 const displayName = computed(() => user.value?.nickname || user.value?.userName || '用户')
 const balanceText = computed(() => balance.value == null ? '—' : String(balance.value))
-const canCreate = computed(() => user.value?.authorCapability === true)
+// 创作准入只看实名认证：通过后即可创作，不再有单独的创作者资格审核。
+const canCreate = computed(() => realNameStatus.value === 'APPROVED')
 const basePath = '/works'
 // 任务广场已提升为与工作台平级的顶级页签（/demand），不展示工作台左侧目录。
 const onWorks = computed(() => route.path === '/works' || route.path.startsWith('/works/'))
@@ -223,7 +224,7 @@ function goMine() { panelVisible.value = false; return router.push('/demand/mine
 function goDemand() { panelVisible.value = false; return router.push('/demand') }
 function goDemandDetail(id) { panelVisible.value = false; return router.push(`/demand/${id}`) }
 async function handleError(failure) {
-  if (isAuthFailure(failure)) { await router.replace({ path: '/login', query: { redirect: route.fullPath, ...(failure.reason === 'creator-required' ? { reason: 'creator-required' } : {}) } }); return }
+  if (isAuthFailure(failure)) { await router.replace({ path: '/login', query: { redirect: route.fullPath } }); return }
   ElMessage.error(friendlyErrorMessage({ status: failure?.status, code: failure?.code, message: failure?.message }))
 }
 async function refreshUnread() {

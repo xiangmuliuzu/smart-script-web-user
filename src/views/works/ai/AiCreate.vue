@@ -41,17 +41,19 @@
               <label class="reg-row">
                 <span class="reg-key">题材</span>
                 <div class="reg-inline genre-field">
-                  <input
-                    v-model.trim="setup.genre"
-                    list="genre-presets"
-                    maxlength="20"
+                  <el-select
+                    v-model="setup.genre"
+                    filterable
+                    allow-create
+                    default-first-option
+                    :reserve-keyword="false"
                     aria-label="题材"
                     placeholder="选择常用题材，或直接输入自定义题材"
                     :disabled="formLocked"
-                  />
-                  <datalist id="genre-presets">
-                    <option v-for="genre in genres" :key="genre" :value="genre"></option>
-                  </datalist>
+                    @change="setup.genre = String(setup.genre || '').slice(0, 20)"
+                  >
+                    <el-option v-for="genre in genres" :key="genre" :label="genre" :value="genre" />
+                  </el-select>
                   <span class="reg-hint">可下拉选择，也可自行输入（最多 20 字）</span>
                 </div>
               </label>
@@ -73,13 +75,16 @@
                   <option v-for="option in modelOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
                 </select>
               </label>
-              <label v-if="advanced" class="reg-row">
+              <div v-if="advanced" class="reg-row">
                 <span class="reg-key">导演 Skill</span>
-                <select v-model="setup.skillId" aria-label="导演 Skill" :disabled="formLocked">
-                  <option value="">默认导演</option>
-                  <option v-for="skill in skills" :key="skill.id" :value="skill.id">{{ skill.skillName }}</option>
-                </select>
-              </label>
+                <div class="skill-pick">
+                  <select v-model="setup.skillId" aria-label="导演 Skill" :disabled="formLocked">
+                    <option value="">默认导演</option>
+                    <option v-for="skill in skills" :key="skill.id" :value="skill.id">{{ skill.skillName }}</option>
+                  </select>
+                  <button v-if="setup.skillId" class="btn quiet skill-view" type="button" :disabled="formLocked" @click="skillDialogOpen = true">查看/编辑内容</button>
+                </div>
+              </div>
             </div>
             <button class="advanced-toggle" type="button" :aria-expanded="advanced" @click="advanced = !advanced">
               {{ advanced ? '收起高级参数' : '高级参数：导演 Skill / 模型' }}
@@ -129,6 +134,11 @@
           :total="historyCount" layout="prev, pager, next" @current-change="loadHistory" />
       </div>
     </PortalLayer>
+    <AiSkillFilesDialog
+      v-model="skillDialogOpen"
+      :skill-id="setup.skillId"
+      :skill-name="skillNameOf(setup.skillId)"
+    />
   </section>
 </template>
 <script setup>
@@ -141,6 +151,7 @@ import { usePortal } from '../../../utils/portal.js'
 import { quotaTip, dateText, MIN_POINTS_PER_EPISODE } from '../../../utils/creator.js'
 import { stashDraft, takeDraft, writeBlueprint } from '../../../composables/useBlueprint.js'
 import PortalLayer from '../../../components/PortalLayer.vue'
+import AiSkillFilesDialog from '../../../components/ai/AiSkillFilesDialog.vue'
 import LoadState from '../../../components/LoadState.vue'
 import '../../../assets/styles/studio.css'
 
@@ -165,6 +176,8 @@ const canOpenStudio = computed(() => canOpenBlueprint.value && Boolean(reachedSe
 const error = ref('')
 const quota = ref(null)
 const skills = ref([])
+const skillDialogOpen = ref(false)
+const skillNameOf = id => skills.value.find(skill => String(skill.id) === String(id))?.skillName || ''
 const skillError = ref('')
 const modelChannels = ref([])
 const modelError = ref('')
@@ -248,7 +261,7 @@ async function generate() {
   error.value = ''
   const invalid = validate()
   if (invalid) { error.value = invalid; return }
-  if (!canCreate.value) { error.value = '请先开通创作者能力'; return }
+  if (!canCreate.value) { error.value = '请先完成实名认证'; return }
   if (quota.value < MIN_POINTS_PER_EPISODE) { error.value = quotaTip(quota.value); return }
   const origin = route.fullPath
   submitting.value = true
@@ -369,6 +382,13 @@ onBeforeUnmount(() => {
 })
 </script>
 <style scoped>
+.skill-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.genre-field :deep(.el-select) { width: 100%; }
+.skill-pick select { flex: 1 1 160px; min-width: 0; }
+.skill-pick button.skill-view { flex: 0 0 auto; padding: 0 12px; height: 34px; border: 1px solid #c9d3e0; border-radius: 6px; background: #fff; color: #2c5c8f; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.skill-pick button.skill-view:hover:not(:disabled) { border-color: #2c5c8f; background: #f4f8fd; }
+.skill-pick button.skill-view:disabled { color: #9aa7b6; cursor: not-allowed; }
+.skill-view { flex: 0 0 auto; white-space: nowrap; }
 .progress-stage { display: flex; align-items: center; gap: 6px; }
 .progress-mark { flex: 0 0 12px; text-align: center; }
 .progress-stage .spinner { flex: none; border-color: rgb(255 255 255 / .27); border-top-color: currentColor; }

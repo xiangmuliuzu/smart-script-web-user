@@ -78,14 +78,15 @@ test('work deletion sends only the code and shares App endpoints with authentica
   assert.equal(calls[1].options.headers.Authorization, 'Bearer test-user-token')
 })
 
-test('creator capability and review lock apply independently of user type', () => {
+test('real-name approval and review lock apply independently of user type', () => {
   for (const userType of ['01', '02', '03']) {
-    assert.equal(canEdit({ userType, authorCapability: true }, { status: 'draft' }), true)
-    assert.equal(canEdit({ userType, authorCapability: false }, { status: 'draft' }), false)
-    assert.equal(canEdit({ userType, authorCapability: true }, { status: 'reviewing' }), false)
+    assert.equal(canEdit({ userType, realNameStatus: 'APPROVED' }, { status: 'draft' }), true)
+    assert.equal(canEdit({ userType, realNameStatus: 'PENDING' }, { status: 'draft' }), false)
+    assert.equal(canEdit({ userType, realNameStatus: 'NOT_SUBMITTED' }, { status: 'draft' }), false)
+    assert.equal(canEdit({ userType, realNameStatus: 'APPROVED' }, { status: 'reviewing' }), false)
   }
-  assert.equal(canEdit({ authorCapability: 'true' }, { status: 'draft' }), false)
-  assert.equal(canEdit({ authorCapability: true }, { status: 'unknown' }), false)
+  assert.equal(canEdit({ realNameStatus: 'approved' }, { status: 'draft' }), false)
+  assert.equal(canEdit({ realNameStatus: 'APPROVED' }, { status: 'unknown' }), false)
 })
 
 test('chapter trial changes send only isFree; saving text cannot enable trial', async t => {
