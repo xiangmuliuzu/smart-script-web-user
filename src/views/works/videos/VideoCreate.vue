@@ -2,17 +2,37 @@
   <div class="work-page video-create-page">
     <header class="create-bar">
       <button type="button" class="btn quiet sm" @click="goList">← 返回视频合集</button>
-      <span class="cost">{{ mode === 'upload' ? '上传自己的成片，归入剧本合集' : '一个分镜生成一条视频' }}</span>
+      <span class="cost">{{ createBarNote }}</span>
+      <button v-if="mode === 'ai' && createMode" type="button" class="btn quiet sm" @click="resetCreateMode">换一种创作方式</button>
     </header>
 
-    <ol class="video-steps" :style="{ '--step-count': steps.length }" :aria-label="mode === 'upload' ? '上传步骤' : '生成步骤'">
+    <ol v-if="steps.length" class="video-steps" :style="{ '--step-count': steps.length }" :aria-label="mode === 'upload' ? '上传步骤' : '生成步骤'">
       <li v-for="(item, index) in steps" :key="item.key" :data-state="stepState(index + 1)" :aria-current="step === index + 1 ? 'step' : null">
         <span class="step-no" aria-hidden="true">{{ step > index + 1 ? '✓' : index + 1 }}</span>
         <span class="step-copy"><b>{{ item.label }}</b><small>{{ item.note }}</small></span>
       </li>
     </ol>
 
-    <section v-if="step === 1" class="create-step" aria-label="选择剧本">
+    <section v-if="mode === 'ai' && !createMode" class="create-step" aria-label="选择创作方式">
+      <header class="step-head">
+        <h1>选择创作方式</h1>
+        <p>可以从已有剧本的分镜生成视频，也可以不依赖任何剧本、分镜与资产，只写提示词自由创作。</p>
+      </header>
+      <div class="mode-picks">
+        <button type="button" class="mode-pick" @click="chooseMode('storyboard')">
+          <b>从现有分镜创作</b>
+          <small>选择剧本与分镜，沿用分镜原文、章节与人物资产生成视频，归入作品合集。</small>
+          <span class="mode-tag">一个分镜一条视频</span>
+        </button>
+        <button type="button" class="mode-pick" @click="chooseMode('prompt')">
+          <b>自己创作</b>
+          <small>不使用剧本、分镜与人物资产，只按你写的提示词生成一条独立成片。</small>
+          <span class="mode-tag">只提供提示词</span>
+        </button>
+      </div>
+    </section>
+
+    <section v-else-if="step === 1 && (mode === 'upload' || createMode === 'storyboard')" class="create-step" aria-label="选择剧本">
       <header class="step-head">
         <h1>{{ mode === 'upload' ? '选择要归入的剧本' : '选择要改编的剧本' }}</h1>
         <p>{{ mode === 'upload' ? '上传的成片会归入这部剧本的视频合集，与其他视频一起管理、审核与发布。' : '视频从剧本的一个分镜生成；同一部剧本的视频会归入同一个合集，合集只做归集，不参与审核与发布。' }}</p>
@@ -37,6 +57,63 @@
           <button v-if="!works.length" type="button" class="btn sm" @click="router.push('/works/create')">去创作剧本</button>
         </LoadState>
       </template>
+    </section>
+
+    <section v-else-if="step === 1 && createMode === 'prompt'" class="create-step" aria-label="写创作提示词">
+      <header class="step-head">
+        <h1>写提示词</h1>
+        <p>不使用剧本、分镜与人物资产，只按这段提示词生成一条独立成片；生成后同样可以提交审核、发布。</p>
+      </header>
+      <form class="confirm-sheet" novalidate @submit.prevent="submitPrompt">
+        <label class="confirm-row">
+          <span class="confirm-key">创作提示词 <em aria-hidden="true">*</em></span>
+          <textarea v-model="form.prompt" rows="6" maxlength="700" required placeholder="例如：雨夜的旧城街口，镜头缓慢推近一位撑伞的女子，霓虹倒映在积水里，色调偏冷。" aria-label="创作提示词" />
+          <small class="field-hint">{{ form.prompt.trim().length }}/700</small>
+        </label>
+        <label class="confirm-row">
+          <span class="confirm-key">视频名称</span>
+          <input v-model="form.title" maxlength="100" placeholder="留空则使用「AI 创作视频」" aria-label="视频名称" />
+        </label>
+        <label class="confirm-row">
+          <span class="confirm-key">简介</span>
+          <textarea v-model="form.summary" rows="3" maxlength="500" placeholder="一句话介绍这条视频。" aria-label="简介" />
+        </label>
+        <div class="confirm-row">
+          <span class="confirm-key">生成模型</span>
+          <div v-if="models.length" class="model-picks" role="radiogroup" aria-label="生成模型">
+            <button
+              v-for="item in models"
+              :key="item.modelKey"
+              type="button"
+              class="model-pick"
+              role="radio"
+              :aria-checked="selectedModel === item.modelKey"
+              :data-selected="selectedModel === item.modelKey"
+              @click="selectedModel = item.modelKey"
+            >
+              <span class="model-head">
+                <b>{{ item.displayName }}</b>
+                <span v-if="item.isDefault" class="model-chip">默认</span>
+              </span>
+              <small class="model-key">{{ item.modelKey }}</small>
+              <span class="model-meta">
+                <span v-if="item.freeQuota">免费额度：{{ item.freeQuota }}</span>
+                <span v-if="item.priceNote">计费：{{ item.priceNote }}</span>
+                <span>时长：{{ item.durationSeconds ? item.durationSeconds + ' 秒' : '上游默认（多为 5 秒）' }}</span>
+              </span>
+            </button>
+          </div>
+          <p v-else class="confirm-note">{{ modelsError || '暂无可选模型，将使用平台默认模型生成。' }}</p>
+        </div>
+        <p v-if="submitError" class="note bad" role="alert">{{ submitError }}</p>
+        <footer class="step-foot">
+          <span class="cost">1 条独立成片 · 不关联剧本与分镜{{ selectedModelName ? ` · ${selectedModelName}` : '' }}</span>
+          <div class="step-actions">
+            <button type="button" class="btn quiet" :disabled="submitting" @click="resetCreateMode">上一步</button>
+            <button type="submit" class="btn" :disabled="submitting || !form.prompt.trim() || !canCreate">{{ submitting ? '生成中…' : '生成视频' }}</button>
+          </div>
+        </footer>
+      </form>
     </section>
 
     <section v-else-if="step === 2 && mode === 'ai'" class="create-step" aria-label="选择分镜">
@@ -218,16 +295,31 @@ const { api, canCreate, handleError } = usePortal()
 const route = useRoute()
 const router = useRouter()
 const mode = ref(route.query.mode === 'upload' ? 'upload' : 'ai')
-const steps = computed(() => mode.value === 'upload'
-  ? [
+// AI 创作的两种方式：storyboard 沿用现有分镜，prompt 只写提示词自由创作。
+const createMode = ref('')
+const steps = computed(() => {
+  if (mode.value === 'upload') {
+    return [
       { key: 'script', label: '选择剧本', note: '归入剧本合集' },
       { key: 'upload', label: '上传成片', note: '本地视频文件' }
     ]
-  : [
-      { key: 'script', label: '选择剧本', note: '从已有剧本出发' },
-      { key: 'storyboard', label: '选择分镜', note: '一个分镜一条视频' },
-      { key: 'confirm', label: '确认生成', note: '归入作品合集' }
-    ])
+  }
+  if (!createMode.value) return []
+  if (createMode.value === 'prompt') {
+    return [{ key: 'prompt', label: '写提示词', note: '不占用剧本与分镜' }]
+  }
+  return [
+    { key: 'script', label: '选择剧本', note: '从已有剧本出发' },
+    { key: 'storyboard', label: '选择分镜', note: '一个分镜一条视频' },
+    { key: 'confirm', label: '确认生成', note: '归入作品合集' }
+  ]
+})
+const createBarNote = computed(() => {
+  if (mode.value === 'upload') return '上传自己的成片，归入剧本合集'
+  if (createMode.value === 'prompt') return '自由创作：只用提示词，不关联剧本与分镜'
+  if (createMode.value === 'storyboard') return '一个分镜生成一条视频'
+  return '选择创作方式：现有分镜，或只写提示词'
+})
 const MAX_UPLOAD_BYTES = 500 * 1024 * 1024
 const works = ref([])
 const pending = ref(true)
@@ -335,6 +427,27 @@ function pickUpload(event) {
   probe.src = URL.createObjectURL(file)
 }
 function selectStoryboard(row) { selectedId.value = row.storyboardId }
+function chooseMode(kind) {
+  createMode.value = kind
+  step.value = 1
+  submitError.value = ''
+  form.title = ''
+  form.summary = ''
+  form.prompt = ''
+}
+function resetCreateMode() {
+  createMode.value = ''
+  step.value = 1
+  workId.value = null
+  selectedWork.value = null
+  selectedId.value = null
+  storyboards.value = []
+  form.title = ''
+  form.summary = ''
+  form.prompt = ''
+  form.characterIds = []
+  submitError.value = ''
+}
 async function load() {
   pending.value = true; error.value = ''
   try { works.value = await api.value.listWorks() }
@@ -398,6 +511,23 @@ async function submit() {
     await handleError(failure)
   } finally { submitting.value = false }
 }
+async function submitPrompt() {
+  const prompt = form.prompt.trim()
+  if (!prompt) { submitError.value = '请填写创作提示词。'; return }
+  submitting.value = true; submitError.value = ''
+  try {
+    const created = await api.value.createVideoFromPrompt({
+      title: form.title.trim() || undefined,
+      summary: form.summary.trim() || undefined,
+      prompt,
+      model: selectedModel.value || undefined
+    })
+    router.replace('/works/videos/' + created.video.videoId)
+  } catch (failure) {
+    submitError.value = friendlyErrorMessage({ status: failure.status, code: failure.code, message: failure.message, fallback: '视频生成失败，请稍后重试。' })
+    await handleError(failure)
+  } finally { submitting.value = false }
+}
 async function submitUpload() {
   if (!uploadFile.value) { submitError.value = '请选择要上传的视频文件。'; return }
   if (!workId.value) { submitError.value = '请先选择要归入的剧本。'; return }
@@ -423,6 +553,7 @@ async function resumeFromQuery() {
   if (!Number.isSafeInteger(queryWorkId) || queryWorkId <= 0) return
   workId.value = queryWorkId
   selectedWork.value = works.value.find(work => work.workId === queryWorkId) || null
+  if (mode.value === 'ai') createMode.value = 'storyboard'
   step.value = 2
   if (!selectedWork.value) {
     try { selectedWork.value = (await api.value.getWork(queryWorkId))?.work || null } catch { /* 无权限时由分镜加载给出提示 */ }
@@ -445,6 +576,13 @@ onMounted(async () => { await load(); loadModels(); await resumeFromQuery() })
 .step-copy b { font-size: 14px; }
 .step-copy small { font-size: 12px; color: var(--ink-3); }
 .create-step { display: flex; flex-direction: column; gap: 16px; padding-top: 26px; }
+.mode-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 880px; }
+.mode-pick { display: flex; flex-direction: column; gap: 8px; padding: 20px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--paper-2); text-align: left; }
+.mode-pick:hover { border-color: #9ab1c1; box-shadow: 0 6px 16px rgb(31 58 81 / 8%); }
+.mode-pick:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.mode-pick b { font-family: var(--serif); font-size: 18px; }
+.mode-pick small { color: var(--ink-2); font-size: 13px; line-height: 1.6; }
+.mode-tag { align-self: flex-start; padding: 1px 8px; border-radius: 999px; background: var(--bamboo-w); color: var(--bamboo); font-size: 11.5px; }
 .step-head h1 { margin: 0; font-family: var(--serif); font-size: 26px; font-weight: 600; letter-spacing: .04em; }
 .step-head p { margin: 6px 0 0; color: var(--ink-2); font-size: 13px; }
 .step-tools { display: flex; align-items: center; gap: 14px; }
@@ -507,6 +645,7 @@ onMounted(async () => { await load(); loadModels(); await resumeFromQuery() })
   .video-steps li { border-right: 0; border-bottom: 1px solid var(--rule); }
   .video-steps li:last-child { border-bottom: 0; }
   .pick-grid { grid-template-columns: minmax(0, 1fr); }
+  .mode-picks { grid-template-columns: minmax(0, 1fr); }
   .step-foot { flex-direction: column; align-items: flex-start; }
 }
 

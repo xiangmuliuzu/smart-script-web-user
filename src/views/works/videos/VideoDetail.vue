@@ -62,8 +62,9 @@
         </section>
 
         <section class="catalog-card">
-          <h2>{{ isUpload ? '来源' : '来源分镜' }}<small>{{ isUpload ? (video.chapterTitle ? '本地上传的成片，已关联章节' : '本地上传的成片，没有关联分镜') : '这条视频由该分镜生成' }}</small></h2>
-          <p v-if="isUpload" class="storyboard-meta">{{ video.chapterTitle ? `该视频是创作者上传的本地文件，关联剧本章节「${video.chapterTitle}」；审核与发布和生成视频一样处理。` : '该视频是创作者上传的本地文件，直接归入这个剧本的视频合集；审核与发布和生成视频一样处理。' }}</p>
+          <h2>{{ isUpload || isPrompt ? '来源' : '来源分镜' }}<small>{{ isPrompt ? '由提示词自由创作，不关联剧本与分镜' : isUpload ? (video.chapterTitle ? '本地上传的成片，已关联章节' : '本地上传的成片，没有关联分镜') : '这条视频由该分镜生成' }}</small></h2>
+          <p v-if="isPrompt" class="storyboard-meta">这条视频只按创作提示词生成，不使用剧本章节、分镜和人物资产；审核与发布和其他视频一样处理。</p>
+          <p v-else-if="isUpload" class="storyboard-meta">{{ video.chapterTitle ? `该视频是创作者上传的本地文件，关联剧本章节「${video.chapterTitle}」；审核与发布和生成视频一样处理。` : '该视频是创作者上传的本地文件，直接归入这个剧本的视频合集；审核与发布和生成视频一样处理。' }}</p>
           <template v-else-if="storyboard">
             <p class="storyboard-meta">{{ storyboard.chapterTitle || '未命名分镜' }} · {{ words(storyboard.wordCount) }} · {{ storyboardStatus(storyboard.status) }}</p>
             <article class="storyboard-item">
@@ -84,7 +85,7 @@
             <div><dt>生成状态</dt><dd :class="generation.tone">{{ generation.label }}</dd></div>
             <div><dt>审核状态</dt><dd :class="state.tone">{{ state.label }}</dd></div>
             <div><dt>时长</dt><dd>{{ formatDuration(video.durationSeconds) }}</dd></div>
-            <div><dt>来源</dt><dd>{{ isUpload ? '本地上传' : 'AI 生成' }}</dd></div>
+            <div><dt>来源</dt><dd>{{ isPrompt ? '提示词创作' : isUpload ? '本地上传' : 'AI 生成' }}</dd></div>
             <div><dt>关联章节</dt><dd>{{ video.chapterTitle || '—' }}</dd></div>
             <div><dt>所属剧本</dt><dd><button v-if="video.workId" type="button" class="text-button" @click="openWork">《{{ video.workTitle }}》</button><span v-else>未关联</span></dd></div>
             <div><dt>所属合集</dt><dd><button v-if="video.workId" type="button" class="text-button" @click="goCollection">查看合集（{{ collection.videoCount ?? 1 }} 条）</button><span v-else>—</span></dd></div>
@@ -134,10 +135,13 @@ const acting = ref('')
 const state = computed(() => videoStateOf(video.value?.status))
 const generation = computed(() => generationStateOf(video.value?.generationStatus))
 const playable = computed(() => video.value?.generationStatus === 'succeeded' && !!video.value?.videoUrl)
-const isUpload = computed(() => !!video.value && !video.value.sourceStoryboardId)
-const sourceLabel = computed(() => isUpload.value
-  ? (video.value?.chapterTitle ? '本地上传 · ' + video.value.chapterTitle : '本地上传')
-  : (video.value?.chapterTitle || '来源分镜'))
+const isPrompt = computed(() => !!video.value && !video.value.sourceStoryboardId && versions.value.some(version => version.note === '按提示词创作'))
+const isUpload = computed(() => !!video.value && !video.value.sourceStoryboardId && !isPrompt.value)
+const sourceLabel = computed(() => isPrompt.value
+  ? '提示词创作'
+  : isUpload.value
+    ? (video.value?.chapterTitle ? '本地上传 · ' + video.value.chapterTitle : '本地上传')
+    : (video.value?.chapterTitle || '来源分镜'))
 const canRegenerate = computed(() => !!video.value?.sourceStoryboardId && ['draft', 'revision', 'rejected', 'offline'].includes(video.value?.status))
 // 审核中 / 已发布的视频不允许删除，与合集页的删除口径一致。
 const removable = computed(() => !!video.value && !['reviewing', 'published'].includes(video.value.status))

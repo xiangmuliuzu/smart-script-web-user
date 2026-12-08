@@ -533,6 +533,8 @@ export const listVideoModels = async () => asList(await data(videoBase + '/model
 // AI 生成记录：按剧本返回每次生成的模型、时长与结果（失败原因一并给出）
 export const listVideoRecords = async workId => asList(await data(videoBase + '/records' + qs({ workId })))
 export const createVideo = form => data(videoBase, { method: 'POST', body: { storyboardId: form.storyboardId, title: form.title, summary: form.summary, prompt: form.prompt, characterIds: form.characterIds, model: form.model } })
+// 自由创作视频：不关联剧本、分镜与人物资产，只按提示词生成。
+export const createVideoFromPrompt = form => data(videoBase + '/prompt', { method: 'POST', body: { title: form.title, summary: form.summary, prompt: form.prompt, model: form.model } })
 // 创作者上传自有成片：multipart 直传，最大 500MB，给足上传超时。
 export const uploadVideo = form => {
   const body = new FormData()
