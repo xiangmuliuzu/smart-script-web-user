@@ -19,7 +19,7 @@
               <option :value="0">默认（系统提示词）</option>
               <option v-for="s in imageStyles" :key="s.styleId" :value="s.styleId">{{ s.styleName }}</option>
             </select>
-            <span class="style-bar-hint">三视图按所选画风的提示词组生成；未配置的环节自动回落默认提示词。</span>
+            <span class="style-bar-hint">三视图按所选画风的提示词组生成；未配置的环节自动回落默认提示词。AI 生图每张消耗 50 积分（三视图共 150），图库素材免费；证件照从正面图自动裁剪，不另耗积分。</span>
           </div>
           <template v-if="kind === 'characters' || kind === 'character'">
             <article v-for="character in shownCharacters" :key="character.key" class="char-detail">
@@ -31,10 +31,6 @@
                     {{ gen['c:' + character.key] ? '生成中 ' + viewProgressLabel(character.key) : (hasViews(character) ? '重新生成三视图' : 'AI 生成三视图') }}
                   </button>
                   <button class="btn sm ghost" type="button" :disabled="Boolean(gen['c:' + character.key])" @click="openGallery(character)">从图库选择</button>
-                  <button class="btn sm" type="button" :disabled="Boolean(gen['c:' + character.key + ':id'])" @click="genIdPhoto(character)">
-                    {{ gen['c:' + character.key + ':id'] ? '证件照生成中…' : (character.portraitUrl ? '重新生成证件照' : '生成证件照') }}
-                  </button>
-                  <button class="btn sm ghost" type="button" @click="emit('clone', { key: character.key })">复制为新人物（不同形态）</button>
                   <span v-if="gen['c:' + character.key + ':error']" class="gen-error">{{ gen['c:' + character.key + ':error'] }}</span>
                   <span v-if="gen['c:' + character.key + ':id:error']" class="gen-error">{{ gen['c:' + character.key + ':id:error'] }}</span>
                 </div>
@@ -54,7 +50,7 @@
                   />
                   <div class="tv-cap">证件照</div>
                 </div>
-                <p v-if="allowGen" class="gen-hint">同一角色的不同形态请复制为新人物后分别生成，保证每张三视图只出现单一形态的同一角色。</p>
+                <p v-if="allowGen" class="gen-hint">三视图完成后会自动从正面图裁剪证件照；构图不满意可点「重新生成三视图」。</p>
               </div>
               <div class="char-body">
                 <h4>{{ character.name }}</h4>
@@ -174,13 +170,13 @@
       </div>
     </div>
 
-    <!-- 图库免费素材选择：整张三视图拼图，确认后前端三等分拆成 正/侧/背 并转存，不花积分 -->
+    <!-- 图库免费素材选择：一组三张（正/侧/背），选中即整组应用，并自动从正面图裁剪证件照，不花积分 -->
     <div v-if="gallery.open" class="modal-mask show" @click.self="closeGallery">
       <div class="modal blueprint-modal gallery-modal" role="dialog" aria-modal="true" aria-label="图库素材">
         <header class="modal-head">
           <div>
             <h2>从图库选择三视图素材</h2>
-            <p>用于「{{ gallery.character?.name || '人物' }}」· 素材为三视图拼图，将按左=正面、中=侧面、右=背面拆分</p>
+            <p>用于「{{ gallery.character?.name || '人物' }}」· 素材按组提供（正面/侧面/背面三张），整组应用并自动裁剪证件照</p>
           </div>
           <button class="close" type="button" aria-label="关闭" @click="closeGallery">×</button>
         </header>
@@ -201,15 +197,17 @@
           <p v-else-if="!gallery.rows.length" class="blue-empty">图库暂无可用的人物三视图素材，可换个风格或关键词，或改用 AI 生成。</p>
           <div v-else class="gallery-grid">
             <button v-for="row in gallery.rows" :key="row.id" type="button" class="gallery-item" :class="{ picked: gallery.picked?.id === row.id }" @click="gallery.picked = row">
-              <img :src="resolveImage(row.imageUrl)" :alt="row.name" loading="lazy" />
-              <span>{{ row.name }}</span>
+              <span class="gallery-trio">
+                <img v-for="view in CHARACTER_VIEWS" :key="view.key" :src="resolveImage(row.views?.[view.key] || '')" :alt="row.name + view.label" loading="lazy" />
+              </span>
+              <span class="gallery-name">{{ row.name }} · {{ CHARACTER_VIEWS.map(view => view.label).join('/') }}</span>
             </button>
           </div>
         </div>
         <footer class="modal-foot">
           <button class="btn quiet" type="button" :disabled="gallery.applying" @click="closeGallery">取消</button>
           <button class="btn light" type="button" :disabled="!gallery.picked || gallery.applying" @click="applyGallery">
-            {{ gallery.applying ? '拆分保存中…' : '用它作为三视图' }}
+            {{ gallery.applying ? '应用中…' : '用它作为三视图' }}
           </button>
         </footer>
       </div>
@@ -220,7 +218,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import ThreeViewGlyph from './ThreeViewGlyph.vue'
-import { CHARACTER_VIEWS, ITEM_VIEWS, itemViewUrls, generateCharacterViews as runThreeViews, generateIdPhoto as runIdPhoto, generateItemViews as runItemViews, galleryViewsFromSheet } from '../../utils/assetImage.js'
+import { CHARACTER_VIEWS, ITEM_VIEWS, itemViewUrls, generateCharacterViews as runThreeViews, generateIdPhoto as runIdPhoto, generateItemViews as runItemViews } from '../../utils/assetImage.js'
 import { listGalleryAssets } from '../../api/creator.js'
 import { loadImageStyles } from '../../utils/imageStyles.js'
 import { mediaUrl } from '../../utils/avatarUrl.js'
@@ -236,7 +234,7 @@ const props = defineProps({
   allowGen: { type: Boolean, default: true },
   busy: { type: Boolean, default: false }
 })
-const emit = defineEmits(['update:modelValue', 'regenerate', 'focus', 'images', 'clone'])
+const emit = defineEmits(['update:modelValue', 'regenerate', 'focus', 'images'])
 const instruction = ref('')
 const resolveImage = url => mediaUrl(url)
 
@@ -339,16 +337,17 @@ async function applyGallery() {
   const character = gallery.character
   const asset = gallery.picked
   if (!character || !asset || gallery.applying) return
+  const views = asset.views || {}
+  const urls = CHARACTER_VIEWS.map(view => view.key).filter(key => views[key]).reduce((acc, key) => ({ ...acc, [key]: views[key] }), {})
+  if (!urls.front) { ElMessage.error('该素材缺少正面图，无法作为三视图'); return }
   gallery.applying = true
   const slot = 'c:' + character.key
   gen[slot] = true
   try {
-    const slug = character.key || character.name || 'character'
-    const urls = await galleryViewsFromSheet(asset.imageUrl, slug)
     emit('images', { kind: 'character', key: character.key, patch: { threeViewUrls: { ...character.threeViewUrls, ...urls } } })
     await genIdPhoto({ ...character, threeViewUrls: { ...character.threeViewUrls, ...urls } })
     gallery.open = false
-    ElMessage.success('已使用图库素材生成三视图（未消耗积分）')
+    ElMessage.success('已整组应用图库素材，并生成三视图与证件照（未消耗积分）')
   } catch (error) {
     ElMessage.error(error?.message || '图库素材应用失败，请稍后重试')
   } finally {
@@ -465,6 +464,7 @@ function regenerate() { emit('regenerate', instruction.value.trim()) }
 .gallery-item { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--el-border-color-lighter, var(--rule)); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; text-align: left; }
 .gallery-item:hover { border-color: var(--el-color-primary, var(--cinnabar)); }
 .gallery-item.picked { border-color: var(--cinnabar, #c0392b); box-shadow: 0 0 0 2px var(--cinnabar, #c0392b) inset; }
-.gallery-item img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 4px; background: #fff; }
-.gallery-item span { font-size: 12px; color: var(--ink-2, inherit); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gallery-trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 100%; aspect-ratio: 27 / 26; }
+.gallery-trio img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; background: #fff; }
+.gallery-name { font-size: 12px; color: var(--ink-2, inherit); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

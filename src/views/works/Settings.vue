@@ -14,7 +14,7 @@
               <span>{{ uploading ? '上传中…' : form.cover ? '更换封面' : '上传封面' }}</span>
             </label>
             <button class="cover-gen" type="button" :disabled="generating || uploading || saving" @click="genCover">{{ generating ? 'AI 生成中…' : form.cover ? 'AI 重画封面' : 'AI 生成封面' }}</button>
-            <p>建议 A4 比例（210:297）<br />支持 JPG、PNG，大小不超过 5 MB</p>
+            <p>建议 A4 比例（210:297）<br />支持 JPG、PNG，大小不超过 5 MB<br />AI 生成封面每张消耗 50 积分</p>
           </div>
         </section>
         <section class="settings-fields" aria-label="作品信息">

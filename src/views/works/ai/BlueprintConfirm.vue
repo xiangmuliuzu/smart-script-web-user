@@ -141,7 +141,6 @@
       @focus="({ kind, key }) => openModal(kind, key)"
       @regenerate="instruction => regenerateModal(instruction)"
       @images="applyGenImages"
-      @clone="cloneCharacterVariant"
     />
   </section>
 </template>
@@ -238,23 +237,6 @@ async function persistBlueprintMedia(section, key, fields) {
   if (!sessionId.value) return
   try { await api.value.saveBlueprintMedia(sessionId.value, { [section]: { [key]: fields } }) }
   catch { ElMessage.warning('图片已存本地，云端写入失败，刷新后可能丢失，请重新生成') }
-}
-
-// 同一角色的不同形态：复制为新人物卡，编辑外貌后各自生成三视图。
-function cloneCharacterVariant({ key }) {
-  const source = (blueprint.value?.characters || []).find(item => item.key === key)
-  if (!source) return
-  const clone = {
-    ...source,
-    name: `${source.name}（${source.role ? source.role.slice(0, 8) : '新形态'}）`,
-    key: `${source.key}-v${(blueprint.value.characters || []).filter(item => item.name.startsWith(source.name)).length}`,
-    threeViewUrls: {},
-    portraitUrl: '',
-    color: source.color
-  }
-  blueprint.value.characters.push(clone)
-  persistBlueprintMedia('characters', clone.key, { name: clone.name, role: clone.role })
-  ElMessage.success(`已复制「${source.name}」为新人物「${clone.name}」，编辑外貌后单独生成三视图`)
 }
 
 function openModal(kind, key = '') {

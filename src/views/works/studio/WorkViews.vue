@@ -59,7 +59,7 @@
   <div v-else-if="view === 'objects'" aria-label="物品信息">
     <div class="rel-head">
       <h3>关键物品</h3>
-      <span>让 AI 梳理章节里新增的道具与物品状态；三视图与人物一致，点击可放大翻页查看。</span>
+      <span>让 AI 梳理章节里新增的道具与物品状态；三视图与人物一致，点击可放大翻页查看。AI 生图每张消耗 50 积分（三视图共 150）。</span>
       <label v-if="imageStyles.length" class="style-pick">画风提示词组
         <select v-model.number="imageStyleId">
           <option :value="0">默认（系统提示词）</option>
