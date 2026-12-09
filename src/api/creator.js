@@ -163,8 +163,8 @@ export const deleteSeal = id => data(sealPath(id), { method: 'DELETE' })
 // AI 生成耗时可能超过默认 30s（大纲尤甚，需等待模型完整输出），单独放长到 120s。
 export const generate = (type, form) => data('/api/v1/content/ai/' + type, { method: 'POST', body: form, timeout: 120000 })
 // AI 生图走后端代理（与 App 同一链路）：服务端调方舟并转存 /profile，每张扣 50 积分；
-// 出图排队可能到分钟级，接收超时放长到 5 分钟。返回 {url, arkUrl, model, pointsCost}。
-export const generateImage = form => data('/api/v1/content/ai/generate-image', { method: 'POST', body: form, timeout: 300000 })
+// 后端等方舟最多 5 分钟，这里留 5.5 分钟，避免前端先断导致整张已计费结果丢失。返回 {url, arkUrl, model, pointsCost}。
+export const generateImage = form => data('/api/v1/content/ai/generate-image', { method: 'POST', body: form, timeout: 330000 })
 
 // ──── 后台生成队列：点一次提交，后端逐集跑完（关页/断网不影响，可续跑） ────
 // 与「按大纲生成各章」的区别：队列在后端执行并逐集落库，接口立即返回任务；

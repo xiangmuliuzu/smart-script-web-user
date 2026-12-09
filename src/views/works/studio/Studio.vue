@@ -11,6 +11,10 @@
       :class="{ 'has-subdir': hasSubdir }"
       :aria-busy="saving || creatingChapter"
     >
+      <div v-if="pendingMediaSync.length" class="media-sync-bar" role="status">
+        <span>{{ pendingMediaSync.length }} 条生成图资料没写进云端（图片已扣过积分，不会重复扣费）。</span>
+        <button class="btn sm" type="button" :disabled="retryingMedia" @click="retryMediaSync">{{ retryingMedia ? '正在重试…' : '重试写入' }}</button>
+      </div>
       <StudioSubdir
         v-if="hasSubdir"
         :chapters="chapters"
@@ -1242,11 +1246,43 @@ function openModal(payload) {
 }
 
 // 生成图/新人物卡写回远端 blueprint 会话，刷新与换端后仍能从服务器拿到；无会话时仅存本地。
+// 图片已经扣过积分，云端写入失败只重试写入，绝不提示「重新生成」——那等于让人再花一次 50 积分。
+const pendingMediaSync = ref([])
+const retryingMedia = ref(false)
+function dropPendingMedia(section, key) {
+  const index = pendingMediaSync.value.findIndex(row => row.section === section && row.key === key)
+  if (index >= 0) pendingMediaSync.value.splice(index, 1)
+}
 async function persistBlueprintMedia(section, key, fields) {
   const sessionId = blueprintSessionId.value
   if (!sessionId) return
-  try { await api.value.saveBlueprintMedia(sessionId, { [section]: { [key]: fields } }) }
-  catch { ElMessage.warning('图片已存本地，云端写入失败，刷新后可能丢失，请重新生成') }
+  const payload = { [section]: { [key]: fields } }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await api.value.saveBlueprintMedia(sessionId, payload)
+      dropPendingMedia(section, key)
+      return
+    } catch { /* 第一次失败静默重试，仍失败进待补队列 */ }
+  }
+  dropPendingMedia(section, key)
+  pendingMediaSync.value.push({ section, key, fields })
+  ElMessage.warning('图片已在本地并扣过积分，云端资料写入失败，可在页面提示条重试写入（不需要重新生图）')
+}
+async function retryMediaSync() {
+  const sessionId = blueprintSessionId.value
+  if (!sessionId || retryingMedia.value) {
+    if (!sessionId) ElMessage.warning('该作品还没有 AI 起稿会话，暂时无法写入云端资料')
+    return
+  }
+  retryingMedia.value = true
+  const failed = []
+  for (const row of pendingMediaSync.value) {
+    try { await api.value.saveBlueprintMedia(sessionId, { [row.section]: { [row.key]: row.fields } }) }
+    catch { failed.push(row) }
+  }
+  pendingMediaSync.value = failed
+  retryingMedia.value = false
+  ElMessage[failed.length ? 'warning' : 'success'](failed.length ? `仍有 ${failed.length} 条写入失败，可稍后再试` : '生成图已写入云端资料')
 }
 
 // AI 生图结果落回人物卡/物品卡：blueprint 是 computed，必须改 seed 才能生效并随会话保存。

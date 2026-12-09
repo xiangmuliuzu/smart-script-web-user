@@ -72,9 +72,9 @@
       <div v-for="item in blueprint.items" :key="item.key" class="item-card">
         <div class="item-art">
           <ThreeViewGlyph v-if="hasItemViews(item)" kind="item" :name="item.name" :icon="item.icon" :urls="itemViewUrls(item)" />
-          <button v-else class="art-gen" type="button" :disabled="Boolean(itemGen[item.key])" @click="genItem(item)">
+          <button v-else class="art-gen" type="button" :disabled="genBusy(genLockId('item', item.key))" @click="genItem(item)">
             <ItemGlyph :icon="item.icon" :name="item.name" />
-            <span>{{ itemGen[item.key] ? '正在生成 ' + itemProgress(item.key) : '按描述生成三视图' }}</span>
+            <span>{{ genBusy(genLockId('item', item.key)) ? '正在生成 ' + itemProgress(item.key) : '按描述生成三视图' }}</span>
           </button>
         </div>
         <div class="item-body">
@@ -86,7 +86,14 @@
           </div>
           <div class="card-foot">
             <button class="btn sm ghost" type="button" @click="emit('open-modal', { kind: 'item', key: item.key })">查看详细档案</button>
-            <button v-if="hasItemViews(item)" class="btn sm ghost" type="button" :disabled="Boolean(itemGen[item.key])" @click="genItem(item)">{{ itemGen[item.key] ? '生成中 ' + itemProgress(item.key) : '重新生成三视图' }}</button>
+            <template v-if="hasItemViews(item)">
+              <button class="btn sm ghost" type="button" :disabled="genBusy(genLockId('item', item.key))" @click="genItem(item)">{{ genBusy(genLockId('item', item.key)) ? '生成中 ' + itemProgress(item.key) : '重新生成三视图' }}</button>
+              <span class="redo-views">只重出
+                <button v-for="view in ITEM_VIEWS" :key="view.key" class="btn sm ghost" type="button"
+                        :disabled="genBusy(genLockId('item', item.key))"
+                        @click="genItem(item, [view.key])">{{ view.label }}</button>
+              </span>
+            </template>
           </div>
         </div>
       </div>
@@ -131,14 +138,14 @@
   </section>
 </template>
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import CharacterAvatar from '../../../components/blueprint/CharacterAvatar.vue'
 import ItemGlyph from '../../../components/blueprint/ItemGlyph.vue'
 import RelationBoard from '../../../components/blueprint/RelationBoard.vue'
 import ThreeViewGlyph from '../../../components/blueprint/ThreeViewGlyph.vue'
 import { minutesText } from '../../../utils/blueprint.js'
-import { ITEM_VIEWS, itemViewUrls, generateItemViews } from '../../../utils/assetImage.js'
+import { ITEM_VIEWS, itemViewUrls, genLockId, isAssetGenBusy, generateItemViews } from '../../../utils/assetImage.js'
 import { loadImageStyles } from '../../../utils/imageStyles.js'
 
 // 作品级四个只读视图（简介 / 人物 / 物品 / 大纲），工作台第三栏复用。
@@ -209,32 +216,46 @@ function saveOutlineAll() {
 }
 const itemIconText = icon => ({ tape: '▤', radio: '◇', note: '▧', key: '⚿', mask: '◈' })[icon] || '◇'
 const hasItemViews = item => ITEM_VIEWS.some(view => itemViewUrls(item)[view.key])
-const itemGen = reactive({})
 const itemViewState = reactive({})
 const imageStyles = ref([])
 const imageStyleId = ref(0)
-onMounted(async () => { imageStyles.value = await loadImageStyles() })
+// 与资料详情弹窗共用 assetImage 里的模块级互斥，两处按钮同时点也只扣一份钱。
+const busyTick = ref(0)
+const genBusy = id => (busyTick.value, isAssetGenBusy(id))
+const bumpBusy = () => { busyTick.value += 1 }
+onMounted(async () => {
+  window.addEventListener('asset-image-busy', bumpBusy)
+  imageStyles.value = await loadImageStyles()
+})
+onBeforeUnmount(() => window.removeEventListener('asset-image-busy', bumpBusy))
 const itemProgress = key => `${ITEM_VIEWS.filter(view => itemViewState[`${key}:${view.key}`] === 'done').length}/${ITEM_VIEWS.length}`
 
-async function genItem(item) {
-  if (itemGen[item.key]) return
-  itemGen[item.key] = true
-  for (const view of ITEM_VIEWS) itemViewState[`${item.key}:${view.key}`] = ''
+/** 把已计费的视角立刻写回物品卡：失败时不整组丢弃。 */
+function keepItemViews(item, urls) {
+  if (!urls || !Object.keys(urls).length) return
+  emit('images', { kind: 'item', key: item.key, patch: { threeViewUrls: { ...item.threeViewUrls, ...urls }, imageUrl: urls.front || item.imageUrl } })
+}
+
+async function genItem(item, only = null) {
+  const lockId = genLockId('item', item.key)
+  if (genBusy(lockId)) return
+  for (const view of ITEM_VIEWS) if (!only || only.includes(view.key)) itemViewState[`${item.key}:${view.key}`] = ''
   try {
     const urls = await generateItemViews(item, {
       style: props.blueprint.storyCore?.narrativeStyle || '',
       styleId: imageStyleId.value,
+      only,
       onProgress: (viewKey, state) => { itemViewState[`${item.key}:${viewKey}`] = state }
     })
-    emit('images', { kind: 'item', key: item.key, patch: { threeViewUrls: { ...item.threeViewUrls, ...urls }, imageUrl: urls.front } })
+    keepItemViews(item, urls)
   } catch (error) {
+    keepItemViews(item, error?.partialUrls)
     ElMessage.error(error?.message || '物品三视图生成失败，请稍后重试')
-  } finally {
-    itemGen[item.key] = false
   }
 }
 </script>
 <style scoped>
+.redo-views { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-3, #6b6455); }
 .style-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: inherit; }
 .style-pick select { padding: 4px 8px; border: 1px solid var(--line, #d8d3c8); border-radius: 8px; background: #fff; font: inherit; }
 </style>

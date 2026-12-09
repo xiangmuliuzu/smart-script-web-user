@@ -27,10 +27,16 @@
                 <ThreeViewGlyph :name="character.name" :color="character.color" :urls="character.threeViewUrls" />
                 <div class="tv-cap">人物三视图</div>
                 <div v-if="allowGen" class="gen-bar">
-                  <button class="btn sm" type="button" :disabled="Boolean(gen['c:' + character.key])" @click="genCharacterViews(character)">
-                    {{ gen['c:' + character.key] ? '生成中 ' + viewProgressLabel(character.key) : (hasViews(character) ? '重新生成三视图' : 'AI 生成三视图') }}
+                  <button class="btn sm" type="button" :disabled="genBusy(genLockId('character', character.key))" @click="genCharacterViews(character)">
+                    {{ genBusy(genLockId('character', character.key)) ? '生成中 ' + viewProgressLabel(character.key) : (hasViews(character) ? '重新生成三视图' : 'AI 生成三视图') }}
                   </button>
-                  <button class="btn sm ghost" type="button" :disabled="Boolean(gen['c:' + character.key])" @click="openGallery(character)">从图库选择</button>
+                  <span v-if="hasViews(character)" class="redo-views">
+                    只重出
+                    <button v-for="view in CHARACTER_VIEWS" :key="view.key" class="btn sm ghost" type="button"
+                            :disabled="genBusy(genLockId('character', character.key))"
+                            @click="genCharacterViews(character, [view.key])">{{ view.label }}</button>
+                  </span>
+                  <button class="btn sm ghost" type="button" :disabled="genBusy(genLockId('character', character.key))" @click="openGallery(character)">从图库选择</button>
                   <span v-if="gen['c:' + character.key + ':error']" class="gen-error">{{ gen['c:' + character.key + ':error'] }}</span>
                   <span v-if="gen['c:' + character.key + ':id:error']" class="gen-error">{{ gen['c:' + character.key + ':id:error'] }}</span>
                 </div>
@@ -50,7 +56,7 @@
                   />
                   <div class="tv-cap">证件照</div>
                 </div>
-                <p v-if="allowGen" class="gen-hint">三视图完成后会自动从正面图裁剪证件照；构图不满意可点「重新生成三视图」。</p>
+                <p v-if="allowGen" class="gen-hint">三视图完成后会自动从正面图裁剪证件照；某个视角构图不满意，点「只重出」对应视角即可（一张 50 积分，不必三张重画）。</p>
               </div>
               <div class="char-body">
                 <h4>{{ character.name }}</h4>
@@ -74,9 +80,15 @@
               <div class="item-art">
                 <ThreeViewGlyph kind="item" :name="item.name" :icon="item.icon" :urls="itemViewUrls(item)" />
                 <div v-if="allowGen" class="gen-bar">
-                  <button class="btn sm" type="button" :disabled="Boolean(gen['i:' + item.key])" @click="genItem(item)">
-                    {{ gen['i:' + item.key] ? '生成中 ' + viewProgressLabel(item.key, ITEM_VIEWS, 'item:') : (hasItemViews(item) ? '重新生成三视图' : 'AI 生成三视图') }}
+                  <button class="btn sm" type="button" :disabled="genBusy(genLockId('item', item.key))" @click="genItem(item)">
+                    {{ genBusy(genLockId('item', item.key)) ? '生成中 ' + viewProgressLabel(item.key, ITEM_VIEWS, 'item:') : (hasItemViews(item) ? '重新生成三视图' : 'AI 生成三视图') }}
                   </button>
+                  <span v-if="hasItemViews(item)" class="redo-views">
+                    只重出
+                    <button v-for="view in ITEM_VIEWS" :key="view.key" class="btn sm ghost" type="button"
+                            :disabled="genBusy(genLockId('item', item.key))"
+                            @click="genItem(item, [view.key])">{{ view.label }}</button>
+                  </span>
                   <span v-if="gen['i:' + item.key + ':error']" class="gen-error">{{ gen['i:' + item.key + ':error'] }}</span>
                 </div>
                 <div v-if="hasItemViews(item)" class="gen-bar">
@@ -218,7 +230,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import ThreeViewGlyph from './ThreeViewGlyph.vue'
-import { CHARACTER_VIEWS, ITEM_VIEWS, itemViewUrls, generateCharacterViews as runThreeViews, generateIdPhoto as runIdPhoto, generateItemViews as runItemViews } from '../../utils/assetImage.js'
+import { CHARACTER_VIEWS, ITEM_VIEWS, itemViewUrls, genLockId, isAssetGenBusy, generateCharacterViews as runThreeViews, generateIdPhoto as runIdPhoto, generateItemViews as runItemViews } from '../../utils/assetImage.js'
 import { listGalleryAssets } from '../../api/creator.js'
 import { loadImageStyles } from '../../utils/imageStyles.js'
 import { mediaUrl } from '../../utils/avatarUrl.js'
@@ -248,6 +260,21 @@ onMounted(async () => { imageStyles.value = await loadImageStyles() })
 
 const hasViews = character => CHARACTER_VIEWS.some(view => character.threeViewUrls?.[view.key])
 const hasItemViews = item => ITEM_VIEWS.some(view => itemViewUrls(item)[view.key])
+// 互斥状态在 assetImage 模块里，工作台物品区和弹窗共用一份，避免两处同时点出双份计费。
+const busyTick = ref(0)
+const genBusy = id => (busyTick.value, isAssetGenBusy(id))
+const bumpBusy = () => { busyTick.value += 1 }
+onMounted(() => window.addEventListener('asset-image-busy', bumpBusy))
+onBeforeUnmount(() => window.removeEventListener('asset-image-busy', bumpBusy))
+/** 已扣费的视角立刻入库，剩下的失败信息单独提示，不整组丢弃。 */
+function keepPartialViews(kind, entry, urls) {
+  if (!urls || !Object.keys(urls).length) return null
+  const threeViewUrls = { ...entry.threeViewUrls, ...urls }
+  emit('images', kind === 'character'
+    ? { kind, key: entry.key, patch: { threeViewUrls } }
+    : { kind, key: entry.key, patch: { threeViewUrls, imageUrl: urls.front || entry.imageUrl } })
+  return threeViewUrls
+}
 function viewProgressLabel(key, views = CHARACTER_VIEWS, prefix = '') {
   const done = views.filter(view => viewState[`${prefix}${key}:${view.key}`] === 'done').length
   return `${done}/${views.length}`
@@ -446,6 +473,7 @@ function regenerate() { emit('regenerate', instruction.value.trim()) }
 .head-left { display: flex; align-items: flex-start; gap: 12px; }
 .modal-back { flex: none; margin-top: 2px; }
 .gen-bar { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.redo-views { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-3); }
 .style-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 12px; border: 1px dashed var(--line, #d8d3c8); border-radius: 10px; background: var(--paper-2, #faf8f4); }
 .style-bar-label { font-weight: 600; }
 .style-select { padding: 6px 10px; border: 1px solid var(--line, #d8d3c8); border-radius: 8px; background: #fff; font: inherit; }

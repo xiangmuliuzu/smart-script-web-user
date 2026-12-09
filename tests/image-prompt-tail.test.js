@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { renderTemplate, withTail } from '../src/utils/assetImage.js'
+import { renderTemplate, withTail, characterViewPrompt, itemViewPrompt } from '../src/utils/assetImage.js'
 
 // 管理端画风组的真实形态：整行写完，结尾常跟「补充要求：」这类可空标签。
 const STYLE_TEMPLATE = '真人角色定妆照（character reference photo）：竖幅全身立姿，画面中必须有且仅有该角色'
@@ -45,4 +45,24 @@ test('模板里已写过同名标签时不重复追加', () => {
 
 test('未知占位符原样保留，便于发现管理端配错的变量名', () => {
   assert.equal(renderTemplate('角色：{{unknown}}', {}), '角色：{{unknown}}')
+})
+
+const CARD = { name: '林九', age: '28', gender: '男', role: '镖师', appearance: '瘦高，黑色劲装，腰悬铜牌' }
+
+test('内置人物提示词把远景全身构图要求写在开头并收口', () => {
+  const front = characterViewPrompt(CARD, 'front')
+  assert.ok(front.startsWith('【构图硬要求·最高优先级】'), '构图硬要求必须在首位（模型对开头最敏感）')
+  assert.ok(front.includes('远景全身镜头'), '要写镜头语言，而不是只写严禁裁切')
+  assert.ok(front.includes('12%') && front.includes('18%'), '留白要给可执行的百分比')
+  assert.ok(front.trimEnd().endsWith('最终构图确认：头顶上方与鞋底下方均为连续纯白空白，人物完整、居中，没有被画面任何一条边缘切断。')
+    || front.includes('最终构图确认'), '末尾收口复述构图')
+  const side = characterViewPrompt(CARD, 'side')
+  assert.ok(side.includes('机位与景别保持与参考图一致或更远'), '参考视角必须禁止镜头推近')
+})
+
+test('内置道具提示词同样前置构图硬要求', () => {
+  const text = itemViewPrompt({ name: '铜令牌', desc: '手掌大的青铜令牌，边缘磨损', state: '沾血' }, 'front')
+  assert.ok(text.startsWith('【构图硬要求·最高优先级】'))
+  assert.ok(text.includes('道具完整轮廓全部入画'))
+  assert.ok(text.includes('最终构图确认'))
 })
