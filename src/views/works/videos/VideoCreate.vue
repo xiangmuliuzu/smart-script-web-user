@@ -65,6 +65,23 @@
         <p>不使用剧本、分镜与人物资产，只按这段提示词生成一条独立成片；生成后同样可以提交审核、发布。</p>
       </header>
       <form class="confirm-sheet" novalidate @submit.prevent="submitPrompt">
+        <div class="confirm-row confirm-style">
+          <span class="confirm-key">风格模板 <small class="field-hint">点选套用，下面的提示词可以继续修改</small></span>
+          <div class="style-picks" role="group" aria-label="风格模板">
+            <button
+              v-for="item in styleTemplates"
+              :key="item.id"
+              type="button"
+              class="style-pick"
+              :aria-pressed="styleActive(item)"
+              :data-selected="styleActive(item)"
+              @click="applyStyleTemplate(item)"
+            >
+              <b>{{ item.name }}</b>
+              <small>{{ item.summary }}</small>
+            </button>
+          </div>
+        </div>
         <label class="confirm-row">
           <span class="confirm-key">创作提示词 <em aria-hidden="true">*</em></span>
           <textarea v-model="form.prompt" rows="6" maxlength="700" required placeholder="例如：雨夜的旧城街口，镜头缓慢推近一位撑伞的女子，霓虹倒映在积水里，色调偏冷。" aria-label="创作提示词" />
@@ -219,6 +236,23 @@
           <span class="confirm-key">简介</span>
           <textarea v-model="form.summary" rows="4" maxlength="500" placeholder="一句话介绍这条视频。" aria-label="简介" />
         </label>
+        <div class="confirm-row confirm-style">
+          <span class="confirm-key">风格模板 <small class="field-hint">点选套用，下面的生成提示词可以继续修改</small></span>
+          <div class="style-picks" role="group" aria-label="风格模板">
+            <button
+              v-for="item in styleTemplates"
+              :key="item.id"
+              type="button"
+              class="style-pick"
+              :aria-pressed="styleActive(item)"
+              :data-selected="styleActive(item)"
+              @click="applyStyleTemplate(item)"
+            >
+              <b>{{ item.name }}</b>
+              <small>{{ item.summary }}</small>
+            </button>
+          </div>
+        </div>
         <label class="confirm-row">
           <span class="confirm-key">生成提示词</span>
           <textarea v-model="form.prompt" rows="4" maxlength="700" placeholder="按这一镜的画面、动作、运镜写；留空则用分镜原文自动生成。" aria-label="生成提示词" />
@@ -229,10 +263,16 @@
             <p v-if="charactersPending" class="confirm-note">正在加载作品人物…</p>
             <p v-else-if="!characters.length" class="confirm-note">这部作品还没有人物资产，可先在工作台的「资产信息」里补充。</p>
             <div v-else class="cast-picks" role="group" aria-label="出镜人物">
-              <label v-for="character in characters" :key="character.characterId" class="cast-pick-row">
+              <label v-for="character in characters" :key="character.characterId" class="cast-pick-row" :data-checked="form.characterIds.includes(character.characterId)">
                 <input v-model="form.characterIds" type="checkbox" :value="character.characterId" :disabled="submitting" />
-                <span class="cast-name">{{ character.name }}</span>
-                <small>{{ character.alias || roleLabel(character.roleType) }}</small>
+                <span class="cast-avatar" aria-hidden="true">
+                  <img v-if="characterAvatar(character)" :src="characterAvatar(character)" :alt="character.name" loading="lazy" @error="dropAvatar(character)" />
+                  <template v-else>{{ (character.name || '?').slice(0, 1) }}</template>
+                </span>
+                <span class="cast-copy">
+                  <span class="cast-name">{{ character.name }}</span>
+                  <small>{{ character.alias || roleLabel(character.roleType) }}</small>
+                </span>
               </label>
             </div>
             <button v-if="characters.length" type="button" class="btn sm ghost cast-pick-all" :disabled="submitting" @click="toggleAllCast">{{ form.characterIds.length === characters.length ? '取消全选' : '全选' }}</button>
@@ -289,6 +329,8 @@ import { usePortal } from '../../../utils/portal.js'
 import { friendlyErrorMessage } from '../../../utils/friendly-error.js'
 import { dateText, words } from '../../../utils/creator.js'
 import { documentText } from '../../../utils/document.js'
+import { videoStyleTemplates as builtinVideoStyleTemplates } from '../../../utils/video.js'
+import { avatarUrl } from '../../../utils/avatarUrl.js'
 import LoadState from '../../../components/LoadState.vue'
 
 const { api, canCreate, handleError } = usePortal()
@@ -341,6 +383,25 @@ const characters = ref([])
 const charactersPending = ref(false)
 const roleLabels = { lead: '主角', supporting: '配角', guest: '客串' }
 const roleLabel = role => roleLabels[role] || '角色'
+const avatarFailed = reactive({})
+const characterAvatar = character => (avatarFailed[character.characterId] ? '' : avatarUrl(character.avatarUrl))
+function dropAvatar(character) { avatarFailed[character.characterId] = true }
+const styleTemplates = ref(builtinVideoStyleTemplates.map(item => ({ ...item })))
+async function loadStyleTemplates() {
+  try {
+    const rows = (await api.value.listVideoStyleTemplates())
+      .map(row => ({ id: String(row.templateId ?? row.templateName), name: row.templateName, summary: row.summary || '', prompt: row.prompt || '' }))
+      .filter(row => row.name && row.prompt)
+    if (rows.length) styleTemplates.value = rows
+  } catch { /* 接口不可用时保留内置模板 */ }
+}
+const styleActive = item => form.prompt.includes(item.prompt)
+function applyStyleTemplate(item) {
+  const current = form.prompt.trim()
+  const onlyStyle = !current || styleTemplates.value.some(row => row.prompt === current)
+  if (onlyStyle) form.prompt = item.prompt
+  else if (!current.includes(item.prompt)) form.prompt = `${item.prompt}\n${current}`.slice(0, 700)
+}
 function toggleAllCast() {
   form.characterIds = form.characterIds.length === characters.value.length ? [] : characters.value.map(item => item.characterId)
 }
@@ -560,7 +621,7 @@ async function resumeFromQuery() {
   }
   await (mode.value === 'ai' ? loadStoryboards() : loadChapters())
 }
-onMounted(async () => { await load(); loadModels(); await resumeFromQuery() })
+onMounted(async () => { loadStyleTemplates(); await load(); loadModels(); await resumeFromQuery() })
 </script>
 
 <style scoped>
@@ -619,9 +680,9 @@ onMounted(async () => { await load(); loadModels(); await resumeFromQuery() })
 .confirm-row { display: grid; gap: 6px; }
 .confirm-key { font-size: 12.5px; color: var(--ink-2); }
 .confirm-key em { color: var(--cinnabar); font-style: normal; }
-.confirm-row input, .confirm-row select, .confirm-row textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 6px; background: #fff; font: inherit; font-size: 14px; }
+.confirm-row input:not([type='checkbox']):not([type='radio']), .confirm-row select, .confirm-row textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 6px; background: #fff; font: inherit; font-size: 14px; }
 .confirm-row select { height: 36px; padding-block: 0; }
-.confirm-row input:focus-visible, .confirm-row select:focus-visible, .confirm-row textarea:focus-visible { outline: 2px solid var(--indigo-dim); outline-offset: 1px; }
+.confirm-row input:not([type='checkbox']):not([type='radio']):focus-visible, .confirm-row select:focus-visible, .confirm-row textarea:focus-visible { outline: 2px solid var(--indigo-dim); outline-offset: 1px; }
 .field-hint { font-size: 12px; color: var(--ink-3); }
 .confirm-note { margin: 0; padding: 8px 10px; border: 1px dashed var(--rule); border-radius: 6px; color: var(--ink-3); font-size: 13px; }
 .model-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -650,12 +711,23 @@ onMounted(async () => { await load(); loadModels(); await resumeFromQuery() })
 }
 
 /* 确认页：生成提示词与出镜人物 */
+.confirm-style .style-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; }
+.style-pick { display: flex; flex-direction: column; gap: 3px; padding: 9px 11px; border: 1px solid var(--rule); border-radius: 9px; background: var(--paper-2); text-align: left; }
+.style-pick:hover { border-color: #9ab1c1; }
+.style-pick:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.style-pick[data-selected="true"] { border-color: var(--indigo); background: var(--indigo-wash); box-shadow: inset 3px 0 0 var(--indigo); }
+.style-pick b { font-family: var(--serif); font-size: 14px; }
+.style-pick small { color: var(--ink-3); font-size: 11.5px; line-height: 1.5; }
 .confirm-cast .cast-pick { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.cast-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px; }
+.cast-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
 .cast-pick-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; font-size: 13px; cursor: pointer; }
 .cast-pick-row:hover { border-color: var(--rule-2); }
+.cast-pick-row[data-checked="true"] { border-color: var(--indigo); background: var(--indigo-wash); }
 .cast-pick-row input { flex: none; }
+.cast-avatar { display: grid; place-items: center; width: 36px; height: 36px; flex: none; overflow: hidden; border-radius: 50%; background: #e9eef1; color: var(--ink-2); font-family: var(--serif); font-size: 14px; }
+.cast-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cast-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .cast-name { color: var(--ink); }
-.cast-pick-row small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); font-size: 11.5px; }
+.cast-copy small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); font-size: 11.5px; }
 .cast-pick-all { align-self: flex-start; }
 </style>

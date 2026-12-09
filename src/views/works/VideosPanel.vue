@@ -115,7 +115,10 @@ onMounted(load)
 .videos-page .filter-page-head { --header-tools-width: 560px; }
 .videos-page .head-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; min-width: 0; container-type: inline-size; --filter-side-space: 130px; }
 .videos-page .head-actions > .btn { white-space: nowrap; }
-.video-filter-form { display: grid; gap: 8px; width: 400px; max-width: 100%; margin: 0; }
+.videos-page .head-actions :deep(.rights-filters.rights-filters) { flex: 1 1 auto; }
+.videos-page .head-actions :deep(.filter-reveal.filter-reveal) { flex: 1 1 auto; width: 100%; }
+.videos-page .head-actions :deep(.filter-fields.filter-fields) { width: 100%; max-width: 100%; box-sizing: border-box; }
+.video-filter-form { display: grid; gap: 8px; width: 100%; max-width: 400px; min-width: 0; margin: 0 0 0 auto; }
 .video-filter-options { display: grid; grid-template-columns: minmax(0, 120px) auto; justify-content: end; align-items: center; gap: 8px; }
 .video-filter-form .field { min-width: 0; }
 .video-filter-form .field > :is(input, select) { height: 32px; margin: 0; padding-inline: 8px; }

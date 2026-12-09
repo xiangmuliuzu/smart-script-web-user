@@ -10,10 +10,13 @@ export function avatarUrl(raw, apiBase = import.meta.env?.VITE_APP_BASE_API || '
     return ''
   }
   const start = resource.search(/\/profile\/(?:upload|avatar|contract)\//)
+  const root = apiBase.replace(/\/+$/, '').replace(/\/api\/v1$/, '')
+  // 预置头像等接口型图片是后端绝对路径 /api/v1/...，直连浏览器会命中前端路由，需改走 API 前缀。
+  const apiIndex = resource.indexOf('/api/v1/')
+  if (start < 0 && apiIndex >= 0) return root + resource.slice(apiIndex)
   if (start < 0) return value
   resource = resource.slice(start)
   if (resource.includes('\\') || resource.split('/').some(part => part === '.' || part === '..')) return ''
-  const root = apiBase.replace(/\/+$/, '').replace(/\/api\/v1$/, '')
   return root + encodeMediaPath(resource)
 }
 

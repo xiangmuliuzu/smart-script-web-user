@@ -541,6 +541,8 @@ export const listVideoCollections = async params => asList(await data(videoColle
 export const getVideoCollection = workId => data(videoCollectionBase + '/' + encodeURIComponent(workId))
 export const getVideoStats = () => data(videoBase + '/stats')
 export const listVideoModels = async () => asList(await data(videoBase + '/models'))
+// 视频风格模板：管理端维护的启用项；调用失败时由页面回落内置模板。
+export const listVideoStyleTemplates = async () => asList(await data(videoBase + '/style-templates'))
 // AI 生成记录：按剧本返回每次生成的模型、时长与结果（失败原因一并给出）
 export const listVideoRecords = async workId => asList(await data(videoBase + '/records' + qs({ workId })))
 export const createVideo = form => data(videoBase, { method: 'POST', body: { storyboardId: form.storyboardId, title: form.title, summary: form.summary, prompt: form.prompt, characterIds: form.characterIds, model: form.model } })
