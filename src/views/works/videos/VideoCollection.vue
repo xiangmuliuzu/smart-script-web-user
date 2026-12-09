@@ -3,7 +3,7 @@
     <div class="detail-top">
       <button type="button" class="back" @click="goCollections">← 视频合集</button>
       <div v-if="work" class="head-actions">
-        <NewVideoMenu side :work-id="work.workId" :can-create="canCreate" />
+        <NewVideoMenu :work-id="work.workId" :can-create="canCreate" />
       </div>
     </div>
 
@@ -163,7 +163,7 @@
             <div v-else-if="characters.length" class="character-grid side-characters">
               <article v-for="character in characters" :key="character.characterId" class="character-card">
                 <span class="character-avatar" aria-hidden="true">
-                  <img v-if="character.avatarUrl" :src="avatarUrl(character.avatarUrl)" alt="" />
+                  <img v-if="character.avatarUrl && !avatarBroken[character.characterId]" :src="avatarUrl(character.avatarUrl)" alt="" @error="avatarBroken[character.characterId] = true" />
                   <template v-else>{{ character.name?.slice(0, 1) || '?' }}</template>
                 </span>
                 <div class="character-copy">
@@ -182,7 +182,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { usePortal } from '../../../utils/portal.js'
@@ -207,6 +207,7 @@ const assetsPending = ref(true)
 const pending = ref(true)
 const error = ref('')
 const collapsed = ref({ storyboards: true, props: true, records: true })
+const avatarBroken = reactive({})
 const visibleVideos = computed(() => videos.value.filter(video => video.generationStatus !== 'failed'))
 const deletingId = ref(null)
 function canDelete(video) { return !['reviewing', 'published'].includes(video.status) }

@@ -38,7 +38,7 @@
                 <span class="reg-key">故事灵感 <em aria-hidden="true">*</em></span>
                 <textarea v-model="setup.idea" rows="4" maxlength="2000" required placeholder="一句话讲清人物、冲突与悬念，例如：一位深夜电台主播在听众留言里听到了十年前的自己。" aria-label="故事灵感" :disabled="formLocked" />
               </label>
-              <label class="reg-row">
+              <div class="reg-row">
                 <span class="reg-key">题材</span>
                 <div class="reg-inline genre-field">
                   <el-select
@@ -56,7 +56,7 @@
                   </el-select>
                   <span class="reg-hint">可下拉选择，也可自行输入（最多 20 字）</span>
                 </div>
-              </label>
+              </div>
               <label class="reg-row">
                 <span class="reg-key">计划集数</span>
                 <div class="reg-inline">
@@ -384,6 +384,32 @@ onBeforeUnmount(() => {
 <style scoped>
 .skill-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .genre-field :deep(.el-select) { width: 100%; }
+/* studio.css 的 .reg-row input 规则会命中 el-select 内部输入框，覆盖掉已选值；这里复位。 */
+.genre-field :deep(.el-select__wrapper) {
+  min-height: 43px;
+  padding: 0 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: none;
+  font-size: 13px;
+}
+.genre-field :deep(.el-select__wrapper.is-focused) {
+  border-color: var(--indigo-dim);
+  box-shadow: 0 0 0 3px var(--indigo-wash);
+}
+.genre-field :deep(.el-select__wrapper input) {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 13px;
+  color: var(--ink);
+}
+.genre-field :deep(.el-select__placeholder) { color: var(--ink-3); }
+.genre-field :deep(.el-select__placeholder.is-transparent) { color: var(--ink-3); }
 .skill-pick select { flex: 1 1 160px; min-width: 0; }
 .skill-pick button.skill-view { flex: 0 0 auto; padding: 0 12px; height: 34px; border: 1px solid #c9d3e0; border-radius: 6px; background: #fff; color: #2c5c8f; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .skill-pick button.skill-view:hover:not(:disabled) { border-color: #2c5c8f; background: #f4f8fd; }
