@@ -47,7 +47,7 @@
           <aside class="work-modal-info"><div class="modal-cover" :class="{ photo:hasCover(activeWork) }"><img v-if="hasCover(activeWork)" class="cover-image" :src="cover(activeWork)" :alt="title(activeWork) + '封面'" @error="markCoverFailed(activeWork)" /><span>{{ genre(activeWork) }}</span><b>{{ title(activeWork) }}</b></div><h3>作品简介</h3><p>{{ summary(activeWork) || '作者暂未填写作品简介。' }}</p><dl><div><dt>作者</dt><dd>{{ author(activeWork) }}</dd></div><div v-if="heat(activeWork)"><dt>热度</dt><dd>{{ heat(activeWork) }}</dd></div></dl><button class="modal-create" @click="startCreate">我也要创作 <b>↗</b></button></aside>
           <div class="work-modal-reading"><div class="reading-head"><div><small>免费试读</small><h3>{{ selectedChapter ? (selectedChapter.chapterTitle || selectedChapter.title || '章节预览') : '章节目录' }}</h3></div><span v-if="previewChapters.length">可读 {{ previewChapters.length }} 章</span></div>
             <div v-if="previewLoading" class="modal-state">正在加载作品与试读内容…</div><div v-else-if="previewError" class="modal-state error">{{ previewError }}</div>
-            <template v-else><div v-if="previewChapters.length" class="chapter-preview-layout"><nav class="chapter-list" aria-label="可试读章节"><button v-for="(chapter,index) in previewChapters" :key="chapter.chapterId || index" :class="{ selected: selectedChapter?.chapterId === chapter.chapterId }" @click="readChapter(chapter)">{{ chapter.chapterTitle || `第 ${index+1} 章` }}<span>阅读 ›</span></button></nav><article class="chapter-content"><div v-if="chapterLoading" class="modal-state">正在打开章节…</div><template v-else-if="chapterContent"><h4>{{ selectedChapter?.chapterTitle || '章节内容' }}</h4><p>{{ chapterContent }}</p><div class="preview-limit">以上为平台允许的试读内容</div></template><div v-else class="modal-state">选择左侧章节开始试读</div></article></div><div v-else class="modal-state">该作品暂未开放章节试读，可查看作品简介。</div></template>
+            <template v-else><div v-if="previewChapters.length" class="chapter-preview-layout"><nav class="chapter-list" aria-label="可试读章节"><button v-for="(chapter,index) in previewChapters" :key="chapter.chapterId || index" :class="{ selected: selectedChapter?.chapterId === chapter.chapterId }" @click="readChapter(chapter)">{{ chapter.chapterTitle || `第 ${index+1} 章` }}<span>阅读 ›</span></button></nav><article ref="chapterBox" class="chapter-content" @scroll="onChapterScroll"><div v-if="chapterLoading" class="modal-state">正在打开章节…</div><template v-else-if="chapterContent"><h4>{{ selectedChapter?.chapterTitle || '章节内容' }}</h4><p>{{ chapterContent }}</p><div class="preview-limit">以上为平台允许的试读内容</div></template><div v-else class="modal-state">选择左侧章节开始试读</div></article></div><div v-else class="modal-state">该作品暂未开放章节试读，可查看作品简介。</div></template>
           </div>
         </div>
       </section>
@@ -56,12 +56,13 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { request } from '../auth.js'
 import { asList } from '../utils/creator.js'
 import { mediaUrl } from '../utils/avatarUrl.js'
+import { applyScrollRatio, loadLastChapter, loadReadPosition, saveLastChapter, saveReadPosition, scrollRatioOf } from '../utils/readPosition.js'
 
 const router = useRouter()
 const landing = ref(null)
@@ -96,6 +97,27 @@ const coverKey = item => String(item?.workId ?? item?.id ?? item?.workName ?? it
 const hasCover = item => Boolean(cover(item)) && !failedCovers.value[coverKey(item)]
 function markCoverFailed(item) { failedCovers.value[coverKey(item)] = true }
 
+/* 阅读位置记忆（与 App 同口径）：按作品记住最后章节、按章节记住滚动比例，
+   再次打开预览时续读上次章节并回到上次位置，而不是每次从第一章顶部重读。 */
+const chapterBox = ref(null)
+let chapterPosSaveAt = 0
+function saveChapterPosition(chapter = selectedChapter.value, force = false) {
+  if (!chapter?.chapterId) return
+  const now = Date.now()
+  if (!force && now - chapterPosSaveAt < 150) return
+  chapterPosSaveAt = now
+  saveReadPosition(chapter.chapterId, scrollRatioOf(chapterBox.value))
+}
+function onChapterScroll() { saveChapterPosition() }
+function restoreChapterPosition(chapter) {
+  if (!chapter?.chapterId) return
+  nextTick(() => {
+    const apply = () => applyScrollRatio(chapterBox.value, loadReadPosition(chapter.chapterId))
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(apply)
+    else apply()
+  })
+}
+
 async function loadRankings() {
   loading.value = true; error.value = ''
   try {
@@ -116,21 +138,31 @@ async function openWork(work) {
     ])
     activeWork.value = { ...work, ...(detailResponse?.data ?? detailResponse) }
     previewChapters.value = asList((previewResponse?.data ?? previewResponse)?.previewChapters)
-    if (previewChapters.value.length) await readChapter(previewChapters.value[0])
+    if (previewChapters.value.length) {
+      const lastId = loadLastChapter(id)
+      const resume = previewChapters.value.find(chapter => String(chapter.chapterId) === lastId) || previewChapters.value[0]
+      await readChapter(resume)
+    }
   } catch (failure) { previewError.value = failure.message || '作品预览暂时不可用' }
   finally { previewLoading.value = false }
 }
 async function readChapter(chapter) {
+  saveChapterPosition(selectedChapter.value, true)
   if (!chapter?.chapterId) { selectedChapter.value = chapter; chapterContent.value = chapter?.content || ''; return }
+  const workId = activeWork.value?.workId || activeWork.value?.id
+  if (workId != null) saveLastChapter(workId, chapter.chapterId)
   selectedChapter.value = chapter; chapterLoading.value = true; chapterContent.value = ''
   try {
     const response = await request(`/api/v1/content/chapters/${encodeURIComponent(chapter.chapterId)}`, { authenticated:false })
     const detail = response?.data ?? response
     chapterContent.value = detail?.formattedContent || detail?.content || '该章节暂时没有可展示的试读内容。'
   } catch (failure) { chapterContent.value = failure.message || '该章节暂时无法试读' }
-  finally { chapterLoading.value = false }
+  finally {
+    chapterLoading.value = false
+    if (selectedChapter.value?.chapterId === chapter.chapterId && chapterContent.value) restoreChapterPosition(chapter)
+  }
 }
-function closeWork() { activeWork.value = null; selectedChapter.value = null; chapterContent.value = ''; previewChapters.value = [] }
+function closeWork() { saveChapterPosition(selectedChapter.value, true); activeWork.value = null; selectedChapter.value = null; chapterContent.value = ''; previewChapters.value = [] }
 // 首页右上角账号入口：未登录进登录页，已登录直接回创作台。
 function goAccount() { return router.push(loggedIn.value ? '/works' : '/login') }
 function startCreate() { return goProtected('/works/create/ai', 'AI 创作') }
