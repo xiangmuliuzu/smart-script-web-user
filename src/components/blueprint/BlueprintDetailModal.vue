@@ -227,7 +227,7 @@
   </Teleport>
 </template>
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import ThreeViewGlyph from './ThreeViewGlyph.vue'
 import { CHARACTER_VIEWS, ITEM_VIEWS, itemViewUrls, genLockId, isAssetGenBusy, generateCharacterViews as runThreeViews, generateIdPhoto as runIdPhoto, generateItemViews as runItemViews } from '../../utils/assetImage.js'
