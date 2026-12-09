@@ -53,9 +53,9 @@ import AgreementDialog from './AgreementDialog.vue'
 const props = defineProps({
   // reset=忘记密码；register=注册个人账号
   mode: { type: String, default: 'reset' },
-  // 注册成功后的引导文案（由调用方按门户定制）
+  // 注册成功后由登录页直接落库会话并跳转，不停留在成功页；此文案仅作兜底。
   registerTitle: { type: String, default: '账号已创建' },
-  registerDesc: { type: String, default: '请使用新账号登录。' }
+  registerDesc: { type: String, default: '账号已创建，正在进入个人中心。' }
 })
 const emit = defineEmits(['back', 'switch', 'registered'])
 
@@ -167,11 +167,11 @@ async function submit() {
     if (props.mode === 'register') {
       const result = await register({ phone, code, password: form.password })
       if (typeof result?.token !== 'string' || !result.token) throw new Error('注册响应缺少会话，请稍后重试')
-      success.value = true
       form.code = ''
       form.password = ''
       form.confirm = ''
       stopCountdown()
+      // 不停留在「账号已创建」成功页：交给登录页落库并直接进入工作台。
       emit('registered', result)
     } else {
       await resetPassword({ phone, code, newPassword: form.password })

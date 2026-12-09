@@ -51,9 +51,9 @@
             <AccountPanel
               v-else
               :mode="mode"
-              register-desc="账号已创建。请使用新账号登录；完成实名认证后即可使用创作功能。"
               @back="mode = 'login'"
               @switch="mode = $event"
+              @registered="onRegistered"
             />
           </template>
         </div>
@@ -66,7 +66,7 @@ import { computed, reactive, ref, onMounted } from 'vue'
 import creatorIllustration from '../assets/images/login-creator-v2.webp'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Back, User, Lock, Right } from '@element-plus/icons-vue'
-import { getCaptcha, login, safeRedirect } from '../auth.js'
+import { assertUser, getCaptcha, login, safeRedirect } from '../auth.js'
 import { portal, portalSwitch, portalSwitchHref } from '../portal.js'
 import AccountPanel from '../components/AccountPanel.vue'
 import QrLoginPanel from '../components/QrLoginPanel.vue'
@@ -83,7 +83,7 @@ const mode = ref('login')
 const heading = computed(() => (mode.value === 'register' ? '注册个人账号' : mode.value === 'reset' ? '找回密码' : '登录创作者中心'))
 const subheading = computed(() =>
   mode.value === 'register'
-    ? '用手机号或邮箱注册剧云策账号，注册后登录完成实名认证即可创作。'
+    ? '用手机号或邮箱注册剧云策账号，注册后直接进入创作者中心，完成实名认证即可创作。'
     : mode.value === 'reset'
       ? '通过绑定手机号或邮箱接收验证码，重置登录密码。'
       : '用手机号、邮箱或账号登录，管理你的作品、版权与收益。'
@@ -111,6 +111,18 @@ const captchaReady = ref(false)
 const captchaImage = ref('')
 const error = ref('')
 const rules = { username: [{ validator: (rule, value, callback) => callback(value?.trim() ? undefined : new Error('请输入用户名、手机号或邮箱')), trigger: 'blur' }], password: [{ required: true, message: '请输入密码', trigger: 'blur' }] }
+// 注册接口直接返回 App 域会话，注册成功后按登录同等规则落库并进入工作台，无需再手动登录。
+async function onRegistered(result) {
+  try {
+    assertUser(result.user)
+    if (typeof result.token !== 'string' || !result.token) throw new Error('登录失败，请稍后重试')
+    localStorage.setItem(portal.tokenKey, result.token)
+    await router.replace(safeRedirect(route.query.redirect))
+  } catch (failure) {
+    error.value = failure.message || '注册成功但自动登录失败，请使用新账号手动登录'
+    mode.value = 'login'
+  }
+}
 async function refreshCaptcha() {
   if (captchaLoading.value) return
   captchaLoading.value = true

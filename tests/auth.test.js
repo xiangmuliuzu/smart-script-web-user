@@ -137,7 +137,7 @@ test('registration submits the live agreement versions and never stores a sessio
   const result = await register({ phone: '13500000000', code: '123456', password: 'test-only-secret1' })
   assert.equal(result.token, 'issued')
   assert.deepEqual(calls, ['/dev-api/api/v1/auth/agreements', '/dev-api/api/v1/auth/register'])
-  // 注册流程不得把令牌写进本地：新账号需自行登录。
+  // auth.register 本身不落库：登录页 onRegistered 在注册成功后统一落库并自动登录。
   assert.equal(getToken(), 'previous')
 })
 
