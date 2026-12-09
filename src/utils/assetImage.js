@@ -75,13 +75,27 @@ function templateOf(key, styleId = 0) {
   const text = (sid ? templateBuckets.get(sid)?.get(key) : '') || templateBuckets.get(0)?.get(key)
   return text && text.trim() ? text : ''
 }
-/** 渲染 {{name}} 占位符；替换后清掉因空值而只剩标签（以冒号结尾）的空行，与内置拼接产物一致。 */
-function renderTemplate(text, vars) {
+// 替换后整段只剩「标签：」时删掉该段：画风模板常被写成整行且以「补充要求：{{notes}}」结尾，
+// 留空时既不能吃掉整行正文，也不该留下没有内容的残标签。
+const BARE_LABEL = /^[^：:]*[：:]\s*$/
+function dropBareLabels(line) {
+  return line.split(/(?<=[。；;])/).filter(part => !BARE_LABEL.test(part.trim())).join('')
+}
+/** 渲染 {{name}} 占位符；未知占位符原样保留，正文行全部保留（画风/补充由 withTail 追加）。 */
+export function renderTemplate(text, vars) {
   return text
     .replace(/\{\{\s*(\w+)\s*\}\}/g, (match, name) => (name in vars ? str(vars[name]) : match))
     .split('\n')
-    .filter(line => line.trim() && !/[：:]\s*$/.test(line))
+    .map(dropBareLabels)
+    .filter(line => line.trim())
     .join('\n')
+}
+/** 画风与补充要求固定追加到提示词末尾；模板里若已写过同名标签则不重复追加。 */
+export function withTail(text, style, notes) {
+  const tail = []
+  if (str(style) && !text.includes('整体画风')) tail.push(`整体画风：${str(style)}`)
+  if (str(notes) && !text.includes('补充要求')) tail.push(`补充要求：${str(notes)}`)
+  return [text, ...tail].filter(line => line.trim()).join('\n')
 }
 function characterVars(character, view, meta, style, notes) {
   const identity = [str(character.age), str(character.gender)].filter(Boolean).join('/')
@@ -116,7 +130,10 @@ export function characterViewPrompt(character, view, { style = '', notes = '', s
   const meta = CHARACTER_VIEWS.find(item => item.key === view)
   if (!meta) throw new Error(`未知视角：${view}`)
   const remote = templateOf(view === 'front' ? 'ai.image.character_front' : 'ai.image.character_ref', styleId)
-  if (remote) return renderTemplate(remote, characterVars(character, view, meta, style, notes))
+  if (remote) {
+    const rendered = renderTemplate(remote, characterVars(character, view, meta, style, notes))
+    if (rendered.trim()) return withTail(rendered, style, notes)
+  }
   const identity = [str(character.age), str(character.gender)].filter(Boolean).join('/')
   const withRef = view !== 'front'
   return [
@@ -141,7 +158,10 @@ export function itemViewPrompt(item, view, { style = '', notes = '', styleId = 0
   const meta = ITEM_VIEWS.find(item2 => item2.key === view)
   if (!meta) throw new Error(`未知视角：${view}`)
   const remote = templateOf(view === 'front' ? 'ai.image.item_front' : 'ai.image.item_ref', styleId)
-  if (remote) return renderTemplate(remote, itemVars(item, view, meta, style, notes))
+  if (remote) {
+    const rendered = renderTemplate(remote, itemVars(item, view, meta, style, notes))
+    if (rendered.trim()) return withTail(rendered, style, notes)
+  }
   const withRef = view !== 'front'
   return [
     `道具设定图（prop sheet）：画面中只有这一个道具的这一个角度——${ITEM_VIEW_CAPTION[view]}，不得并排画多个角度。`,
@@ -333,9 +353,10 @@ export async function generateItemViews(item, { style = '', notes = '', styleId 
 export async function generateWorkCover(work, { style = '', notes = '' } = {}) {
   await ensureImageTemplates()
   const remote = templateOf('ai.image.cover')
-  const prompt = remote
+  const rendered = remote
     ? renderTemplate(remote, { title: str(work.title) || '未命名作品', summary: str(work.summary), genre: str(work.genre), style, notes })
-    : [
+    : ''
+  const prompt = rendered.trim() ? withTail(rendered, style, notes) : [
     '书籍封面插画（book cover illustration）：竖幅 3:4 构图，画面留有上方与下方的呼吸空间，适合叠加书名排版。',
     `书名：${str(work.title) || '未命名作品'}`,
     str(work.summary) && `故事简介：${work.summary}`,

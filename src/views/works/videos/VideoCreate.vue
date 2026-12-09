@@ -6,7 +6,7 @@
       <button v-if="mode === 'ai' && createMode" type="button" class="btn quiet sm" @click="resetCreateMode">换一种创作方式</button>
     </header>
 
-    <ol v-if="steps.length" class="video-steps" :style="{ '--step-count': steps.length }" :aria-label="mode === 'upload' ? '上传步骤' : '生成步骤'">
+    <ol v-if="steps.length && createMode !== 'prompt'" class="video-steps" :style="{ '--step-count': steps.length }" :aria-label="mode === 'upload' ? '上传步骤' : '生成步骤'">
       <li v-for="(item, index) in steps" :key="item.key" :data-state="stepState(index + 1)" :aria-current="step === index + 1 ? 'step' : null">
         <span class="step-no" aria-hidden="true">{{ step > index + 1 ? '✓' : index + 1 }}</span>
         <span class="step-copy"><b>{{ item.label }}</b><small>{{ item.note }}</small></span>
@@ -59,78 +59,69 @@
       </template>
     </section>
 
-    <section v-else-if="step === 1 && createMode === 'prompt'" class="create-step" aria-label="写创作提示词">
-      <header class="step-head">
-        <h1>写提示词</h1>
-        <p>不使用剧本、分镜与人物资产，只按这段提示词生成一条独立成片；生成后同样可以提交审核、发布。</p>
+    <section v-else-if="step === 1 && createMode === 'prompt'" class="prompt-studio" aria-label="提示词制作视频">
+      <header class="prompt-intro">
+        <span class="prompt-eyebrow">AI VIDEO STUDIO <span> / </span> 自由创作</span>
+        <h1>你的想象，<span>从这里变成画面。</span></h1>
+        <p>用一段文字描述脑海中的场景，生成属于你的独立视频。</p>
       </header>
-      <form class="confirm-sheet" novalidate @submit.prevent="submitPrompt">
-        <div class="confirm-row confirm-style">
-          <span class="confirm-key">风格模板 <small class="field-hint">点选套用，下面的提示词可以继续修改</small></span>
-          <div class="style-picks" role="group" aria-label="风格模板">
-            <button
-              v-for="item in styleTemplates"
-              :key="item.id"
-              type="button"
-              class="style-pick"
-              :aria-pressed="styleActive(item)"
-              :data-selected="styleActive(item)"
-              @click="applyStyleTemplate(item)"
-            >
-              <b>{{ item.name }}</b>
-              <small>{{ item.summary }}</small>
-            </button>
-          </div>
+      <form class="prompt-composer" novalidate @submit.prevent="submitPrompt">
+        <div class="composer-heading">
+          <div><span class="composer-icon" aria-hidden="true">✦</span><b>描述你的画面</b></div>
+          <span class="composer-type">文字生成视频</span>
         </div>
-        <label class="confirm-row">
-          <span class="confirm-key">创作提示词 <em aria-hidden="true">*</em></span>
-          <textarea v-model="form.prompt" rows="6" maxlength="700" required placeholder="例如：雨夜的旧城街口，镜头缓慢推近一位撑伞的女子，霓虹倒映在积水里，色调偏冷。" aria-label="创作提示词" />
-          <small class="field-hint">{{ form.prompt.trim().length }}/700</small>
+        <div v-if="styleTemplates.length" class="style-picks" role="group" aria-label="风格模板">
+          <span class="style-picks-label">风格模板 <small>点选套用，下面的提示词可以继续修改</small></span>
+          <button
+            v-for="item in styleTemplates"
+            :key="item.id"
+            type="button"
+            class="style-pick"
+            :aria-pressed="styleActive(item)"
+            :data-selected="styleActive(item)"
+            @click="applyStyleTemplate(item)"
+          >
+            <b>{{ item.name }}</b>
+            <small>{{ item.summary }}</small>
+          </button>
+        </div>
+        <label class="prompt-input">
+          <span class="sr-only">创作提示词</span>
+          <textarea v-model="form.prompt" rows="4" maxlength="700" required placeholder="描述你想看到的画面，例如：雨夜的旧城街口，镜头缓慢推近一位撑伞的女子，霓虹倒映在积水里，色调偏冷。" aria-label="创作提示词" />
         </label>
-        <label class="confirm-row">
-          <span class="confirm-key">视频名称</span>
-          <input v-model="form.title" maxlength="100" placeholder="留空则使用「AI 创作视频」" aria-label="视频名称" />
-        </label>
-        <label class="confirm-row">
-          <span class="confirm-key">简介</span>
-          <textarea v-model="form.summary" rows="3" maxlength="500" placeholder="一句话介绍这条视频。" aria-label="简介" />
-        </label>
-        <div class="confirm-row">
-          <span class="confirm-key">生成模型</span>
-          <div v-if="models.length" class="model-picks" role="radiogroup" aria-label="生成模型">
-            <button
-              v-for="item in models"
-              :key="item.modelKey"
-              type="button"
-              class="model-pick"
-              role="radio"
-              :aria-checked="selectedModel === item.modelKey"
-              :data-selected="selectedModel === item.modelKey"
-              @click="selectedModel = item.modelKey"
-            >
-              <span class="model-head">
-                <b>{{ item.displayName }}</b>
-                <span v-if="item.isDefault" class="model-chip">默认</span>
-              </span>
-              <small class="model-key">{{ item.modelKey }}</small>
-              <span class="model-meta">
-                <span v-if="item.freeQuota">免费额度：{{ item.freeQuota }}</span>
-                <span v-if="item.priceNote">计费：{{ item.priceNote }}</span>
-                <span>时长：{{ item.durationSeconds ? item.durationSeconds + ' 秒' : '上游默认（多为 5 秒）' }}</span>
-              </span>
-            </button>
-          </div>
-          <p v-else class="confirm-note">{{ modelsError || '暂无可选模型，将使用平台默认模型生成。' }}</p>
+        <div class="composer-hint"><span>试着描述主体、场景、动作和镜头，让画面更贴近你的想象</span><span>{{ form.prompt.length }}/700</span></div>
+        <div class="composer-controls">
+          <label class="model-control">
+            <span>生成模型</span>
+            <select v-if="models.length" v-model="selectedModel" aria-label="生成模型">
+              <option v-for="item in models" :key="item.modelKey" :value="item.modelKey">{{ item.displayName }}{{ item.isDefault ? '（默认）' : '' }}</option>
+            </select>
+            <span v-else class="model-fallback">平台默认模型</span>
+          </label>
+          <button type="submit" class="generate-button" :disabled="submitting || !form.prompt.trim() || !canCreate">{{ submitting ? '生成中…' : '生成视频' }} <span aria-hidden="true">↗</span></button>
+        </div>
+        <div class="model-info" role="status">
+          <template v-if="activeModel">
+            <span>{{ activeModel.durationSeconds ? `时长 ${activeModel.durationSeconds} 秒` : '时长由模型默认设置（多为 5 秒）' }}</span>
+            <span v-if="activeModel.freeQuota">免费额度：{{ activeModel.freeQuota }}</span>
+            <span v-if="activeModel.priceNote">计费：{{ activeModel.priceNote }}</span>
+          </template>
+          <span v-else>{{ modelsError || '暂无可选模型，将使用平台默认模型生成。' }}</span>
         </div>
         <p v-if="submitError" class="note bad" role="alert">{{ submitError }}</p>
-        <footer class="step-foot">
-          <span class="cost">1 条独立成片 · 不关联剧本与分镜{{ selectedModelName ? ` · ${selectedModelName}` : '' }}</span>
-          <div class="step-actions">
-            <button type="button" class="btn quiet" :disabled="submitting" @click="resetCreateMode">上一步</button>
-            <button type="submit" class="btn" :disabled="submitting || !form.prompt.trim() || !canCreate">{{ submitting ? '生成中…' : '生成视频' }}</button>
-          </div>
-        </footer>
+        <p v-if="!canCreate" class="prompt-permission">当前账号暂无创作权限。</p>
       </form>
+
+      <div class="prompt-bottom">
+        <details class="video-details">
+          <summary><span><b>作品信息</b><small>选填，可为视频添加名称和简介</small></span><span class="details-toggle" aria-hidden="true">＋</span></summary>
+          <div class="details-fields">
+            <label><span>视频名称</span><input v-model="form.title" maxlength="100" placeholder="留空则使用「AI 创作视频」" /></label>
+            <label><span>简介</span><textarea v-model="form.summary" rows="3" maxlength="500" placeholder="一句话介绍这条视频。" /></label>
+          </div>
+        </details>
+        <div class="prompt-guide"><span class="guide-icon" aria-hidden="true">✧</span><div><b>创作小提示</b><p>不关联剧本、分镜与人物资产。生成后可在视频详情中查看进度，并按现有流程提交审核、发布。</p></div></div>
+      </div>
     </section>
 
     <section v-else-if="step === 2 && mode === 'ai'" class="create-step" aria-label="选择分镜">
@@ -421,6 +412,7 @@ const models = ref([])
 const modelsError = ref('')
 const selectedModel = ref('')
 const selectedModelName = computed(() => models.value.find(item => item.modelKey === selectedModel.value)?.displayName || '')
+const activeModel = computed(() => models.value.find(item => item.modelKey === selectedModel.value))
 const submitting = ref(false)
 const submitError = ref('')
 const uploadFile = ref(null)
@@ -625,6 +617,56 @@ onMounted(async () => { loadStyleTemplates(); await load(); loadModels(); await 
 </script>
 
 <style scoped>
+.prompt-studio { max-width: 980px; margin: 0 auto; padding: 20px 0 40px; }
+.prompt-intro { margin-bottom: 18px; text-align: center; }
+.prompt-eyebrow { color: var(--indigo-dim); font-size: 11px; font-weight: 700; letter-spacing: .16em; }
+.prompt-eyebrow span { margin: 0 5px; color: var(--rule-2); }
+.prompt-intro h1 { margin: 6px 0 4px; color: var(--ink); font-size: clamp(25px, 3vw, 34px); line-height: 1.3; letter-spacing: -.02em; }
+.prompt-intro h1 span { color: var(--indigo); }
+.prompt-intro p { margin: 0; color: var(--ink-3); font-size: 14px; }
+.prompt-composer { padding: 20px; border: 1px solid var(--rule); border-radius: var(--card-radius); background: var(--paper); box-shadow: 0 12px 36px rgba(36, 78, 107, .07); }
+.composer-heading, .composer-heading > div, .composer-controls, .composer-hint { display: flex; align-items: center; }
+.composer-heading { justify-content: space-between; gap: 12px; }
+.composer-heading > div { gap: 10px; color: var(--ink); font-size: 15px; }
+.composer-icon { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 10px; background: var(--indigo-wash); color: var(--indigo); }
+.composer-type { padding: 6px 10px; border-radius: 20px; background: var(--indigo-wash); color: var(--indigo); font-size: 12px; }
+.prompt-input textarea { display: block; box-sizing: border-box; width: 100%; min-height: 110px; margin-top: 12px; padding: 14px; resize: vertical; border: 1px solid var(--rule); border-radius: var(--radius); outline: none; background: var(--ochre-w); color: var(--ink); font: inherit; font-size: 15px; line-height: 1.7; }
+.prompt-input textarea:focus { border-color: var(--indigo-dim); box-shadow: 0 0 0 3px var(--indigo-wash); }
+.prompt-input textarea::placeholder { color: var(--ink-3); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.composer-hint { justify-content: space-between; gap: 12px; margin-top: 6px; color: var(--ink-3); font-size: 12px; }
+.composer-controls { justify-content: space-between; gap: 14px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--rule); }
+.model-control { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--ink-3); font-size: 12px; }
+.model-control select, .model-fallback { max-width: 280px; padding: 10px 30px 10px 12px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--paper); color: var(--ink-2); font: inherit; font-weight: 600; }
+.generate-button { min-width: 142px; padding: 12px 16px; border: 0; border-radius: var(--radius); background: var(--indigo); color: white; font: inherit; font-weight: 700; cursor: pointer; }
+.generate-button span { margin-left: 12px; }
+.generate-button:hover:not(:disabled) { opacity: .88; }
+.generate-button:disabled { opacity: .45; cursor: not-allowed; }
+.model-info { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 8px; color: var(--ink-3); font-size: 12px; line-height: 1.6; }
+.prompt-permission { color: var(--cinnabar); font-size: 12px; }
+.prompt-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 12px; align-items: start; }
+.video-details, .prompt-guide { border: 1px solid var(--rule); border-radius: var(--card-radius); background: var(--paper); }
+.video-details summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; cursor: pointer; list-style: none; }
+.video-details summary::-webkit-details-marker { display: none; }
+.video-details summary > span:first-child { display: grid; gap: 5px; }
+.video-details b, .prompt-guide b { color: var(--ink); font-size: 14px; }
+.video-details small, .prompt-guide p { color: var(--ink-3); font-size: 12px; line-height: 1.7; }
+.details-toggle { color: var(--indigo); font-size: 20px; }
+.video-details[open] .details-toggle { transform: rotate(45deg); }
+.details-fields { display: grid; gap: 14px; padding: 0 18px 18px; }
+.details-fields label { display: grid; gap: 7px; color: var(--ink-2); font-size: 12px; }
+.details-fields input, .details-fields textarea { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--paper); font: inherit; color: var(--ink); }
+.details-fields textarea { resize: vertical; }
+.prompt-guide { display: flex; gap: 12px; padding: 14px 18px; }
+.guide-icon { color: var(--indigo); font-size: 21px; line-height: 1; }
+.prompt-guide p { margin: 5px 0 0; }
+@media (max-width: 640px) {
+  .prompt-studio { padding: 20px 0 40px; }
+  .prompt-composer { padding: 18px; }
+  .composer-controls { align-items: stretch; flex-direction: column; }
+  .model-control select { flex: 1; min-width: 0; }
+  .prompt-bottom { grid-template-columns: 1fr; }
+}
 .create-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .video-steps { display: grid; grid-template-columns: repeat(var(--step-count, 3), minmax(0, 1fr)); margin: 18px 0 0; padding: 0; list-style: none; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
 .video-steps li { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-right: 1px solid var(--rule); background: var(--paper-2); }
