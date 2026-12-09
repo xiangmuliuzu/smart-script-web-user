@@ -37,12 +37,28 @@ export function itemViewUrls(item) {
 // 竖幅 3:4，给头顶与脚下留边距，避免方形画布把人物挤成半身
 const VIEW_SIZE = '1728x2304'
 
-const VIEW_NEGATIVE = '半身像, 大腿以上, 膝盖以上, 特写, 近景, 身体被画面边缘裁切, 缺少脚部, 缺少头顶, 构图过紧, 多视角拼图, 文字, 标注, 水印, 有色背景'
+/*
+ * 构图硬要求前置 + 末尾收口：模型对提示词开头与结尾最敏感，且「严禁裁切」这类否定式不如
+ * 「镜头拉远 / 人物占比 70% / 上下各留 12%~18% 纯白」这种可执行的正面描述有效。
+ * 这样一次就能出全身，不再靠出图后读像素判裁切重画——那会让每个人物白烧一倍额度。
+ */
+const FRAME_BODY = '【构图硬要求·最高优先级】竖幅 3:4 远景全身镜头（full shot / long shot），镜头后移把整个人物纳入画面：'
+  + '人物从头顶发丝到鞋底完整可见并居于画面中央，人物高度约占画面高度的 70%，头顶上方保留约 12% 的纯白空白，'
+  + '鞋底下方保留约 18% 的纯白空白，画面最上一行与最下一行都是纯白背景。'
+const FRAME_BODY_REF = '【构图硬要求·最高优先级】竖幅 3:4 远景全身镜头（full shot / long shot），机位与景别保持与参考图一致或更远（只换视角，镜头不推近）：'
+  + '人物从头顶发丝到鞋底完整可见并居于画面中央，人物高度约占画面高度的 70%，头顶上方保留约 12% 的纯白空白，'
+  + '鞋底下方保留约 18% 的纯白空白，画面最上一行与最下一行都是纯白背景。'
+const FRAME_ITEM = '【构图硬要求·最高优先级】产品级全景镜头：道具完整轮廓全部入画并居于画面中央，画面四周保留约 15% 的纯色空白边距，'
+  + '任何部件都不得贴近或超出画面边缘，画面最上一行与最下一行都是纯色背景。'
+const CHECK_BODY = '最终构图确认：头顶上方与鞋底下方均为连续纯白空白，人物完整、居中，没有被画面任何一条边缘切断。'
+const CHECK_ITEM = '最终构图确认：道具完整居中，四周纯色空白边距清晰，没有任何部件被画面边缘切断。'
 
-const ITEM_NEGATIVE = '多个不同道具, 多视角拼图, 被画面边缘裁切, 文字, 标注, 水印, 手持的人, 复杂背景, 照片写实噪点'
+const VIEW_NEGATIVE = '半身像, 大腿以上, 膝盖以上, 特写, 近景, 中景, 镜头过近, 人物过大充满画面, 身体被画面边缘裁切, '
+  + '身体触及画面边缘, 脚部贴住画面底边, 头顶贴住画面顶边, 缺少脚部, 缺少头顶, 脚下长投影触及画面边缘, '
+  + '构图过紧, 多视角拼图, 文字, 标注, 水印, 有色背景'
 
-const CROP_HINT = '\n重要修正：上一次取景过近，身体被画面边缘裁切。请把镜头明显拉远，'
-  + '让角色完整全身（头顶发丝到鞋底）居于画面中央，头顶与脚下各保留一段明显的纯白边距。'
+const ITEM_NEGATIVE = '多个不同道具, 多个不同角度, 多视角拼图, 被画面边缘裁切, 道具触及画面边缘, 道具充满画面, 局部特写, 镜头过近, '
+  + '文字, 标注, 水印, 手持的人, 复杂背景, 照片写实噪点'
 
 const str = value => (typeof value === 'string' ? value.trim() : value == null ? '' : String(value))
 
@@ -137,17 +153,19 @@ export function characterViewPrompt(character, view, { style = '', notes = '', s
   const identity = [str(character.age), str(character.gender)].filter(Boolean).join('/')
   const withRef = view !== 'front'
   return [
-    `角色设定图（character sheet）：竖幅全身立绘（full-body turnaround），画面中必须有且仅有该角色从头到脚的完整身体——${VIEW_CAPTION[view]}。`,
+    (withRef ? FRAME_BODY_REF : FRAME_BODY) + `角色设定图（character sheet）：竖幅全身立绘（full-body turnaround），画面中必须有且仅有该角色从头到脚的完整身体——${VIEW_CAPTION[view]}。`,
     `角色：${str(character.name) || '未命名角色'}${identity ? `（${identity}）` : ''}${str(character.role) ? `，身份：${character.role}` : ''}`,
     `外观设定：${str(character.appearance) || '按名字与身份做合理、克制的现代角色设计'}`,
     `视角要求：${meta.direction}；双臂自然下垂，自然站立。`,
-    '构图（最高优先级）：竖幅全身像，角色必须从头到脚完整入画——头顶发丝与双脚（含鞋子）都要清晰可见，并在头顶和脚下各留出少量空白边距；严禁大腿以上、膝盖以上的半身取景，严禁裁切头部、脚部或任何身体部位。',
+    '构图（最高优先级）：竖幅全身像，角色必须从头到脚完整入画——头顶发丝与双脚（含鞋子）都要清晰可见，'
+      + '并在头顶上方与鞋底下方各保留约 12%~18% 的纯白空白；严禁大腿以上、膝盖以上的半身取景，严禁裁切头部、脚部或任何身体部位。',
     withRef
       ? '一致性：本图与参考图必须是完全同一个人——脸型五官、发型发色、服装款式与配色、体型比例、随身物品严格一致，只是把同一个身体换到该视角，不得换装、不得改发型、不得增删任何设计元素。'
       : '一致性：全身按真实人体比例设计，服装形态单一且确定，作为后续侧面、背面视角的定稿基准。',
     '硬性约束：整张画布只出现这一个角色的这一个视角；不得并排画多个视角、不得重复出现同一角色、不得有镜面分身或背景人物。',
     '画面：纯白无缝背景，均匀影棚光，无明显投影；角色设定稿风格，线条干净，服装与材质细节清晰。',
     '不要：只画大腿以上或膝盖以上的半身像、裁切掉脚部或头顶、任何文字与标注、水印、多余人物、镜面分身、同图多视角拼图、背景道具、畸形的手指。',
+    CHECK_BODY,
     style && `整体画风：${style}`,
     notes && `补充要求：${notes}`
   ].filter(Boolean).join('\n')
@@ -164,7 +182,7 @@ export function itemViewPrompt(item, view, { style = '', notes = '', styleId = 0
   }
   const withRef = view !== 'front'
   return [
-    `道具设定图（prop sheet）：画面中只有这一个道具的这一个角度——${ITEM_VIEW_CAPTION[view]}，不得并排画多个角度。`,
+    FRAME_ITEM + `道具设定图（prop sheet）：画面中只有这一个道具的这一个角度——${ITEM_VIEW_CAPTION[view]}，不得并排画多个角度。`,
     `道具：${str(item.name) || '未命名道具'}`,
     `外观描述：${str(item.desc) || str(item.state) || '按名字与用途做合理、克制的道具设计'}`,
     str(item.state) && `剧情状态（仅影响磨损与氛围，不改变款式）：${item.state}`,
@@ -175,6 +193,7 @@ export function itemViewPrompt(item, view, { style = '', notes = '', styleId = 0
       : '一致性：造型、材质与配色以本图为准并单一确定，作为后续侧视、背视角度的定稿基准。',
     '画面：纯色中性背景（浅灰或白），均匀产品级打光，边缘清晰；道具设定稿风格，线条干净，材质细节清晰。',
     '不要：被裁切局部的道具、画面中出现第二个物体、文字与标注、水印、手持的人、复杂场景背景。',
+    CHECK_ITEM,
     style && `整体画风：${style}`,
     notes && `补充要求：${notes}`
   ].filter(Boolean).join('\n')
@@ -201,45 +220,7 @@ async function callGenerate({ prompt, refs = [], size = '2K', negative = '' }) {
   const url = shot?.url || ''
   if (!url) throw new Error('生图服务未返回图片，请重试')
   window.dispatchEvent(new CustomEvent('points-changed'))
-  return { url, view: mediaUrl(url) }
-}
-
-/** 纯白背景下扫描首末行的非白像素占比，判断人物是否被画面上下边缘裁切。 */
-function edgeCoverage(src) {
-  return new Promise(resolve => {
-    const img = new Image()
-    img.onload = () => {
-      try {
-        const w = 200
-        const h = Math.max(1, Math.round((w * img.naturalHeight) / img.naturalWidth))
-        const canvas = document.createElement('canvas')
-        canvas.width = w
-        canvas.height = h
-        const ctx = canvas.getContext('2d', { willReadFrequently: true })
-        ctx.drawImage(img, 0, 0, w, h)
-        const d = ctx.getImageData(0, 0, w, h).data
-        const rowRatio = y => {
-          let n = 0
-          for (let x = 0; x < w; x++) {
-            const i = (y * w + x) * 4
-            if (d[i] < 232 || d[i + 1] < 232 || d[i + 2] < 232) n++
-          }
-          return n / w
-        }
-        resolve({ top: rowRatio(0), bottom: rowRatio(h - 1) })
-      } catch { resolve(null) }
-    }
-    img.onerror = () => resolve(null)
-    img.src = src
-  })
-}
-
-/** 疑似半身/裁切：画面底边或顶边被人物大面积占满（正常全身图应留纯白边距）。读不到像素时放行。 */
-async function looksCropped(shot) {
-  if (!shot.view) return false
-  const edges = await edgeCoverage(shot.view)
-  if (!edges) return false
-  return edges.bottom > 0.15 || edges.top > 0.1
+  return { url }
 }
 
 /** 浏览器侧把服务器图读成 data URL（证件照本地裁切用）。 */
@@ -264,94 +245,90 @@ async function uploadBlob(blob, fileName) {
   return url
 }
 
-/** 参考图直接传 /profile 相对地址，后端读取转 data URL 透传方舟。 */
-function refFor(shot) {
-  if (shot.url) return shot.url
-  throw new Error('正面图未返回可用参考图')
-}
-
-/**
- * 人物三视图：正面 → 侧面/背面（各带正面参考图）。
- * 每次生成后自动检测画面上下边缘是否吃掉身体，疑似半身/裁切则带修正语重试一次，
- * 两次都不合格直接报错，绝不静默交付半身图。
- * 后端已转存 /profile，返回的即入库地址；参考图直接回传该相对地址。
- * onProgress(viewKey, done|failed) 供 UI 展示逐张进度。
+/*
+ * 同一对象的生成互斥放在模块级：工作台物品区和资料详情弹窗各自有一份按钮状态，
+ * 只用组件内的 flag 挡不住两处同时点，一次三视图就会变成六张计费。
  */
-export async function generateCharacterViews(character, { style = '', notes = '', styleId = 0, onProgress } = {}) {
-  await ensureImageTemplates(styleId)
-  const urls = {}
-  const prompts = {}
-  for (const meta of CHARACTER_VIEWS) {
-    prompts[meta.key] = characterViewPrompt(character, meta.key, { style, notes, styleId })
-  }
-  const negative = negativeOf('ai.image.character_negative', VIEW_NEGATIVE, styleId)
-  async function generateView(key, refs) {
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      const shot = await callGenerate({
-        prompt: prompts[key] + (attempt > 1 ? CROP_HINT : ''),
-        refs,
-        size: VIEW_SIZE,
-        negative
-      })
-      if (!(await looksCropped(shot))) return shot
-    }
-    throw new Error(`${VIEW_CAPTION[key]}图连续两次构图被裁切，未生成全身像，请重试或精简外观描述`)
-  }
-  try {
-    onProgress?.('front', 'running')
-    const front = await generateView('front', [])
-    const frontRef = refFor(front)
-    urls.front = front.url
-    onProgress?.('front', 'done')
-    for (const key of ['side', 'back']) {
-      onProgress?.(key, 'running')
-      const shot = await generateView(key, [frontRef])
-      urls[key] = shot.url
-      onProgress?.(key, 'done')
-    }
-  } catch (error) {
-    const stuck = CHARACTER_VIEWS.find(view => !urls[view.key])
-    if (stuck) onProgress?.(stuck.key, 'failed')
-    throw error
-  }
-  return urls
+const busyIds = new Set()
+export const genLockId = (kind, key) => `${kind}:${str(key)}`
+export function isAssetGenBusy(id) {
+  return busyIds.has(id)
+}
+function setBusy(id, on) {
+  if (on) busyIds.add(id)
+  else busyIds.delete(id)
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('asset-image-busy', { detail: { id } }))
 }
 
 /**
- * 物品三视图：主视 → 侧视/背视（各带主视图参考图），链路与人物三视图一致。
+ * 三视图链式生成：正面 → 侧/背（各带正面参考图），每个视角只出一张，构图靠提示词保证。
+ * 不做「出图后读像素判裁切 → 带修正语重画」：被判定不合格的那张其实已经计费，
+ * 重画等于同一个人物花双倍额度；只重出不满意的单个视角由 only 负责。
+ *
+ * only 命中的视角才计费，其余沿用 existing（尤其是参考图用的正面图）。
+ * 失败时把已经扣费的视角挂在 error.partialUrls 上交给调用方入库，别让钱白花。
  * onProgress(viewKey, running|done|failed) 供 UI 展示逐张进度。
  */
-export async function generateItemViews(item, { style = '', notes = '', styleId = 0, onProgress } = {}) {
-  await ensureImageTemplates(styleId)
+async function runViews({ views, lockId, prompts, existing, only, negative, onProgress, needFrontHint }) {
+  if (busyIds.has(lockId)) throw new Error('该对象的三视图正在生成中，请等当前任务完成')
+  setBusy(lockId, true)
   const urls = {}
-  const prompts = {}
-  for (const meta of ITEM_VIEWS) {
-    prompts[meta.key] = itemViewPrompt(item, meta.key, { style, notes, styleId })
-  }
-  const negative = negativeOf('ai.image.item_negative', ITEM_NEGATIVE, styleId)
+  const targets = only ? views.filter(view => only.includes(view.key)) : [...views]
   try {
-    onProgress?.('front', 'running')
-    const front = await callGenerate({ prompt: prompts.front, refs: [], size: VIEW_SIZE, negative })
-    const frontRef = refFor(front)
-    urls.front = front.url
-    onProgress?.('front', 'done')
-    for (const key of ['side', 'back']) {
-      onProgress?.(key, 'running')
-      const shot = await callGenerate({ prompt: prompts[key], refs: [frontRef], size: VIEW_SIZE, negative })
-      urls[key] = shot.url
-      onProgress?.(key, 'done')
+    const redrawsFront = targets.some(view => view.key === 'front')
+    let ref = redrawsFront ? '' : str(existing?.front)
+    if (!redrawsFront && !ref && targets.some(view => view.key !== 'front')) throw new Error(needFrontHint)
+    for (const view of targets) {
+      onProgress?.(view.key, 'running')
+      const shot = await callGenerate({ prompt: prompts[view.key], refs: ref ? [ref] : [], size: VIEW_SIZE, negative })
+      if (view.key === 'front') ref = shot.url
+      urls[view.key] = shot.url
+      onProgress?.(view.key, 'done')
     }
+    return urls
   } catch (error) {
-    const stuck = ITEM_VIEWS.find(view => !urls[view.key])
+    const stuck = targets.find(view => !urls[view.key])
     if (stuck) onProgress?.(stuck.key, 'failed')
+    error.partialUrls = urls
     throw error
+  } finally {
+    setBusy(lockId, false)
   }
-  return urls
+}
+
+export async function generateCharacterViews(character, { style = '', notes = '', styleId = 0, only = null, onProgress } = {}) {
+  await ensureImageTemplates(styleId)
+  return runViews({
+    views: CHARACTER_VIEWS,
+    lockId: genLockId('character', character.key),
+    prompts: Object.fromEntries(CHARACTER_VIEWS.map(meta => [meta.key, characterViewPrompt(character, meta.key, { style, notes, styleId })])),
+    existing: character.threeViewUrls,
+    only,
+    negative: negativeOf('ai.image.character_negative', VIEW_NEGATIVE, styleId),
+    onProgress,
+    needFrontHint: '还没有正面三视图，无法只重出其他视角，请生成完整三视图'
+  })
+}
+
+export async function generateItemViews(item, { style = '', notes = '', styleId = 0, only = null, onProgress } = {}) {
+  await ensureImageTemplates(styleId)
+  return runViews({
+    views: ITEM_VIEWS,
+    lockId: genLockId('item', item.key),
+    prompts: Object.fromEntries(ITEM_VIEWS.map(meta => [meta.key, itemViewPrompt(item, meta.key, { style, notes, styleId })])),
+    existing: itemViewUrls(item),
+    only,
+    negative: negativeOf('ai.image.item_negative', ITEM_NEGATIVE, styleId),
+    onProgress,
+    needFrontHint: '还没有主视图，无法只重出其他角度，请生成完整三视图'
+  })
 }
 
 /** 作品封面：竖幅 A4 比例的书籍封面插画，主题取书名/简介/题材，成品转存服务器。 */
 export async function generateWorkCover(work, { style = '', notes = '' } = {}) {
   await ensureImageTemplates()
+  const lockId = genLockId('cover', work.key || work.workId || work.title)
+  if (busyIds.has(lockId)) throw new Error('封面正在生成中，请等当前任务完成')
   const remote = templateOf('ai.image.cover')
   const rendered = remote
     ? renderTemplate(remote, { title: str(work.title) || '未命名作品', summary: str(work.summary), genre: str(work.genre), style, notes })
@@ -367,8 +344,13 @@ export async function generateWorkCover(work, { style = '', notes = '' } = {}) {
     notes && `补充要求：${notes}`
   ].filter(Boolean).join('\n')
   const negative = negativeOf('ai.image.cover_negative', '任何文字, 标题, 字母, 数字, 排版, 水印, logo, 立体书模型, 书脊, 手持的书, 模糊, 低分辨率')
-  const shot = await callGenerate({ prompt, refs: [], size: VIEW_SIZE, negative })
-  return shot.url
+  setBusy(lockId, true)
+  try {
+    const shot = await callGenerate({ prompt, refs: [], size: VIEW_SIZE, negative })
+    return shot.url
+  } finally {
+    setBusy(lockId, false)
+  }
 }
 
 /**
