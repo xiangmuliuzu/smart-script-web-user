@@ -343,15 +343,33 @@ function parseSseBlock(block) {
   }
 }
 const listWriteRecords = async () => asList(await data('/api/v1/content/ai/write-records'))
-// 生成记录统一读 write-records（write/outline/script/storyboard/polish 全量，
-// 与 App 端一致），按时间倒序；outline/script 同样带输入输出。
+// 生成记录统一读 write-records（全量 write_type，与 App 端一致），按时间倒序。
 // 不再合并 outline-records：后端每次生成会双写 sys_ai_request 与 write 记录，
 // 合并会导致同一生成重复展示且类型错乱。
 // 【去次数化】消耗统一为实际 token（tokens_used）。
+// 类型标签与 App aiWriteTypeLabel 同步：工作台/整季生成会写 chapter-* 等类型，
+// 全部要有中文名，否则记录列表出现裸英文。
+export const AI_RECORD_TYPE_LABELS = {
+  blueprint: '作品资料',
+  outline: '剧本大纲',
+  write: '章节正文',
+  script: '章节正文',
+  polish: '润色',
+  storyboard: '分镜',
+  'chapter-draft': '章节草稿',
+  'chapter-summary': '章节摘要',
+  'chapter-review': '章节审阅',
+  'chapter-meta': '章节元信息',
+  'volume-snapshot': '分卷快照',
+}
+export const aiRecordTypeLabel = type => AI_RECORD_TYPE_LABELS[type] || 'AI 创作'
 const mapAiRecords = writes => {
   const items = writes.map(w => ({
     recordId: w.recordId,
-    type: w.writeType === 'outline' ? 'outline' : w.writeType === 'storyboard' ? 'storyboard' : w.writeType === 'polish' ? 'polish' : w.writeType === 'blueprint' ? 'blueprint' : 'write',
+    // work_id：起稿记录在确认作品资料时回填，同一作品的调用共享它，用于合并展示与整组删除。
+    workId: Number(w.workId) || 0,
+    type: w.writeType || 'write',
+    typeLabel: aiRecordTypeLabel(w.writeType),
     title: w.title || '独立创作',
     input: w.inputPrompt || '',
     output: w.outputContent || '',
@@ -360,6 +378,36 @@ const mapAiRecords = writes => {
     createdAt: w.createdAt,
   }))
   return items.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+}
+// 把同一作品的多次调用合成一条创作记录；未回填 work_id 的记录保持单条。
+export const groupAiRecords = records => {
+  const buckets = new Map()
+  for (const record of records) {
+    if (record.workId > 0) {
+      if (!buckets.has(record.workId)) buckets.set(record.workId, [])
+      buckets.get(record.workId).push(record)
+    }
+  }
+  const groups = []
+  const groupedIds = new Set()
+  for (const [workId, members] of buckets) {
+    if (members.length < 2) continue
+    members.forEach(member => groupedIds.add(member.recordId))
+    const titleRecord = members.find(record => record.type === 'blueprint') || members[0]
+    groups.push({
+      key: `work-${workId}`,
+      workId,
+      title: String(titleRecord.title || '').replace(/^\[起稿\]《|》$/g, '') || '未命名作品',
+      records: members,
+      count: members.length,
+      tokens: members.reduce((sum, record) => sum + (Number(record.tokens) || 0), 0),
+      createdAt: members[0].createdAt,
+    })
+  }
+  const singles = records
+    .filter(record => !groupedIds.has(record.recordId))
+    .map(record => ({ key: `record-${record.recordId}`, workId: 0, title: record.title, records: [record], count: 1, tokens: Number(record.tokens) || 0, createdAt: record.createdAt }))
+  return [...groups, ...singles].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
 }
 export const listAiRecords = async () => mapAiRecords(await listWriteRecords())
 export const listAiRecordsPage = async ({ page, pageSize }) => {

@@ -122,12 +122,24 @@
 
     <PortalLayer v-model="historyOpen" title="AI 使用记录">
       <div class="panel-content">
-        <LoadState :pending="historyLoading" :error="historyError" :retry="loadHistory" :empty="!historyLoading && !historyError && !historyRecords.length" empty-text="还没有 AI 生成记录" />
-        <ul v-if="historyRecords.length" class="usage-list">
-          <li v-for="record in historyRecords" :key="record.recordId">
-            <span class="usage-type">{{ historyLabels[record.type] || 'AI 创作' }}</span>
-            <b>{{ record.title || '独立创作' }}</b>
-            <small>{{ record.tokens == null ? '—' : record.tokens + ' token' }} · {{ dateText(record.createdAt) }}</small>
+        <LoadState :pending="historyLoading" :error="historyError" :retry="loadHistory" :empty="!historyLoading && !historyError && !historyGroups.length" empty-text="还没有 AI 生成记录" />
+        <ul v-if="historyGroups.length" class="usage-list">
+          <li v-for="group in historyGroups" :key="group.key" class="usage-group">
+            <div class="usage-head" role="button" tabindex="0" @click="toggleHistory(group.key)" @keydown.enter="toggleHistory(group.key)">
+              <span class="usage-type">{{ group.records.length > 1 ? '一次创作' : group.records[0].typeLabel }}</span>
+              <b>{{ group.title }}</b>
+              <small>{{ usageSummary(group) }} · {{ dateText(group.createdAt) }}</small>
+              <button class="usage-del" type="button" :disabled="deletingHistory" @click.stop="removeHistory(group)">删除</button>
+            </div>
+            <ul v-if="historyExpanded.has(group.key)" class="usage-detail">
+              <li v-for="record in group.records" :key="record.recordId">
+                <span class="usage-type">{{ record.typeLabel }}</span>
+                <b>{{ record.title }}</b>
+                <small>{{ record.tokens == null ? '—' : record.tokens + ' token' }} · {{ dateText(record.createdAt) }}</small>
+                <p class="usage-io"><em>输入</em><span>{{ record.input || '（无）' }}</span></p>
+                <p class="usage-io"><em>输出</em><span>{{ record.output || '（无）' }}</span></p>
+              </li>
+            </ul>
           </li>
         </ul>
         <el-pagination v-if="historyCount > 10" v-model:current-page="historyPage" :page-size="10"
@@ -145,10 +157,11 @@
 import { Back } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { isAuthFailure } from '../../../auth.js'
 import { usePortal } from '../../../utils/portal.js'
 import { quotaTip, dateText, MIN_POINTS_PER_EPISODE } from '../../../utils/creator.js'
+import { groupAiRecords } from '../../../api/creator.js'
 import { stashDraft, takeDraft, writeBlueprint } from '../../../composables/useBlueprint.js'
 import PortalLayer from '../../../components/PortalLayer.vue'
 import AiSkillFilesDialog from '../../../components/ai/AiSkillFilesDialog.vue'
@@ -187,8 +200,9 @@ const historyError = ref('')
 const historyRecords = ref([])
 const historyPage = ref(1)
 const historyCount = ref(0)
+const historyExpanded = ref(new Set())
+const deletingHistory = ref(false)
 let historyRequest = 0
-const historyLabels = { outline: '剧本大纲', write: '章节正文', polish: '润色', storyboard: '分镜', blueprint: '作品资料' }
 
 const STAGES = [
   { key: 'story', label: '故事核心' },
@@ -232,6 +246,7 @@ async function loadModels() {
 async function loadHistory() {
   const run = ++historyRequest
   historyLoading.value = true; historyError.value = ''
+  historyExpanded.value = new Set()
   try {
     const result = await api.value.listAiRecordsPage({ page: historyPage.value, pageSize: 10 })
     if (run !== historyRequest) return
@@ -243,6 +258,47 @@ async function loadHistory() {
 }
 
 function openHistory() { historyPage.value = 1; historyOpen.value = true; loadHistory() }
+
+// 同一作品（work_id 相同）的多次调用合成一条，展开看每次调用的输入输出。
+const historyGroups = computed(() => groupAiRecords(historyRecords.value))
+
+function toggleHistory(key) {
+  const next = new Set(historyExpanded.value)
+  next.has(key) ? next.delete(key) : next.add(key)
+  historyExpanded.value = next
+}
+
+function usageSummary(group) {
+  const calls = group.records.length > 1 ? `${group.count} 次调用 · ` : ''
+  const tokens = group.tokens ? `${group.tokens} token` : '—'
+  return `${calls}${tokens}`
+}
+
+async function removeHistory(group) {
+  if (deletingHistory.value) return
+  const recordIds = group.records.map(record => record.recordId).filter(Boolean)
+  if (!recordIds.length) return
+  try {
+    await ElMessageBox.confirm(
+      `删除「${group.title}」的 ${recordIds.length} 条 AI 生成记录？删除后无法恢复，已生成的作品和章节不受影响。`,
+      '确认删除记录',
+      { type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  deletingHistory.value = true
+  try {
+    await api.value.deleteAiRecords(recordIds)
+    historyRecords.value = historyRecords.value.filter(record => !recordIds.includes(record.recordId))
+    historyCount.value = Math.max(0, historyCount.value - recordIds.length)
+    ElMessage.success(`已删除 ${recordIds.length} 条记录`)
+  } catch (failure) {
+    await handleError(failure)
+  } finally {
+    deletingHistory.value = false
+  }
+}
 
 function validate() {
   const title = setup.title.trim()
@@ -453,8 +509,19 @@ onBeforeUnmount(() => {
 }
 .ai-credit button:hover { background: #274f70; }
 .usage-list { list-style: none; margin: 0; padding: 0; }
-.usage-list li { padding: 11px 0; border-bottom: 1px solid var(--rule); font-size: 12.5px; }
-.usage-list li b { display: block; margin: 3px 0; font-family: var(--serif); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
-.usage-list li small { color: var(--ink-3); font-size: 11px; }
+.usage-list > li { padding: 11px 0; border-bottom: 1px solid var(--rule); font-size: 12.5px; }
+.usage-list b { display: block; margin: 3px 0; font-family: var(--serif); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.usage-list small { color: var(--ink-3); font-size: 11px; }
+.usage-head { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
+.usage-head b { flex: 1; min-width: 0; }
+.usage-del { border: 0; background: none; color: var(--ink-3); font-size: 11.5px; cursor: pointer; padding: 0; }
+.usage-del:hover:not(:disabled) { color: #c0392b; }
+.usage-del:disabled { opacity: .5; cursor: default; }
+.usage-detail { list-style: none; margin: 8px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--rule-2); }
+.usage-detail li { padding: 7px 0; border-bottom: 1px dashed var(--rule); font-size: 12px; }
+.usage-detail li:last-child { border-bottom: 0; }
+.usage-io { margin: 4px 0 0; color: var(--ink-3); font-size: 11.5px; line-height: 1.6; }
+.usage-io em { font-style: normal; color: var(--ink-3); margin-right: 6px; }
+.usage-io span { display: block; max-height: 92px; overflow: auto; white-space: pre-wrap; color: var(--ink); overflow-wrap: anywhere; }
 .usage-type { display: inline-block; padding: 1px 7px; border: 1px solid var(--rule-2); border-radius: 2px; color: var(--indigo); font-size: 11px; }
 </style>
