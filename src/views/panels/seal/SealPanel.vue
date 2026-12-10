@@ -9,7 +9,9 @@
       </select>
       <input v-model="keyword" class="toolbar-control" type="search" aria-label="搜索印章" placeholder="搜索印章名称 / 编号">
       <template #actions>
-        <button class="btn sm" type="button" :disabled="busy" @click="openCreate">上传印章</button>
+        <Teleport :to="actionTarget || 'body'" :disabled="!actionTarget">
+          <button class="btn sm seal-upload" type="button" :disabled="busy" @click="openCreate">上传印章</button>
+        </Teleport>
       </template>
     </RightsFilters>
 
@@ -25,12 +27,19 @@
           <div class="seal-top">
             <b>{{ item.sealName || '未命名印章' }}</b>
             <span class="status-tag" :class="'tone-' + reviewTone(item.reviewStatus)">{{ reviewStatusLabel(item.reviewStatus) }}</span>
+            <span class="cost">{{ sealStatusLabel(item.sealStatus) }}</span>
           </div>
-          <p class="cost">印章状态：{{ sealStatusLabel(item.sealStatus) }}</p>
-          <p class="cost">申请时间：{{ dateText(item.createTime) }}</p>
-          <p v-if="item.reviewStatus === 'rejected' && item.rejectReason" class="note bad seal-reject">{{ item.rejectReason }}</p>
+          <p class="seal-meta">印章编号：#{{ item.sealId }}</p>
+          <p class="seal-meta">申请时间：{{ dateText(item.createTime) }}</p>
+          <p v-if="item.reviewTime" class="seal-meta">审核时间：{{ dateText(item.reviewTime) }}</p>
+          <p v-if="item.reviewStatus === 'rejected' && item.rejectReason" class="seal-meta seal-reject">驳回原因：{{ item.rejectReason }}</p>
+          <div class="seal-actions">
+            <button class="btn sm quiet" type="button" @click.stop="openDetail(item.sealId)">查看详情</button>
+            <button class="btn sm ghost" type="button" :disabled="busy" @click.stop="startEdit(item)">编辑</button>
+            <button v-if="canEnable(item)" class="btn sm" type="button" :disabled="busy" @click.stop="confirmSealStatus(item, true)">启用</button>
+            <button v-if="canDisable(item)" class="btn sm ghost" type="button" :disabled="busy" @click.stop="confirmSealStatus(item, false)">停用</button>
+          </div>
         </div>
-        <button class="btn quiet sm" type="button" @click.stop="openDetail(item.sealId)">查看</button>
       </article>
     </TradeRecordPager>
 
@@ -72,7 +81,7 @@
     </PortalLayer>
 
     <PortalLayer v-model="detailVisible" title="印章详情" class="seal-dialog seal-detail-dialog" modal big>
-      <LoadState :pending="detailPending" :error="detailError" :retry="() => openDetail(detail?.sealId)" />
+      <LoadState :pending="detailPending" :error="detailError" :retry="() => openDetail(detailId)" />
       <template v-if="detailReady">
         <div class="seal-detail-hero">
           <button v-if="detail.sealImageUrl" type="button" class="seal-detail-image" @click="openPreview(detail.sealImageUrl, detail.sealName || '印章图片')">
@@ -112,9 +121,9 @@
       </template>
       <template v-if="detailReady" #footer>
         <div class="action-bar">
-          <button v-if="canEnable(detail)" type="button" class="btn sm" :disabled="busy" @click="doEnable">启用</button>
-          <button v-if="canDisable(detail)" type="button" class="btn sm ghost" :disabled="busy" @click="doDisable">停用</button>
-          <button type="button" class="btn sm" :disabled="busy" @click="startEdit">编辑印章</button>
+          <button v-if="canEnable(detail)" type="button" class="btn sm" :disabled="busy" @click="confirmSealStatus(detail, true)">启用</button>
+          <button v-if="canDisable(detail)" type="button" class="btn sm ghost" :disabled="busy" @click="confirmSealStatus(detail, false)">停用</button>
+          <button type="button" class="btn sm" :disabled="busy" @click="startEdit(detail)">编辑印章</button>
           <button type="button" class="btn sm ghost" :disabled="busy" @click="doDelete">删除</button>
         </div>
       </template>
@@ -160,7 +169,7 @@ import {
 import { isRealtimeConnected, onRealtime } from '../../../utils/realtime-socket.js'
 
 const { api, handleError } = usePortal()
-defineProps({ embedded: Boolean })
+defineProps({ embedded: Boolean, actionTarget: Object })
 const seals = ref([])
 const reviewStatus = ref('')
 const keyword = ref('')
@@ -191,6 +200,7 @@ const formDirty = ref(false)
 const localSealPreview = ref('')
 
 const detailVisible = ref(false)
+const detailId = ref(null)
 const detail = ref(null)
 const detailPending = ref(false)
 const detailError = ref('')
@@ -329,9 +339,12 @@ async function syncSealState() {
   if (syncTask) return syncTask
   syncTask = (async () => {
     await load()
-    const sealId = detailVisible.value ? detail.value?.sealId : null
-    if (!sealId) return
-    try { detail.value = await api.value.getSeal(sealId) }
+    const current = detail.value
+    if (!detailVisible.value || !current) return
+    try {
+      const updated = await api.value.getSeal(current.sealId)
+      if (updated && detail.value === current) detail.value = updated
+    }
     catch (failure) { await handleError(failure) }
   })().finally(() => { syncTask = null })
   return syncTask
@@ -354,6 +367,7 @@ function openCreate() {
 
 async function openDetail(sealId) {
   if (!sealId) return
+  detailId.value = sealId
   detailVisible.value = true
   detailPending.value = true
   detailError.value = ''
@@ -458,33 +472,33 @@ async function submitForm() {
   }
 }
 
-async function startEdit() {
-  if (!detail.value || busy.value) return
-  if (needsDisableBeforeEdit(detail.value)) {
+async function startEdit(seal) {
+  if (!seal || busy.value) return
+  if (needsDisableBeforeEdit(seal)) {
     try {
       await ElMessageBox.confirm('启用中的印章需先停用才能编辑，是否现在停用并继续编辑？', '编辑印章', { confirmButtonText: '停用并编辑', cancelButtonText: '取消', type: 'warning' })
     } catch { return }
-    const ok = await runDisable()
-    if (!ok || detail.value?.sealStatus === 'enabled') return
+    if (!await updateSealStatus(seal.sealId, false)) return
   }
   clearLocalPreview()
-  editingId.value = detail.value.sealId
-  form.sealName = detail.value.sealName || ''
-  form.sealImageUrl = detail.value.sealImageUrl || ''
-  form.materials = materialItems(detail.value.materialUrls)
+  editingId.value = seal.sealId
+  form.sealName = seal.sealName || ''
+  form.sealImageUrl = seal.sealImageUrl || ''
+  form.materials = materialItems(seal.materialUrls)
   formError.value = ''
   formDirty.value = false
   formVisible.value = true
 }
 
-async function runDisable() {
-  if (!detail.value) return false
+async function updateSealStatus(sealId, enabled) {
+  if (busy.value) return false
   busy.value = true
   try {
-    await api.value.disableSeal(detail.value.sealId)
-    ElMessage.success('印章已停用')
+    if (enabled) await api.value.enableSeal(sealId)
+    else await api.value.disableSeal(sealId)
+    ElMessage.success(enabled ? '印章已启用' : '印章已停用')
     await load()
-    detail.value = await api.value.getSeal(detail.value.sealId)
+    if (detailVisible.value && detail.value?.sealId === sealId) await openDetail(sealId)
     return true
   } catch (failure) {
     await handleError(failure)
@@ -494,37 +508,14 @@ async function runDisable() {
   }
 }
 
-async function runEnable() {
-  if (!detail.value) return false
-  busy.value = true
+async function confirmSealStatus(seal, enabled) {
+  if (busy.value) return
+  const action = enabled ? '启用' : '停用'
+  const message = enabled ? '启用后该印章可用于签署合同，确定启用？' : '停用后该印章将无法用于签署，确定停用？'
   try {
-    await api.value.enableSeal(detail.value.sealId)
-    ElMessage.success('印章已启用')
-    await load()
-    detail.value = await api.value.getSeal(detail.value.sealId)
-    return true
-  } catch (failure) {
-    await handleError(failure)
-    return false
-  } finally {
-    busy.value = false
-  }
-}
-
-async function doDisable() {
-  if (!detail.value || busy.value) return
-  try {
-    await ElMessageBox.confirm('停用后该印章将无法用于签署，确定停用？', '停用印章', { confirmButtonText: '停用', cancelButtonText: '取消', type: 'warning' })
+    await ElMessageBox.confirm(message, action + '印章', { confirmButtonText: action, cancelButtonText: '取消', type: 'warning' })
   } catch { return }
-  await runDisable()
-}
-
-async function doEnable() {
-  if (!detail.value || busy.value) return
-  try {
-    await ElMessageBox.confirm('启用后该印章可用于签署合同，确定启用？', '启用印章', { confirmButtonText: '启用', cancelButtonText: '取消', type: 'warning' })
-  } catch { return }
-  await runEnable()
+  await updateSealStatus(seal.sealId, enabled)
 }
 
 async function doDelete() {
@@ -573,17 +564,23 @@ onUnmounted(() => {
 <style scoped>
 .seal-panel .sub-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px }
 .seal-panel .sub-head.sub { margin-top: 18px }
-.seal-card { display: grid; grid-template-columns: 72px 1fr auto; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line, var(--rule)); border-radius: 10px; background: #fff; cursor: pointer }
+.seal-upload { min-height: 34px; white-space: nowrap }
+.seal-card { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; align-items: start; padding: 12px; border: 1px solid var(--line, var(--rule)); border-radius: 10px; background: #fff; cursor: pointer }
 .seal-thumb { width: 72px; height: 72px; border-radius: 8px; overflow: hidden; background: var(--paper-3); display: grid; place-items: center }
 .seal-thumb img { width: 100%; height: 100%; object-fit: contain }
 .seal-thumb .glyph, .seal-detail-image .glyph { color: var(--ink-3); font-size: 22px }
 .seal-body { min-width: 0 }
 .seal-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 4px }
 .seal-top b { font-size: 15px }
-.seal-reject { margin: 8px 0 0 }
+.seal-meta { margin: 0; color: var(--ink-2); font-size: 12.5px; overflow-wrap: anywhere }
+.seal-meta.seal-reject { color: var(--cinnabar) }
+.seal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 6px }
+.seal-actions .btn { white-space: nowrap }
 @media (max-width: 480px) {
-  .seal-card { grid-template-columns: 52px minmax(0, 1fr) auto; gap: 8px; padding: 10px }
+  .seal-card { grid-template-columns: 52px minmax(0, 1fr); gap: 8px; padding: 10px }
   .seal-thumb { width: 52px; height: 52px }
+  .seal-actions { gap: 6px }
+  .seal-actions .btn { padding-inline: 8px }
 }
 .status-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500 }
 .tone-wait { background: var(--ochre-w); color: var(--ochre) }
@@ -615,14 +612,14 @@ onUnmounted(() => {
 
 .material-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
 .material-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; background: var(--paper-3); border-radius: 8px }
-.material-name { color: var(--ink); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left }
-.material-actions { display: flex; gap: 12px; align-items: center }
+.material-name { color: var(--ink); min-width: 0; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left }
+.material-actions { display: flex; flex: none; gap: 12px; align-items: center }
 
-.seal-detail-hero { display: grid; grid-template-columns: 140px 1fr; gap: 16px; align-items: center; margin-bottom: 12px }
-.seal-detail-image { width: 140px; height: 140px; padding: 0; border: 1px solid var(--line, var(--rule)); border-radius: 8px; background: var(--paper-3); overflow: hidden; cursor: zoom-in }
+.seal-detail-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: center; margin-bottom: 12px }
+.seal-detail-image { width: clamp(72px, 22vw, 140px); aspect-ratio: 1; padding: 0; border: 1px solid var(--line, var(--rule)); border-radius: 8px; background: var(--paper-3); overflow: hidden; cursor: zoom-in }
 .seal-detail-image.empty { display: grid; place-items: center; cursor: default }
 .seal-detail-image img { width: 100%; height: 100%; object-fit: contain; display: block }
-.seal-detail-hero h3 { margin: 0 0 8px }
+.seal-detail-hero h3 { margin: 0 0 8px; overflow-wrap: anywhere }
 .seal-detail-hero .status-tag { margin-right: 6px }
 :global(.portal-modal.seal-detail-dialog) { height: auto }
 :global(.portal-modal.seal-detail-dialog .el-dialog__body) { flex: 0 1 auto; padding-bottom: 18px }
