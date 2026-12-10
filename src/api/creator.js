@@ -198,6 +198,8 @@ export const getBlueprint = id => data(blueprintPath(id))
 export const getWorkBlueprint = id => data(contentWorkPath(id) + '/blueprint')
 export const confirmBlueprint = id => data(blueprintPath(id) + '/confirm', { method: 'POST' })
 export const saveBlueprintMedia = (id, media) => data(blueprintPath(id) + '/media', { method: 'PUT', body: media })
+// 无 AI 起稿会话作品的图片写回：后端以台账为准还原资料后合并
+export const saveBlueprintMediaForWork = (workId, media) => data('/api/v1/content/ai/works/' + encodeURIComponent(workId) + '/blueprint/media', { method: 'PUT', body: media })
 const chapterMetaPath = id => contentWorkPath(id) + '/chapter-meta'
 export const getChapterMeta = id => data(chapterMetaPath(id))
 export const saveChapterMeta = (id, no, body) => data(chapterMetaPath(id) + '/' + encodeURIComponent(no), { method: 'PUT', body })
