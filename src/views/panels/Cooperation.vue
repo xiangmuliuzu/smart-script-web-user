@@ -34,6 +34,7 @@
                 <div class="foot-actions">
                   <button v-if="isSellerOf(inq) && inq.status === 'pending'" class="btn sm" @click="doAcceptInquiry(inq)">接受</button>
                   <button v-if="isSellerOf(inq) && inq.status === 'pending'" class="btn sm ghost" @click="doRejectInquiry(inq)">拒绝</button>
+                  <button v-if="canCancelInquiry(inq)" class="btn sm ghost" :disabled="inquiryCancellingId === inq.inquiryId" @click="doCancelInquiry(inq)">取消询盘</button>
                   <button v-if="['quoted','deal'].includes(inq.status)" class="btn sm quiet" :disabled="inq._openingSession" @click="openSessionForInquiry(inq)">{{ inq._hasSession ? '进入交易会话' : '创建交易会话' }}</button>
                 </div>
               </div>
@@ -277,6 +278,7 @@ const inquiryStatus = ref('')
 const inquiryKeyword = ref(props.initialKeyword || '')
 const inquiryPageNum = ref(1)
 const inquiryTotal = ref(0)
+const inquiryCancellingId = ref(null)
 const pageSize = useWorkPageSize(2)
 
 let inquiryRequest = 0
@@ -313,6 +315,17 @@ async function doAcceptInquiry(inq) {
 }
 async function doRejectInquiry(inq) {
   try { await ElMessageBox.confirm('拒绝后询盘将关闭，确定吗？', '确认拒绝', { type: 'warning' }); await api.value.rejectInquiry(inq.inquiryId); ElMessage.success('已拒绝询盘'); inq.status = 'rejected' } catch (e) { if (e !== 'cancel') await handleError(e) }
+}
+
+// 取消询盘：本列表恒为卖方视角「我收到的」（role=seller 写死在 loadInquiries），仅卖方本人且状态可关时渲染；
+// 后端 close 状态机为 pending/quoted/rejected → closed（accepted 存量兼容），关闭后通知买方。
+const canCancelInquiry = inq => isSellerOf(inq) && ['pending', 'quoted', 'rejected', 'accepted'].includes(inq?.status)
+async function doCancelInquiry(inq) {
+  if (!inq?.inquiryId || inquiryCancellingId.value === inq.inquiryId) return
+  try { await ElMessageBox.confirm('确定取消该询盘吗？取消后无法恢复，买方将收到询盘关闭通知。', '取消询盘', { type: 'warning', confirmButtonText: '确定取消', cancelButtonText: '再想想' }) } catch { return }
+  inquiryCancellingId.value = inq.inquiryId
+  try { await api.value.closeInquiry(inq.inquiryId); ElMessage.success('询盘已取消'); await loadInquiries() } catch (e) { await handleError(e) }
+  finally { inquiryCancellingId.value = null }
 }
 
 async function openSessionForInquiry(inq) {

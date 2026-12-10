@@ -416,6 +416,8 @@ export const listInquiries = (params) => data('/api/v1/trade/inquiry/list' + (pa
 export const getInquiry = id => data(`/api/v1/trade/inquiry/${encodeURIComponent(id)}`)
 export const acceptInquiry = id => data(`/api/v1/trade/inquiry/${encodeURIComponent(id)}/accept`, { method: 'PUT' })
 export const rejectInquiry = id => data(`/api/v1/trade/inquiry/${encodeURIComponent(id)}/reject`, { method: 'PUT' })
+// 关闭询盘：后端允许任一参与方关闭（本端列表为卖方视角「我收到的」，买方视角在企业端/App），状态机与通知在服务端收口。
+export const closeInquiry = id => data(`/api/v1/trade/inquiry/${encodeURIComponent(id)}/close`, { method: 'PUT' })
 export const createTradeChat = inquiryId => data('/api/v1/trade/inquiry/chat/sessions?' + new URLSearchParams({ inquiryId }).toString(), { method: 'POST' })
 // 报价
 export const getLatestQuote = inquiryId => data('/api/v1/trade/quote/latest?' + new URLSearchParams({ inquiryId }).toString())
