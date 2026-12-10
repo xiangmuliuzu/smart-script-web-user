@@ -32,9 +32,10 @@
               <div class="order-foot">
                 <span class="cost">创建于 {{ dateText(inq.createdAt) }}</span>
                 <div class="foot-actions">
-                  <button v-if="isSellerOf(inq) && inq.status === 'pending'" class="btn sm" @click="doAcceptInquiry(inq)">接受</button>
-                  <button v-if="isSellerOf(inq) && inq.status === 'pending'" class="btn sm ghost" @click="doRejectInquiry(inq)">拒绝</button>
-                  <button v-if="['quoted','deal'].includes(inq.status)" class="btn sm quiet" :disabled="inq._openingSession" @click="openSessionForInquiry(inq)">{{ inq._hasSession ? '进入交易会话' : '创建交易会话' }}</button>
+                  <button v-if="isSellerOf(inq) && inq.status === 'pending'" type="button" class="btn sm ghost" @click="doRejectInquiry(inq)">拒绝</button>
+                  <button v-if="canCancelInquiry(inq)" type="button" class="btn sm ghost" :disabled="inquiryCancellingId === inq.inquiryId" @click="doCancelInquiry(inq)">取消询盘</button>
+                  <button v-if="isSellerOf(inq) && inq.status === 'pending'" type="button" class="btn sm" @click="doAcceptInquiry(inq)">接受</button>
+                  <button v-if="['quoted', 'deal'].includes(inq.status)" type="button" class="btn sm" :disabled="inq._openingSession" @click="openSessionForInquiry(inq)">{{ inq._hasSession ? '进入交易会话' : '创建交易会话' }}</button>
                 </div>
               </div>
             </div>
@@ -141,11 +142,13 @@
       <!-- ═══ 订单 Tab ═══ -->
       <template v-else-if="tab === 'order'">
         <RightsFilters>
-          <button type="button" class="btn sm quiet toolbar-btn order-role" :aria-pressed="orderRole === 'seller'" @click="switchOrderRole('seller')">我卖出的订单</button>
-          <button type="button" class="btn sm quiet toolbar-btn order-role" :aria-pressed="orderRole === 'buyer'" @click="switchOrderRole('buyer')">我买到的订单</button>
           <select v-model="orderStatus" class="toolbar-control" aria-label="订单状态" @change="orderPageNum = 1; loadOrders()"><option value="">全部状态</option><option value="confirmed">待签署</option><option value="paying">付款中</option><option value="delivering">交割中</option><option value="completed">已完成</option></select>
           <input v-model="orderKeyword" class="toolbar-control" type="search" aria-label="搜索订单" placeholder="搜索订单号/作品/对方" @keyup.enter="orderPageNum = 1; loadOrders()" />
         </RightsFilters>
+        <div class="order-roles" role="group" aria-label="订单角色">
+          <button type="button" class="btn sm quiet order-role" :aria-pressed="orderRole === 'seller'" @click="switchOrderRole('seller')">我卖出的订单</button>
+          <button type="button" class="btn sm quiet order-role" :aria-pressed="orderRole === 'buyer'" @click="switchOrderRole('buyer')">我买到的订单</button>
+        </div>
         <p v-if="orderRefreshing" class="order-refresh-note" role="status">正在更新订单…</p>
         <TradeRecordPager :page="orderPageNum" :page-size="pageSize" :total="orderTotal" label="订单"
                           :pending="orderPending" :error="orderError" :retry="loadOrders" empty-text="暂无订单"
@@ -173,7 +176,7 @@
                 <span class="cost">创建于 {{ dateText(o.createdAt) }}</span>
                 <fieldset class="foot-actions" :disabled="orderRefreshing">
                   <button v-if="!isTerminalOrder(o) && o.contractId" class="btn sm quiet" @click="openOrderContract(o)">查看合同</button>
-                  <button v-if="isBuyerOfOrder(o) && (o.status === 'confirmed' || o.status === 'paying')" class="btn sm ghost" @click="doCancelOrder(o)">取消订单</button>
+                  <button v-if="isBuyerOfOrder(o) && (o.status === 'confirmed' || (o.status === 'paying' && !o.contractId))" class="btn sm ghost" @click="doCancelOrder(o)">取消订单</button>
                   <button v-if="isBuyerOfOrder(o) && o.status === 'paying'" class="btn sm" @click="doPayOrder(o)">付款</button>
                   <button v-if="isSellerOf(o) && o.status === 'delivering'" class="btn sm" :class="{ quiet: o.deliveryStatus == null || isDeliveryUploaded(o) }" @click="goOrderDelivery(o)">{{ o.deliveryStatus == null ? '查看交割' : isDeliveryUploaded(o) ? '等待买家收货' : '去交割' }}</button>
                   <button v-if="isBuyerOfOrder(o) && o.status === 'delivering'" class="btn sm" :class="{ quiet: !isDeliveryUploaded(o) }" @click="goOrderDelivery(o)">{{ isDeliveryUploaded(o) ? '去确认收货' : '查看交割' }}</button>
@@ -197,7 +200,7 @@
       </div>
     </PortalLayer>
     <ContractSignDialog v-model="orderSignVisible" :contract="orderContract" :user-id="userId" @signed="reloadOrderContract" />
-    <el-dialog v-model="paymentVisible" :title="paymentSandboxUnavailable ? '订单支付' : '支付宝沙箱支付'" width="360px" append-to-body>
+    <el-dialog v-model="paymentVisible" :title="paymentSandboxUnavailable ? '订单支付' : '支付宝沙箱支付'" width="min(360px, 94vw)" append-to-body>
       <div style="text-align:center">
         <p v-if="paymentSandboxUnavailable">支付宝沙箱暂不可用，可点击下方「跳过支付」继续交易流程。</p>
         <p v-else>测试支付，不会产生真实资金。请使用支付宝沙箱钱包扫码。</p>
@@ -277,6 +280,7 @@ const inquiryStatus = ref('')
 const inquiryKeyword = ref(props.initialKeyword || '')
 const inquiryPageNum = ref(1)
 const inquiryTotal = ref(0)
+const inquiryCancellingId = ref(null)
 const pageSize = useWorkPageSize(2)
 
 let inquiryRequest = 0
@@ -313,6 +317,17 @@ async function doAcceptInquiry(inq) {
 }
 async function doRejectInquiry(inq) {
   try { await ElMessageBox.confirm('拒绝后询盘将关闭，确定吗？', '确认拒绝', { type: 'warning' }); await api.value.rejectInquiry(inq.inquiryId); ElMessage.success('已拒绝询盘'); inq.status = 'rejected' } catch (e) { if (e !== 'cancel') await handleError(e) }
+}
+
+// 取消询盘：本列表恒为卖方视角「我收到的」（role=seller 写死在 loadInquiries），仅卖方本人且状态可关时渲染；
+// 后端 close 状态机为 pending/quoted/rejected → closed（accepted 存量兼容），关闭后通知买方。
+const canCancelInquiry = inq => isSellerOf(inq) && ['pending', 'quoted', 'rejected', 'accepted'].includes(inq?.status)
+async function doCancelInquiry(inq) {
+  if (!inq?.inquiryId || inquiryCancellingId.value === inq.inquiryId) return
+  try { await ElMessageBox.confirm('确定取消该询盘吗？取消后无法恢复，买方将收到询盘关闭通知。', '取消询盘', { type: 'warning', confirmButtonText: '确定取消', cancelButtonText: '再想想' }) } catch { return }
+  inquiryCancellingId.value = inq.inquiryId
+  try { await api.value.closeInquiry(inq.inquiryId); ElMessage.success('询盘已取消'); await loadInquiries() } catch (e) { await handleError(e) }
+  finally { inquiryCancellingId.value = null }
 }
 
 async function openSessionForInquiry(inq) {
@@ -1006,11 +1021,11 @@ async function goOrderDelivery(o) {
   }
 }
 
-// 取消订单：仅买方可发起，付款前（confirmed 或未付款 paying）有效；卖方付款后与卖方本人都不可取消
+// 取消订单：仅买方可发起，合同未签满且付款前（confirmed，或无合同免签单的未付款 paying）有效；签满/付款后不可直接取消，卖方永不可取消
 async function doCancelOrder(o) {
   let reason = ''
   try {
-    const res = await ElMessageBox.prompt('确定取消该订单吗？付款前可取消；买方一旦付款即不可取消且不支持退款。可填写取消原因（选填）。', '取消订单', { type: 'warning', inputPlaceholder: '取消原因（选填）', confirmButtonText: '确定取消', cancelButtonText: '再想想', inputValidator: v => (v && v.length > 200) ? '原因不超过200字' : true })
+    const res = await ElMessageBox.prompt('确定取消该订单吗？仅合同签署完成前（或免签单付款前）可取消；合同签满或付款后不可取消且不支持退款，如需终止请联系平台。可填写取消原因（选填）。', '取消订单', { type: 'warning', inputPlaceholder: '取消原因（选填）', confirmButtonText: '确定取消', cancelButtonText: '再想想', inputValidator: v => (v && v.length > 200) ? '原因不超过200字' : true })
     reason = (res?.value || '').trim()
   } catch { return } // 用户关闭/取消
   try { await api.value.cancelOrder(o.orderId, reason); ElMessage.success('订单已取消'); await loadOrders() } catch (e) { await handleError(e) }
@@ -1105,7 +1120,29 @@ watch(() => props.initialOrderId, value => {
   }
 })
 watch(() => props.initialSessionId, value => { requestedSessionId.value = value; selectRequestedSession() })
-watch(() => props.modelValue, v => { if (v) { tab.value = props.initialTab || 'inquiry'; applyOrderSearch(props.orderSearch) } })
+watch(() => props.modelValue, v => { if (v) { const targetTab = props.initialTab || 'inquiry'; const changed = tab.value !== targetTab; tab.value = targetTab; applyOrderSearch(props.orderSearch); if (!changed) refreshTradeLists() } })
+// 交易状态实时刷新：对方在本端之外完成询盘/报价/签署/付款等动作后，后端经 notification/contract 帧推送，
+// 本组件此前只听 chat 帧，列表状态不变、必须手动刷新页面才变化；重连补拉与页面切回可见时同样补刷一次。
+function refreshTradeLists() {
+  if (disposed) return
+  if (tab.value === 'inquiry') loadInquiries()
+  else if (tab.value === 'order') loadOrders()
+  else if (tab.value === 'session') loadSessions()
+  else if (tab.value === 'contract') nextTick(() => contractPanelRef.value?.refresh())
+}
+function onVisibilityChange() { if (document.visibilityState === 'visible') refreshTradeLists() }
+// 订单页打开的合同预览/签署弹窗也要听合同帧：对方修改或签署后，关掉我方旧签署弹窗并刷新预览与订单列表
+function onTradeContractFrame(frame) {
+  const cid = Number(frame?.contractId) || 0
+  const watching = cid !== 0 && Number(orderContract.value?.contractId) === cid
+  if (watching && orderSignVisible.value) {
+    const bySelf = frame.operatorUserId != null && Number(frame.operatorUserId) === userId.value
+    if (!bySelf) orderSignVisible.value = false
+  }
+  if (watching) reloadOrderContract()
+  else if (tab.value === 'order') loadOrders()
+  else if (tab.value === 'contract') nextTick(() => contractPanelRef.value?.refresh())
+}
 let realtimeOff = []
 onMounted(() => {
   applyOrderSearch(props.orderSearch)
@@ -1115,14 +1152,19 @@ onMounted(() => {
   realtimeOff = [
     onRealtime('connected', startChatPoll),
     onRealtime('disconnected', startChatPoll),
+    onRealtime('notification', refreshTradeLists),
+    onRealtime('reconnect', refreshTradeLists),
+    // 合同帧主要影响订单状态（签满 confirmed→paying、作废回滚）；合同页签由 ContractPanel 自行处理弹窗与刷新
+    onRealtime('contract', onTradeContractFrame),
     onRealtime('chat', frame => {
       if (tab.value !== 'session') return
       if (chatSessionId.value && String(frame?.sessionId || '') === String(chatSessionId.value)) pollNewMessages()
       else loadSessions()
     })
   ]
+  document.addEventListener('visibilitychange', onVisibilityChange)
 })
-onUnmounted(() => { disposed = true; clearTimeout(inquirySearchTimer); clearTimeout(orderSearchTimer); realtimeOff.forEach(off => off()); realtimeOff = []; stopChatPoll(); if (paymentRotateTimer) clearInterval(paymentRotateTimer) })
+onUnmounted(() => { disposed = true; clearTimeout(inquirySearchTimer); clearTimeout(orderSearchTimer); document.removeEventListener('visibilitychange', onVisibilityChange); realtimeOff.forEach(off => off()); realtimeOff = []; stopChatPoll(); if (paymentRotateTimer) clearInterval(paymentRotateTimer) })
 defineExpose({ openSealById: sealId => sealPanelRef.value?.openById?.(sealId) })
 </script>
 <style scoped>
@@ -1182,7 +1224,8 @@ defineExpose({ openSealById: sealId => sealPanelRef.value?.openById?.(sealId) })
 .order-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 6px; gap: 8px }
 .order-foot .cost { font-size: 12px; color: var(--ink-3) }
 .order-refresh-note { margin: 0 0 8px; color: var(--muted); font-size: 12px; text-align: right }
-.foot-actions { display: flex; flex-wrap: wrap; min-width: 0; margin: 0; margin-inline-start: auto; padding: 0; border: 0; gap: 8px; align-items: center }
+.foot-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; min-width: 0; margin: 0; margin-inline-start: auto; padding: 0; border: 0; gap: 8px; align-items: center }
+.foot-actions .btn { min-height: 32px; white-space: nowrap }
 .foot-actions a { text-decoration: none }
 
 /* ── 订单合同预览弹窗 ── */
@@ -1202,10 +1245,12 @@ defineExpose({ openSealById: sealId => sealPanelRef.value?.openById?.(sealId) })
 .progress-step.skipped .progress-label, .progress-step.skipped.active .progress-label { color: var(--ink-3); font-weight: 400 }
 .progress-step.skipped:not(:last-child)::after { background: var(--rule) }
 .progress-step.current .progress-dot { background: var(--cinnabar); box-shadow: 0 0 0 3px var(--cinnabar-w) }
-.progress-label { font-size: 12px; color: var(--ink-3); margin-top: 4px }
+.progress-label { font-size: 12px; color: var(--ink-3); margin-top: 4px; text-align: center }
 .progress-step.active .progress-label { color: var(--indigo); font-weight: 500 }
 
 .filter-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap }
+.order-roles { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+.order-role { min-height: 32px; white-space: nowrap }
 .order-role[aria-pressed='true'] { border-color: var(--indigo); color: var(--indigo); background: var(--indigo-wash) }
 .filter-select { padding: 4px 8px; border: 1px solid var(--rule-2); border-radius: 4px; font-size: 13px; background: #fff }
 .filter-input { padding: 4px 8px; border: 1px solid var(--rule-2); border-radius: 4px; font-size: 13px; background: #fff; width: 140px }

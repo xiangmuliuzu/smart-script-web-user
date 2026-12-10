@@ -231,18 +231,30 @@ export function applyStatusDescription(item) {
 export const applyStatusLabelOf = item => applyStatusLabel(resolveApplyStatus(item))
 export const applyStatusToneOf = item => applyStatusTone(resolveApplyStatus(item))
 
+/**
+ * 材料原始值 → 数组：兼容正常 JSON 数组 / 双重编码 JSON 字符串 / 存量补正拼接双段文本
+ * （旧后端 mergeMaterials 用 "\n--- supplement ---\n" 拼两段 JSON，整段 parse 必失败）/ 逗号 URL。
+ * 不处理双段与双重编码时，parse 失败走逗号硬切会把 "filename":"..." 等 JSON 残片当成文件名展示。
+ */
+function parseMaterialList(value) {
+  if (Array.isArray(value)) return value
+  const text = String(value ?? '').trim()
+  if (!text) return []
+  try {
+    const parsed = JSON.parse(text)
+    if (Array.isArray(parsed)) return parsed
+    if (typeof parsed === 'string') return parseMaterialList(parsed)
+    if (parsed && typeof parsed === 'object') return [parsed]
+  } catch { /* 非 JSON 文本，继续按标记/逗号拆分 */ }
+  const segments = text.split(/\n?--- supplement ---\n?/)
+  if (segments.length > 1) return segments.flatMap(parseMaterialList)
+  return text.split(',')
+}
+
 /** 材料项：兼容 App JSON 数组 [{url,filename,fileType}] / 逗号 URL / 纯数组。 */
 export function copyrightMaterialItems(value) {
   if (!value) return []
-  let list = []
-  if (Array.isArray(value)) list = value
-  else {
-    const text = String(value).trim()
-    if (!text) return []
-    try { list = JSON.parse(text) }
-    catch { list = text.split(',') }
-  }
-  if (!Array.isArray(list)) return []
+  const list = parseMaterialList(value)
   return list.map((item, index) => {
     if (item && typeof item === 'object') {
       const url = String(item.url || '').trim()
