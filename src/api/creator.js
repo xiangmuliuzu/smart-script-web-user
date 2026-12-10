@@ -437,7 +437,7 @@ export const confirmSandboxPayment = id => data(`/api/v1/trade/order/${encodeURI
 // 测试直付：跳过支付宝沙箱，订单直接按已付款进入交割（与版权零元直付同性质）。
 export const directPayOrder = id => data(`/api/v1/trade/order/${encodeURIComponent(id)}/pay/direct-pay`, { method: 'POST' })
 export const completeOrder = id => data(`/api/v1/trade/order/${encodeURIComponent(id)}/complete`, { method: 'POST' })
-// 取消订单（仅 confirmed 可取消）；reason 选填，走 query 参数
+// 取消订单（仅买方、合同未签满且付款前可取消；签满后不可直接取消）；reason 选填，走 query 参数
 export const cancelOrder = (id, reason) => data(`/api/v1/trade/order/${encodeURIComponent(id)}/cancel${reason ? '?' + new URLSearchParams({ reason }).toString() : ''}`, { method: 'POST' })
 
 // ──── 版权交割（与 App 共用 /api/v1/trade/delivery，付款后建单；卖方上传、买方确认） ────

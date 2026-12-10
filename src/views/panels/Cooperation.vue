@@ -174,7 +174,7 @@
                 <span class="cost">创建于 {{ dateText(o.createdAt) }}</span>
                 <fieldset class="foot-actions" :disabled="orderRefreshing">
                   <button v-if="!isTerminalOrder(o) && o.contractId" class="btn sm quiet" @click="openOrderContract(o)">查看合同</button>
-                  <button v-if="isBuyerOfOrder(o) && (o.status === 'confirmed' || o.status === 'paying')" class="btn sm ghost" @click="doCancelOrder(o)">取消订单</button>
+                  <button v-if="isBuyerOfOrder(o) && (o.status === 'confirmed' || (o.status === 'paying' && !o.contractId))" class="btn sm ghost" @click="doCancelOrder(o)">取消订单</button>
                   <button v-if="isBuyerOfOrder(o) && o.status === 'paying'" class="btn sm" @click="doPayOrder(o)">付款</button>
                   <button v-if="isSellerOf(o) && o.status === 'delivering'" class="btn sm" :class="{ quiet: o.deliveryStatus == null || isDeliveryUploaded(o) }" @click="goOrderDelivery(o)">{{ o.deliveryStatus == null ? '查看交割' : isDeliveryUploaded(o) ? '等待买家收货' : '去交割' }}</button>
                   <button v-if="isBuyerOfOrder(o) && o.status === 'delivering'" class="btn sm" :class="{ quiet: !isDeliveryUploaded(o) }" @click="goOrderDelivery(o)">{{ isDeliveryUploaded(o) ? '去确认收货' : '查看交割' }}</button>
@@ -1019,11 +1019,11 @@ async function goOrderDelivery(o) {
   }
 }
 
-// 取消订单：仅买方可发起，付款前（confirmed 或未付款 paying）有效；卖方付款后与卖方本人都不可取消
+// 取消订单：仅买方可发起，合同未签满且付款前（confirmed，或无合同免签单的未付款 paying）有效；签满/付款后不可直接取消，卖方永不可取消
 async function doCancelOrder(o) {
   let reason = ''
   try {
-    const res = await ElMessageBox.prompt('确定取消该订单吗？付款前可取消；买方一旦付款即不可取消且不支持退款。可填写取消原因（选填）。', '取消订单', { type: 'warning', inputPlaceholder: '取消原因（选填）', confirmButtonText: '确定取消', cancelButtonText: '再想想', inputValidator: v => (v && v.length > 200) ? '原因不超过200字' : true })
+    const res = await ElMessageBox.prompt('确定取消该订单吗？仅合同签署完成前（或免签单付款前）可取消；合同签满或付款后不可取消且不支持退款，如需终止请联系平台。可填写取消原因（选填）。', '取消订单', { type: 'warning', inputPlaceholder: '取消原因（选填）', confirmButtonText: '确定取消', cancelButtonText: '再想想', inputValidator: v => (v && v.length > 200) ? '原因不超过200字' : true })
     reason = (res?.value || '').trim()
   } catch { return } // 用户关闭/取消
   try { await api.value.cancelOrder(o.orderId, reason); ElMessage.success('订单已取消'); await loadOrders() } catch (e) { await handleError(e) }
