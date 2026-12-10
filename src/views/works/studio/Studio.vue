@@ -220,6 +220,8 @@
         <div class="asset-tabs" role="tablist" aria-label="资产分类">
           <button type="button" role="tab" :aria-selected="assetTab === 'characters'" :class="{ active: assetTab === 'characters' }" @click="assetTab = 'characters'">人物信息</button>
           <button type="button" role="tab" :aria-selected="assetTab === 'items'" :class="{ active: assetTab === 'items' }" @click="assetTab = 'items'">物品信息</button>
+          <button v-if="editable && assetTab === 'characters'" type="button" class="btn light sm asset-add-btn" @click="openAssetEditor('characters', {})">＋ 添加人物</button>
+          <button v-if="editable && assetTab === 'items'" type="button" class="btn light sm asset-add-btn" @click="openAssetEditor('items', {})">＋ 添加物品</button>
         </div>
 
         <div v-if="assetTab === 'characters'" class="asset-grid">
@@ -238,8 +240,9 @@
           </article>
           <div v-if="!blueprint.characters.length" class="empty asset-empty-panel">
             <h3>作品还没有人物资料</h3>
-            <p>可让 AI 重新整理主要人物，生成后会自动整理人物关系图。</p>
+            <p>可让 AI 重新整理主要人物，生成后会自动整理人物关系图；也可以手动添加人物档案。</p>
             <button class="btn light" type="button" :disabled="Boolean(regenerating)" @click="regenerate('characters')">{{ regenerating ? '正在整理…' : '让 AI 重新整理' }}</button>
+            <button v-if="editable" class="btn light" type="button" @click="openAssetEditor('characters', {})">手动添加人物</button>
           </div>
         </div>
 
@@ -275,8 +278,9 @@
           </article>
           <div v-if="!blueprint.items.length" class="empty asset-empty-panel">
             <h3>作品还没有物品资料</h3>
-            <p>可让 AI 重新整理关键物品，生成后会进入创作台账。</p>
+            <p>可让 AI 重新整理关键物品，生成后会进入创作台账；也可以手动添加物品档案。</p>
             <button class="btn light" type="button" :disabled="Boolean(regenerating)" @click="regenerate('items')">{{ regenerating ? '正在整理…' : '让 AI 重新整理' }}</button>
+            <button v-if="editable" class="btn light" type="button" @click="openAssetEditor('items', {})">手动添加物品</button>
           </div>
         </div>
       </div>
@@ -284,7 +288,7 @@
 
     <WorkSettings v-if="settingsVisible && work" v-model="settingsVisible" :work="work" @saved="reloadWork" @delete="settingsVisible = false; deleteVisible = true" />
     <WorkDelete v-if="deleteVisible && work" v-model="deleteVisible" :work="work" @deleted="afterDeleted" />
-    <PortalLayer :model-value="Boolean(assetEditor)" modal title="修改资产档案" @update:model-value="closeAssetEditor">
+    <PortalLayer :model-value="Boolean(assetEditor)" modal :title="assetEditor?.key ? '修改资产档案' : '添加资产档案'" @update:model-value="closeAssetEditor">
       <form v-if="assetEditor" class="asset-form" @submit.prevent="saveAssetEditor">
         <label v-for="field in assetFields" :key="field.key" class="asset-field">
           <span>{{ field.label }}<em v-if="field.required"> *</em></span>
@@ -1253,13 +1257,17 @@ function dropPendingMedia(section, key) {
   const index = pendingMediaSync.value.findIndex(row => row.section === section && row.key === key)
   if (index >= 0) pendingMediaSync.value.splice(index, 1)
 }
-async function persistBlueprintMedia(section, key, fields) {
-  const sessionId = blueprintSessionId.value
-  if (!sessionId) return
+async function saveMediaRemote(section, key, fields) {
   const payload = { [section]: { [key]: fields } }
+  const sessionId = blueprintSessionId.value
+  if (sessionId) await api.value.saveBlueprintMedia(sessionId, payload)
+  else await api.value.saveBlueprintMediaForWork(work.value.workId, payload)
+}
+async function persistBlueprintMedia(section, key, fields) {
+  if (!blueprintSessionId.value && !work.value?.workId) return
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      await api.value.saveBlueprintMedia(sessionId, payload)
+      await saveMediaRemote(section, key, fields)
       dropPendingMedia(section, key)
       return
     } catch { /* 第一次失败静默重试，仍失败进待补队列 */ }
@@ -1269,15 +1277,15 @@ async function persistBlueprintMedia(section, key, fields) {
   ElMessage.warning('图片已在本地并扣过积分，云端资料写入失败，可在页面提示条重试写入（不需要重新生图）')
 }
 async function retryMediaSync() {
-  const sessionId = blueprintSessionId.value
-  if (!sessionId || retryingMedia.value) {
-    if (!sessionId) ElMessage.warning('该作品还没有 AI 起稿会话，暂时无法写入云端资料')
+  if (retryingMedia.value) return
+  if (!blueprintSessionId.value && !work.value?.workId) {
+    ElMessage.warning('暂时无法写入云端资料，请稍后重试')
     return
   }
   retryingMedia.value = true
   const failed = []
   for (const row of pendingMediaSync.value) {
-    try { await api.value.saveBlueprintMedia(sessionId, { [row.section]: { [row.key]: row.fields } }) }
+    try { await saveMediaRemote(row.section, row.key, row.fields) }
     catch { failed.push(row) }
   }
   pendingMediaSync.value = failed
@@ -1375,7 +1383,9 @@ function markAssetDraft(kind, key, draft) {
 async function flushPendingAsset() {
   const pending = assetDraft.value
   if (!pending) return true
-  if (!editable.value) return false
+  // 用 editing（权限本身）而非 editable（含 !saving）：自动保存进行中 saving=true 时
+  // editable 恒为 false，会把本该由本次保存落盘的资产草稿误判失败。
+  if (!editing.value) return false
   const { kind, key, draft } = pending
   if (!String(draft.name || '').trim()) { ElMessage.warning('名称不能为空'); return false }
   const entries = kind === 'characters' ? blueprint.value.characters : blueprint.value.items
@@ -1383,10 +1393,18 @@ async function flushPendingAsset() {
   const previousName = index >= 0 ? entries[index].name : ''
   const field = kind === 'characters' ? 'characters' : 'props'
   const existing = linesOf(ledger[field])
-  const position = existing.findIndex(line => firstCell(kind, line) === previousName)
+  const position = previousName ? existing.findIndex(line => firstCell(kind, line) === previousName) : -1
   const renamed = Boolean(previousName) && cellText(draft.name) !== previousName
   let value
-  if (index >= 0 && position >= 0 && !renamed) {
+  if (index < 0) {
+    // 新增资产（手动添加）：名称不能与已有条目重名，追加一行到台账末尾
+    const newName = cellText(draft.name)
+    if (existing.some(line => line.trim() && firstCell(kind, line) === newName)) {
+      ElMessage.warning(`已存在同名${kind === 'characters' ? '人物' : '物品'}，请直接修改已有档案`)
+      return false
+    }
+    value = existing.filter(line => line.trim()).concat(assetLine(kind, draft)).join(NL)
+  } else if (position >= 0 && !renamed) {
     // 未改名：原地替换该行，保留台账其余内容的顺序与自定义行。
     existing[position] = assetLine(kind, { ...entries[index], ...draft })
     value = existing.join(NL)

@@ -198,6 +198,8 @@ export const getBlueprint = id => data(blueprintPath(id))
 export const getWorkBlueprint = id => data(contentWorkPath(id) + '/blueprint')
 export const confirmBlueprint = id => data(blueprintPath(id) + '/confirm', { method: 'POST' })
 export const saveBlueprintMedia = (id, media) => data(blueprintPath(id) + '/media', { method: 'PUT', body: media })
+// 无 AI 起稿会话作品的图片写回：后端以台账为准还原资料后合并
+export const saveBlueprintMediaForWork = (workId, media) => data('/api/v1/content/ai/works/' + encodeURIComponent(workId) + '/blueprint/media', { method: 'PUT', body: media })
 const chapterMetaPath = id => contentWorkPath(id) + '/chapter-meta'
 export const getChapterMeta = id => data(chapterMetaPath(id))
 export const saveChapterMeta = (id, no, body) => data(chapterMetaPath(id) + '/' + encodeURIComponent(no), { method: 'PUT', body })
@@ -464,6 +466,8 @@ export const listInquiries = (params) => data('/api/v1/trade/inquiry/list' + (pa
 export const getInquiry = id => data(`/api/v1/trade/inquiry/${encodeURIComponent(id)}`)
 export const acceptInquiry = id => data(`/api/v1/trade/inquiry/${encodeURIComponent(id)}/accept`, { method: 'PUT' })
 export const rejectInquiry = id => data(`/api/v1/trade/inquiry/${encodeURIComponent(id)}/reject`, { method: 'PUT' })
+// 关闭询盘：后端允许任一参与方关闭（本端列表为卖方视角「我收到的」，买方视角在企业端/App），状态机与通知在服务端收口。
+export const closeInquiry = id => data(`/api/v1/trade/inquiry/${encodeURIComponent(id)}/close`, { method: 'PUT' })
 export const createTradeChat = inquiryId => data('/api/v1/trade/inquiry/chat/sessions?' + new URLSearchParams({ inquiryId }).toString(), { method: 'POST' })
 // 报价
 export const getLatestQuote = inquiryId => data('/api/v1/trade/quote/latest?' + new URLSearchParams({ inquiryId }).toString())
@@ -483,7 +487,7 @@ export const confirmSandboxPayment = id => data(`/api/v1/trade/order/${encodeURI
 // 测试直付：跳过支付宝沙箱，订单直接按已付款进入交割（与版权零元直付同性质）。
 export const directPayOrder = id => data(`/api/v1/trade/order/${encodeURIComponent(id)}/pay/direct-pay`, { method: 'POST' })
 export const completeOrder = id => data(`/api/v1/trade/order/${encodeURIComponent(id)}/complete`, { method: 'POST' })
-// 取消订单（仅 confirmed 可取消）；reason 选填，走 query 参数
+// 取消订单（仅买方、合同未签满且付款前可取消；签满后不可直接取消）；reason 选填，走 query 参数
 export const cancelOrder = (id, reason) => data(`/api/v1/trade/order/${encodeURIComponent(id)}/cancel${reason ? '?' + new URLSearchParams({ reason }).toString() : ''}`, { method: 'POST' })
 
 // ──── 版权交割（与 App 共用 /api/v1/trade/delivery，付款后建单；卖方上传、买方确认） ────

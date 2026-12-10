@@ -80,7 +80,7 @@
 
         <section v-if="canUpload" class="block">
           <h4>上传交割材料</h4>
-          <p class="hint">必须上传作品源文件，其他文件请按实际情况上传。先选类型再选文件，确认无误后提交。</p>
+          <p class="hint">必须上传作品源文件和授权文档{{ detail.certNo ? '，并上传版权证书' : '' }}，其他材料按实际情况选填。先选类型再选文件，确认无误后提交。</p>
           <div class="upload-chips">
             <button
               v-for="type in DELIVERY_FILE_TYPES"
@@ -286,8 +286,13 @@ async function submitUpload() {
     ElMessage.warning('请至少上传 1 个文件')
     return
   }
-  if (!pendingFiles.value.some(f => f.fileType === 'source')) {
-    ElMessage.warning('必须上传作品源文件')
+  const submittedTypes = new Set(pendingFiles.value.map(f => f.fileType))
+  const missing = []
+  if (!submittedTypes.has('source')) missing.push('作品源文件')
+  if (!submittedTypes.has('doc')) missing.push('授权文档')
+  if (detail.value.certNo && !submittedTypes.has('cert')) missing.push('版权证书')
+  if (missing.length) {
+    ElMessage.warning('交割材料不完整，还缺少：' + missing.join('、'))
     return
   }
   busy.value = true

@@ -57,6 +57,7 @@ function hidePrevious(element) {
 .page-arrow:hover:not(:disabled) { background: var(--indigo-wash, var(--brandsoft)); }
 .page-arrow:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .work-page-stage { display: grid; min-width: 0; min-height: calc(3 * var(--work-pager-row-height, 222px) + 2 * var(--work-pager-row-gap, 16px)); overflow: clip; overflow-clip-margin: 5px; }
+.work-pager-frame-full .work-page-stage { min-height: 0; }
 .work-page-content { grid-area: 1 / 1; min-width: 0; align-self: start; }
 .work-page-numbers { justify-content: center; margin-top: 14px; --el-pagination-button-bg-color: transparent; --el-pagination-hover-color: var(--indigo, var(--brand)); }
 .work-page-top-controls { margin-bottom: 14px; scroll-margin-top: 72px; }

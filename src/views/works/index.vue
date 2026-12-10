@@ -68,12 +68,13 @@
         <h1>订单</h1>
         <p class="page-note">从询盘、合同签署到付款、交割与印章，所有交易记录按同一链路集中查看。</p>
       </div>
-      <div ref="orderToolbar" class="order-toolbar"></div>
+      <div class="order-tools" :class="{ 'with-seal-action': orderTab === 'seal' }">
+        <div ref="orderToolbar" class="order-toolbar"></div>
+        <div v-if="orderTab === 'seal'" ref="sealActionTarget" class="seal-header-action"></div>
+      </div>
     </header>
-    <div class="tabs order-tabs" role="tablist" aria-label="订单分类">
-      <button v-for="item in orderTabs" :key="item.value" type="button" role="tab" :aria-selected="orderTab === item.value" :tabindex="orderTab === item.value ? 0 : -1" @click="goModuleTab(item.value)">{{ item.label }}</button>
-    </div>
-    <SealPanel v-if="orderTab === 'seal'" ref="sealPanelRef" embedded />
+    <PortalTabs class="order-tabs" :model-value="orderTab" :items="orderTabs" label="订单分类" @update:model-value="goModuleTab" />
+    <SealPanel v-if="orderTab === 'seal'" ref="sealPanelRef" embedded :action-target="sealActionTarget" />
     <CooperationPanel v-else embedded :initial-tab="orderTab" :order-search="orderTab === 'order' ? orderSearch : ''" :initial-keyword="orderTab === 'inquiry' ? orderSearch : ''" :initial-order-role="orderTab === 'order' && route.query.role === 'buyer' ? 'buyer' : 'seller'" :initial-order-id="orderTab === 'order' ? String(route.query.orderId || '') : ''" />
   </div>
 
@@ -89,6 +90,7 @@ import { avatarUrl } from '../../utils/avatarUrl.js'
 import { stateOf, words, dateText, workEditedAt } from '../../utils/creator.js'
 import { defaultWorkRecency, workRecencyRange, workRecencyOptions } from '../../utils/workRecency.js'
 import LoadState from '../../components/LoadState.vue'
+import PortalTabs from '../../components/PortalTabs.vue'
 import WorkPager from '../../components/WorkPager.vue'
 import { useWorkPageSize } from '../../utils/workPageSize.js'
 import RightsPanel from '../panels/Rights.vue'
@@ -118,6 +120,7 @@ const orderTabs = [
 const orderTab = computed(() => orderTabs.some(item => item.value === String(route.query.tab)) ? String(route.query.tab) : 'order')
 const orderSearch = computed(() => String(route.query.q || ''))
 const orderToolbar = ref(null)
+const sealActionTarget = ref(null)
 provide('rightsToolbar', orderToolbar)
 provide('rightsToolbarInHeader', true)
 const rightsRef = ref(null)
@@ -277,7 +280,9 @@ onBeforeUnmount(() => {
 .scripts-page .stat:focus-visible { outline-offset: -3px; }
 .order-tabs { justify-content: center; }
 .orders-page .filter-page-head { --header-tools-width: 560px; }
-.order-toolbar { min-width: 0; container-type: inline-size; }
+.order-tools { min-width: 0; container-type: inline-size; }
+.order-tools.with-seal-action { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; --filter-side-space: 150px; }
+.seal-header-action { display: flex; justify-content: flex-end; }
 .scripts-page .filter-page-head { --header-tools-width: 600px; }
 .scripts-page .head-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; min-width: 0; container-type: inline-size; --filter-side-space: 150px; }
 .scripts-page .head-actions > .btn { white-space: nowrap; }
@@ -287,6 +292,7 @@ onBeforeUnmount(() => {
 .script-filter-form .field > :is(input, select) { height: 32px; margin: 0; padding-inline: 8px; }
 .script-filter-options .btn { height: 32px; white-space: nowrap; }
 @media (max-width: 1180px) {
+  .order-tools.with-seal-action { align-items: start; }
   .scripts-page .head-actions { align-items: start; }
 }
 @media (max-width: 360px) {
