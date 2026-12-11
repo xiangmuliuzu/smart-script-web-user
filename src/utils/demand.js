@@ -100,6 +100,48 @@ export function countdown(dueAt) {
   if (hours > 0) return { text: `剩余 ${hours} 小时 ${minutes % 60} 分`, overdue: false, urgent: hours <= 6 }
   return { text: `剩余 ${Math.max(minutes, 1)} 分`, overdue: false, urgent: true }
 }
+/* 剩余时长文案：分钟折算为天/小时/分，0 及以下视为时限已用完 */
+function remainingText(minutes) {
+  if (minutes == null) return '计时已暂停'
+  if (minutes <= 0) return '计时已暂停 · 本轮时限已用完'
+  const days = Math.floor(minutes / 1440)
+  const hours = Math.floor((minutes % 1440) / 60)
+  if (days > 0) return `计时已暂停 · 剩余 ${days} 天${hours ? ` ${hours} 小时` : ''}`
+  if (hours > 0) return `计时已暂停 · 剩余 ${hours} 小时${minutes % 60 ? ` ${minutes % 60} 分` : ''}`
+  return `计时已暂停 · 剩余 ${minutes} 分`
+}
+const minutesBetween = (from, to) => {
+  const a = toDate(from)
+  const b = toDate(to)
+  return a && b ? Math.floor((b.getTime() - a.getTime()) / 60000) : null
+}
+/* 审核暂停计时：交付进入 AI 审核/人工验收后，后端不会实时顺延 due_at（审核耗时在恢复计时时才补回），
+   暂停期间继续按 due_at 倒数会把「还在验收」读成「已逾期」。
+   roundPauseAt 是后端随任务行下发的计时冻结时刻，剩余 = due_at − roundPauseAt，审核期间恒定。 */
+export const isTimerPaused = demand => !!demand?.dueAt && !!demand?.roundPauseAt
+export function timerPauseCountdown(demand) {
+  if (!isTimerPaused(demand)) return null
+  const label = demand.roundStatus === 'ai_reviewing' ? 'AI 审核中' : '验收中'
+  return { text: `${label}，${remainingText(minutesBetween(demand.roundPauseAt, demand.dueAt))}`,
+    paused: true, overdue: false, urgent: false }
+}
+/* 轮次级暂停：面板拿得到 status/dueAt/submittedAt/aiReviewedAt，不必依赖任务行的新字段。
+   AI 审核阶段冻结点是 submittedAt；转人工时后端已把 AI 耗时补回 due_at，故改用 aiReviewedAt，
+   两段相加即整段审核耗时，剩余与提交那一刻一致。 */
+export function stagePauseCountdown(stage) {
+  if (!stage || !stage.dueAt) return null
+  if (!['ai_reviewing', 'submitted'].includes(stage.status)) return null
+  const pauseAt = stage.status === 'ai_reviewing'
+    ? (stage.submittedAt || stage.aiReviewedAt)
+    : (stage.aiReviewedAt || stage.submittedAt)
+  const label = stage.status === 'ai_reviewing' ? 'AI 审核中' : '验收中'
+  return { text: `${label}，${remainingText(minutesBetween(pauseAt, stage.dueAt))}`,
+    paused: true, overdue: false, urgent: false }
+}
+/* 列表/卡片统一入口：进行中的单优先给暂停态，否则走实时倒计时 */
+export function roundCountdown(demand) {
+  return timerPauseCountdown(demand) || countdown(demand?.dueAt)
+}
 /* 时长统一按小时填写/存储，展示时自动折算为「X 天 Y 小时」（兼容历史天+小时数据） */
 export function formatHours(hours) {
   const total = Math.round(Number(hours) || 0)

@@ -4,7 +4,7 @@
     <div v-if="!pending && !error && !stages.length" class="note">该任务未配置逐轮验收，接单后按整单时限（{{ formatHours(demand.durationHours) }}）交付。</div>
     <template v-else>
       <p v-if="activeRound" class="round-banner" :data-urgent="countdown(activeRound.dueAt).urgent">第 {{ activeRound.stageOrder }} 轮 · {{ countdown(activeRound.dueAt).text }}</p>
-      <p v-else-if="reviewable" class="round-banner wait">第 {{ reviewable.stageOrder }} 轮交付已提交，等待平台验收</p>
+      <p v-else-if="reviewable" class="round-banner wait">第 {{ reviewable.stageOrder }} 轮交付已提交，{{ stagePauseCountdown(reviewable)?.text || '等待平台验收' }}</p>
       <p v-else-if="stages.length && stages.every(s => s.status === 'approved')" class="round-banner done">全部 {{ stages.length }} 轮任务交付已验收通过，款项已逐轮放出；关联作品仍保持原上架状态</p>
 
       <article v-for="stage in stages" :key="stage.stageId" class="stage-card" :data-tone="stageTone(stage)">
@@ -94,7 +94,7 @@ import { ElMessage } from 'element-plus'
 import { usePortal } from '../../utils/portal.js'
 import LoadState from '../LoadState.vue'
 import PortalLayer from '../PortalLayer.vue'
-import { money, timeText, countdown, durationText, stageStatusLabel, stageTone, isActiveStage, extendTypeLabel, extendStatusLabel, extendTone, aiBrief, dueTone, formatHours } from '../../utils/demand.js'
+import { money, timeText, countdown, durationText, stageStatusLabel, stageTone, isActiveStage, extendTypeLabel, extendStatusLabel, extendTone, aiBrief, dueTone, formatHours, stagePauseCountdown } from '../../utils/demand.js'
 import { shelfStatusLabel } from '../../utils/copyright.js'
 import { mediaUrl } from '../../utils/avatarUrl.js'
 const props = defineProps({ demand: { type: Object, required: true }, isOwner: Boolean })

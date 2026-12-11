@@ -20,9 +20,13 @@
     <p v-if="mode === 'mine' && demand.acceptedAt" class="cost dc-meta">接单于 {{ timeText(demand.acceptedAt) }}</p>
     <!-- 只有进行中的单才该有轮次倒计时：已完成/已关闭/已失败仍显示「剩余 N 天」会被读成还没结清 -->
     <p v-if="mode === 'mine' && demand.status === 'in_progress' && demand.dueAt" class="cost dc-meta">
-      当前轮截止：{{ timeText(demand.dueAt) }}
-      <span v-if="roundCountdown.overdue" class="dc-danger">已逾期</span>
-      <span v-else class="dc-count" :class="{ 'dc-urgent': roundCountdown.urgent }">{{ roundCountdown.text }}</span>
+      <!-- 审核暂停：不显示已过期的截止日，剩余时间取冻结值 -->
+      <span v-if="roundCountdown.paused" class="dc-count">{{ roundCountdown.text }}</span>
+      <template v-else>
+        当前轮截止：{{ timeText(demand.dueAt) }}
+        <span v-if="roundCountdown.overdue" class="dc-danger">已逾期</span>
+        <span v-else class="dc-count" :class="{ 'dc-urgent': roundCountdown.urgent }">{{ roundCountdown.text }}</span>
+      </template>
     </p>
     <p v-if="demand.status === 'failed' && demand.failReason" class="cost dc-danger">{{ demand.failReason }}</p>
     <p class="dc-req">{{ brief }}</p>
@@ -34,7 +38,7 @@
 </template>
 <script setup>
 import { computed } from 'vue'
-import { demandStatusLabel, money, dateText, timeText, countdown, genreLabel, formatHours, taskTypeLabel } from '../../utils/demand.js'
+import { demandStatusLabel, money, dateText, timeText, roundCountdown as buildRoundCountdown, genreLabel, formatHours, taskTypeLabel } from '../../utils/demand.js'
 // open 统一回传 demandId，与 layout 提供的 goDemandDetail(id) 直接对接
 const props = defineProps({ demand: { type: Object, required: true }, mode: { type: String, default: 'square' } })
 defineEmits(['open'])
@@ -45,8 +49,8 @@ const brief = computed(() => {
   return text.length > 96 ? text.slice(0, 96) + '…' : (text || '暂无需求描述')
 })
 const statusTone = computed(() => ({ open: 'warn', in_progress: 'info', selected: 'info', completed: 'ok', closed: 'off', failed: 'danger' }[props.demand.status] || 'off'))
-// 倒计时只算一次：剩余时间充裕时用常态灰字，只有临期/逾期才上橙、红，避免满屏告警色
-const roundCountdown = computed(() => countdown(props.demand.dueAt))
+// 倒计时只算一次：审核暂停优先给冻结文案，其余按剩余时长充裕度用常态灰字，只有临期/逾期才上橙、红
+const roundCountdown = computed(() => buildRoundCountdown(props.demand))
 </script>
 <style scoped>
 /* 纸感任务单：细线外框 + 左侧书脊高亮，hover 不发光只收边框 */
