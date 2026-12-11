@@ -70,20 +70,15 @@
           <div><span class="composer-icon" aria-hidden="true">✦</span><b>描述你的画面</b></div>
           <span class="composer-type">文字生成视频</span>
         </div>
-        <div v-if="styleTemplates.length" class="style-picks" role="group" aria-label="风格模板">
-          <span class="style-picks-label">风格模板 <small>点选套用，下面的提示词可以继续修改</small></span>
-          <button
-            v-for="item in styleTemplates"
-            :key="item.id"
-            type="button"
-            class="style-pick"
-            :aria-pressed="styleActive(item)"
-            :data-selected="styleActive(item)"
-            @click="applyStyleTemplate(item)"
-          >
-            <b>{{ item.name }}</b>
-            <small>{{ item.summary }}</small>
-          </button>
+        <div v-if="styleTemplates.length" class="style-picks">
+          <label class="style-select-row">
+            <span class="style-picks-label">风格模板</span>
+            <select v-model="selectedStyleId" aria-label="风格模板" @change="onStylePicked">
+              <option value="">不使用模板</option>
+              <option v-for="item in styleTemplates" :key="item.id" :value="item.id">{{ item.name }}{{ item.summary ? ` — ${item.summary}` : '' }}</option>
+            </select>
+            <small class="field-hint">点选套用，下面的提示词可以继续修改</small>
+          </label>
         </div>
         <label class="prompt-input">
           <span class="sr-only">创作提示词</span>
@@ -218,7 +213,11 @@
         <p>生成后进入这个剧本的视频合集；视频生成完成后才能提交审核。</p>
       </header>
       <p class="step-linked">关联剧本《{{ selectedWork?.title }}》 · 分镜「{{ selected?.chapterTitle || '未命名分镜' }}」</p>
-      <form class="confirm-sheet" novalidate @submit.prevent="submit">
+      <form class="confirm-sheet" novalidate @submit.prevent="onConfirmSubmit">
+        <div class="confirm-tabs" role="tablist" aria-label="确认页页次">
+          <button v-for="(label, index) in confirmPages" :key="label" type="button" role="tab" class="confirm-tab" :class="{ active: confirmPage === index }" :aria-selected="confirmPage === index" :disabled="submitting" @click="confirmPage = index">{{ label }}</button>
+        </div>
+        <template v-if="confirmPage === 0">
         <label class="confirm-row">
           <span class="confirm-key">视频名称 <em aria-hidden="true">*</em></span>
           <input v-model="form.title" maxlength="100" required placeholder="默认沿用分镜所属章节标题" aria-label="视频名称" />
@@ -227,27 +226,8 @@
           <span class="confirm-key">简介</span>
           <textarea v-model="form.summary" rows="4" maxlength="500" placeholder="一句话介绍这条视频。" aria-label="简介" />
         </label>
-        <div class="confirm-row confirm-style">
-          <span class="confirm-key">风格模板 <small class="field-hint">点选套用，下面的生成提示词可以继续修改</small></span>
-          <div class="style-picks" role="group" aria-label="风格模板">
-            <button
-              v-for="item in styleTemplates"
-              :key="item.id"
-              type="button"
-              class="style-pick"
-              :aria-pressed="styleActive(item)"
-              :data-selected="styleActive(item)"
-              @click="applyStyleTemplate(item)"
-            >
-              <b>{{ item.name }}</b>
-              <small>{{ item.summary }}</small>
-            </button>
-          </div>
-        </div>
-        <label class="confirm-row">
-          <span class="confirm-key">生成提示词</span>
-          <textarea v-model="form.prompt" rows="4" maxlength="700" placeholder="按这一镜的画面、动作、运镜写；留空则用分镜原文自动生成。" aria-label="生成提示词" />
-        </label>
+        </template>
+        <template v-if="confirmPage === 1">
         <div class="confirm-row confirm-cast">
           <span class="confirm-key">出镜人物</span>
           <div class="cast-pick">
@@ -269,6 +249,37 @@
             <button v-if="characters.length" type="button" class="btn sm ghost cast-pick-all" :disabled="submitting" @click="toggleAllCast">{{ form.characterIds.length === characters.length ? '取消全选' : '全选' }}</button>
           </div>
         </div>
+        <div class="confirm-row confirm-props">
+          <span class="confirm-key">出境道具</span>
+          <div class="cast-pick">
+            <p v-if="itemsPending" class="confirm-note">正在加载作品道具…</p>
+            <p v-else-if="!workItems.length" class="confirm-note">这部作品还没有道具资产，可先在工作台的「资产信息」里补充。</p>
+            <div v-else class="cast-picks" role="group" aria-label="出境道具">
+              <label v-for="entry in workItems" :key="entry.name" class="cast-pick-row" :data-checked="form.itemNames.includes(entry.name)">
+                <input v-model="form.itemNames" type="checkbox" :value="entry.name" :disabled="submitting" />
+                <span class="cast-avatar" aria-hidden="true">
+                  <img v-if="entry.image && !propImageFailed[entry.name]" :src="avatarUrl(entry.image)" :alt="entry.name" loading="lazy" @error="propImageFailed[entry.name] = true" />
+                  <template v-else>{{ entry.name.slice(0, 1) }}</template>
+                </span>
+                <span class="cast-copy"><span class="cast-name">{{ entry.name }}</span></span>
+              </label>
+            </div>
+            <button v-if="workItems.length" type="button" class="btn sm ghost cast-pick-all" :disabled="submitting" @click="toggleAllProps">{{ form.itemNames.length === workItems.length ? '取消全选' : '全选' }}</button>
+          </div>
+        </div>
+        </template>
+        <template v-if="confirmPage === 2">
+        <div class="confirm-row confirm-style">
+          <span class="confirm-key">风格模板 <small class="field-hint">点选套用，下面的生成提示词可以继续修改</small></span>
+          <select v-model="selectedStyleId" aria-label="风格模板" @change="onStylePicked">
+            <option value="">不使用模板</option>
+            <option v-for="item in styleTemplates" :key="item.id" :value="item.id">{{ item.name }}{{ item.summary ? ` — ${item.summary}` : '' }}</option>
+          </select>
+        </div>
+        <label class="confirm-row">
+          <span class="confirm-key">生成提示词</span>
+          <textarea v-model="form.prompt" rows="4" maxlength="700" placeholder="按这一镜的画面、动作、运镜写；留空则用分镜原文自动生成。" aria-label="生成提示词" />
+        </label>
         <div class="confirm-row">
           <span class="confirm-key">生成模型</span>
           <div v-if="models.length" class="model-picks" role="radiogroup" aria-label="生成模型">
@@ -300,12 +311,14 @@
           <span class="confirm-key">来源分镜</span>
           <p class="confirm-note">{{ words(selected?.wordCount) }} · {{ storyboardStatus(selected?.status) }} · {{ preview(selected?.content).slice(0, 80) }}{{ preview(selected?.content).length > 80 ? '…' : '' }}</p>
         </div>
+        </template>
         <p v-if="submitError" class="note bad" role="alert">{{ submitError }}</p>
         <footer class="step-foot">
           <span class="cost">1 条视频 · 由所选分镜生成{{ selectedModelName ? ` · ${selectedModelName}` : '' }}</span>
           <div class="step-actions">
-            <button type="button" class="btn quiet" :disabled="submitting" @click="step = 2">上一步</button>
-            <button type="submit" class="btn" :disabled="submitting || !canCreate">{{ submitting ? '生成中…' : '生成视频' }}</button>
+            <button type="button" class="btn quiet" :disabled="submitting" @click="prevConfirmPage">上一步</button>
+            <button v-if="confirmPage < 2" type="button" class="btn" :disabled="submitting" @click="nextConfirmPage">下一步</button>
+            <button v-else type="submit" class="btn" :disabled="submitting || !canCreate">{{ submitting ? '生成中…' : '生成视频' }}</button>
           </div>
         </footer>
       </form>
@@ -369,13 +382,21 @@ const chaptersPending = ref(false)
 const chaptersError = ref('')
 const selectedChapterId = ref(null)
 const step = ref(1)
-const form = reactive({ title: '', summary: '', prompt: '', characterIds: [] })
+const form = reactive({ title: '', summary: '', prompt: '', characterIds: [], itemNames: [] })
+// 确认生成三页：名称与简介 → 出境人物与道具 → 风格、提示词与模型。
+const confirmPages = ['1 · 名称与简介', '2 · 出镜人物与道具', '3 · 风格与模型']
+const confirmPage = ref(0)
 const characters = ref([])
 const charactersPending = ref(false)
 const roleLabels = { lead: '主角', supporting: '配角', guest: '客串' }
 const roleLabel = role => roleLabels[role] || '角色'
 const avatarFailed = reactive({})
-const characterAvatar = character => (avatarFailed[character.characterId] ? '' : avatarUrl(character.avatarUrl))
+// 角色表的 avatarUrl 只来自单独上传的头像；三视图生成图在作品资料里，按名字合并进来展示。
+const blueprintCharImages = ref({})
+const characterAvatar = character => {
+  if (avatarFailed[character.characterId]) return ''
+  return avatarUrl(character.avatarUrl) || avatarUrl(blueprintCharImages.value[character.name] || '')
+}
 function dropAvatar(character) { avatarFailed[character.characterId] = true }
 const styleTemplates = ref(builtinVideoStyleTemplates.map(item => ({ ...item })))
 async function loadStyleTemplates() {
@@ -386,7 +407,12 @@ async function loadStyleTemplates() {
     if (rows.length) styleTemplates.value = rows
   } catch { /* 接口不可用时保留内置模板 */ }
 }
-const styleActive = item => form.prompt.includes(item.prompt)
+// 模板改下拉选项：选中即套用进提示词（提示词仍可继续改）。
+const selectedStyleId = ref('')
+function onStylePicked() {
+  const item = styleTemplates.value.find(row => String(row.id) === String(selectedStyleId.value))
+  if (item) applyStyleTemplate(item)
+}
 function applyStyleTemplate(item) {
   const current = form.prompt.trim()
   const onlyStyle = !current || styleTemplates.value.some(row => row.prompt === current)
@@ -395,6 +421,61 @@ function applyStyleTemplate(item) {
 }
 function toggleAllCast() {
   form.characterIds = form.characterIds.length === characters.value.length ? [] : characters.value.map(item => item.characterId)
+}
+function toggleAllProps() {
+  form.itemNames = form.itemNames.length === workItems.value.length ? [] : workItems.value.map(item => item.name)
+}
+const workItems = ref([])
+const propImageFailed = reactive({})
+const itemsPending = ref(false)
+// 一次取作品资料：人物生成图按名字进头像表，道具带主视图/单图进选择列表。
+async function loadBlueprintAssets() {
+  if (!workId.value) return
+  itemsPending.value = true
+  try {
+    const bp = await api.value.getWorkBlueprint(workId.value)
+    const root = bp?.blueprint && typeof bp.blueprint === 'object' ? bp.blueprint : bp || {}
+    let chars = Array.isArray(root.characters) ? root.characters : []
+    let items = Array.isArray(root.items) ? root.items : []
+    if (!chars.length || !items.length) {
+      try {
+        const parsed = JSON.parse(root.outputContent || bp?.outputContent || '{}')
+        if (!chars.length) chars = Array.isArray(parsed.characters) ? parsed.characters : chars
+        if (!items.length) items = Array.isArray(parsed.items) ? parsed.items : items
+      } catch { /* 无结构化资料时保持空列表 */ }
+    }
+    const cmap = {}
+    for (const entry of chars) {
+      const name = (typeof entry === 'string' ? entry : entry?.name || '').trim()
+      const image = entry?.portraitUrl || entry?.threeViewUrls?.front || entry?.imageUrl || ''
+      if (name && image && !cmap[name]) cmap[name] = image
+    }
+    blueprintCharImages.value = cmap
+    const seen = new Set()
+    workItems.value = items.map(entry => ({
+      name: (typeof entry === 'string' ? entry : entry?.name || '').trim(),
+      image: entry?.threeViewUrls?.front || entry?.imageUrl || ''
+    })).filter(entry => entry.name && !seen.has(entry.name) && seen.add(entry.name))
+  } catch {
+    workItems.value = []
+    blueprintCharImages.value = {}
+  } finally {
+    itemsPending.value = false
+  }
+}
+function nextConfirmPage() {
+  if (confirmPage.value === 0 && !form.title.trim()) { submitError.value = '请填写视频名称。'; return }
+  submitError.value = ''
+  confirmPage.value = Math.min(2, confirmPage.value + 1)
+}
+function prevConfirmPage() {
+  if (confirmPage.value > 0) confirmPage.value -= 1
+  else step.value = 2
+}
+// 回车提交：前两页先翻页，第三页才真正生成。
+function onConfirmSubmit() {
+  if (confirmPage.value < 2) nextConfirmPage()
+  else submit()
 }
 async function loadCharacters() {
   if (!workId.value) return
@@ -439,10 +520,15 @@ function pickWork(work) {
   form.summary = ''
   form.prompt = ''
   form.characterIds = []
+  form.itemNames = []
   characters.value = []
+  workItems.value = []
+  blueprintCharImages.value = {}
+  confirmPage.value = 0
   submitError.value = ''
   step.value = 2
   loadCharacters()
+  loadBlueprintAssets()
   if (mode.value === 'ai') loadStoryboards()
   else loadChapters()
 }
@@ -483,6 +569,7 @@ function selectStoryboard(row) { selectedId.value = row.storyboardId }
 function chooseMode(kind) {
   createMode.value = kind
   step.value = 1
+  confirmPage.value = 0
   submitError.value = ''
   form.title = ''
   form.summary = ''
@@ -499,6 +586,10 @@ function resetCreateMode() {
   form.summary = ''
   form.prompt = ''
   form.characterIds = []
+  form.itemNames = []
+  workItems.value = []
+  blueprintCharImages.value = {}
+  confirmPage.value = 0
   submitError.value = ''
 }
 async function load() {
@@ -532,6 +623,7 @@ async function loadChapters() {
 function toConfirm() {
   if (!selected.value) return
   if (!form.title.trim()) form.title = selected.value.chapterTitle || '分镜视频'
+  confirmPage.value = 0
   step.value = 3
 }
 async function loadModels() {
@@ -556,6 +648,7 @@ async function submit() {
       summary: form.summary.trim(),
       prompt: form.prompt.trim() || undefined,
       characterIds: form.characterIds.length ? form.characterIds : undefined,
+      itemNames: form.itemNames.length ? form.itemNames : undefined,
       model: selectedModel.value || undefined
     })
     router.replace('/works/videos/' + created.video.videoId)
@@ -718,7 +811,11 @@ onMounted(async () => { loadStyleTemplates(); await load(); loadModels(); await 
 .pick-body { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; line-height: 1.6; color: var(--ink-2); }
 .step-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-top: 6px; }
 .step-actions { display: flex; gap: 10px; flex: none; }
-.confirm-sheet { display: flex; flex-direction: column; gap: 16px; max-width: 720px; padding: 20px; border: 1px solid var(--rule); border-radius: var(--radius); background: #fff; }
+.confirm-sheet { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 720px; margin-inline: auto; padding: 20px; border: 1px solid var(--rule); border-radius: var(--radius); background: #fff; }
+.confirm-tabs { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.confirm-tab { border: 1px solid var(--rule); background: var(--paper); color: var(--ink-2); border-radius: 999px; padding: 6px 14px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.confirm-tab.active { border-color: var(--indigo); background: var(--indigo); color: #fff; }
+.confirm-tab:disabled { opacity: .5; cursor: not-allowed; }
 .confirm-row { display: grid; gap: 6px; }
 .confirm-key { font-size: 12.5px; color: var(--ink-2); }
 .confirm-key em { color: var(--cinnabar); font-style: normal; }
@@ -752,14 +849,11 @@ onMounted(async () => { loadStyleTemplates(); await load(); loadModels(); await 
   .step-foot { flex-direction: column; align-items: flex-start; }
 }
 
-/* 确认页：生成提示词与出镜人物 */
-.confirm-style .style-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; }
-.style-pick { display: flex; flex-direction: column; gap: 3px; padding: 9px 11px; border: 1px solid var(--rule); border-radius: 9px; background: var(--paper-2); text-align: left; }
-.style-pick:hover { border-color: #9ab1c1; }
-.style-pick:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
-.style-pick[data-selected="true"] { border-color: var(--indigo); background: var(--indigo-wash); box-shadow: inset 3px 0 0 var(--indigo); }
-.style-pick b { font-family: var(--serif); font-size: 14px; }
-.style-pick small { color: var(--ink-3); font-size: 11.5px; line-height: 1.5; }
+/* 风格模板：下拉选项（提示词创作页与确认页共用） */
+.style-select-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.style-select-row select { max-width: 340px; padding: 8px 30px 8px 10px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--paper); color: var(--ink-2); font: inherit; font-size: 13.5px; }
+.style-select-row select:focus-visible { outline: 2px solid var(--indigo-dim); outline-offset: 1px; }
+.style-picks-label { color: var(--ink-2); font-size: 12.5px; }
 .confirm-cast .cast-pick { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .cast-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
 .cast-pick-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; font-size: 13px; cursor: pointer; }
@@ -767,7 +861,7 @@ onMounted(async () => { loadStyleTemplates(); await load(); loadModels(); await 
 .cast-pick-row[data-checked="true"] { border-color: var(--indigo); background: var(--indigo-wash); }
 .cast-pick-row input { flex: none; }
 .cast-avatar { display: grid; place-items: center; width: 36px; height: 36px; flex: none; overflow: hidden; border-radius: 50%; background: #e9eef1; color: var(--ink-2); font-family: var(--serif); font-size: 14px; }
-.cast-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cast-avatar img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .cast-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .cast-name { color: var(--ink); }
 .cast-copy small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); font-size: 11.5px; }

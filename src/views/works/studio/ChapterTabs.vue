@@ -245,6 +245,7 @@
 </template>
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { parseStoryboardShotTexts } from '../../../utils/blueprint.js'
 import ScriptEditor from '../../../components/ScriptEditor.vue'
 import CharacterAvatar from '../../../components/blueprint/CharacterAvatar.vue'
 import ItemGlyph from '../../../components/blueprint/ItemGlyph.vue'
@@ -358,21 +359,19 @@ const relationCharacters = computed(() => {
 const summaryWords = computed(() => String(props.chapter.summary || '').replace(/\s/g, '').length)
 const textWords = computed(() => String(props.chapter.plainText || '').replace(/\s/g, '').length)
 const wholeEdit = ref(false)
-// 分镜拆分：每行一镜，镜号取行首数字；行内「｜」第一段是景别/运镜说明，其余是画面内容。
-const shotRows = computed(() => {
-  const rows = []
-  for (const raw of String(props.chapter.storyboardContent || '').split(String.fromCharCode(10))) {
-    const line = raw.trim()
-    const match = line.match(/^(\d{1,4})\s*[.、:：]?\s*(.*)$/)
-    if (!match) continue
-    const no = Number(match[1])
-    const rest = match[2] || ''
-    const cells = rest.split('｜').map(cell => cell.trim()).filter(Boolean)
-    const meta = cells.length > 1 && /特写|近景|中景|全景|远景|大特写|镜头|跟拍|固定|推|拉|摇|移|俯|仰/.test(cells[0]) ? cells.shift() : ''
-    rows.push({ no, meta, body: cells.join(' · ') })
+// 分镜拆分：只按镜号切分（表头与景别/运镜/时长等字段行归属当前镜头，不再逐行成镜）。
+// 行内「｜」的景别/运镜/时长段归入 meta，其余段是画面内容。
+const shotRows = computed(() => parseStoryboardShotTexts(props.chapter.storyboardContent || '').map((text, index) => {
+  const cells = text.split('｜').map(cell => cell.trim()).filter(Boolean)
+  const metas = []
+  const body = []
+  for (const cell of cells) {
+    if (/^(景别|运镜|镜头运动|拍摄手法|时长)[：:]/.test(cell)) metas.push(cell)
+    else if (!metas.length && !body.length && cell.length <= 12 && /特写|近景|中景|全景|远景|大特写/.test(cell)) metas.push(cell)
+    else body.push(cell)
   }
-  return rows
-})
+  return { no: index + 1, meta: metas.join(' '), body: body.join(' · ') }
+}))
 const shotLines = computed(() => shotRows.value.length)
 
 // 分镜空白提示：DOM 提示层替代原生 placeholder，仅提示语里的 AI 按钮可点；

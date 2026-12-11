@@ -346,14 +346,15 @@ import { canEdit as canEditWork, dateText, quotaTip, MIN_POINTS_PER_EPISODE } fr
 import { canSetChapterTrial } from '../../../utils/chapterReview.js'
 import { documentText } from '../../../utils/document.js'
 import {
-  appendStoryboard,
   appendToDocument,
   chapterStats,
   emptyChapterMeta,
   ledgerToBlueprint,
+  nameKey,
   normalizeChapterMeta,
   normalizeBlueprint,
   replaceShot,
+  replaceStoryboard,
   shotNumbers
 } from '../../../utils/blueprint.js'
 import {
@@ -479,6 +480,7 @@ async function flushOutline() {
     if (blueprintSeed.value) {
       blueprintSeed.value.outline = fromLedger.outline
       blueprintSeed.value.storyCore = fromLedger.storyCore
+      mergeLedgerAssets(blueprintSeed.value)
       try { writeBlueprint(workId, blueprintSeed.value) } catch { /* 本地兜底失败不阻塞展示 */ }
     }
     outlineDraft.value = null
@@ -487,6 +489,42 @@ async function flushOutline() {
     await handleError(failure)
     return false
   }
+}
+
+// 会话资料是起稿时的快照：后续章节生成冒出的新人物只进了台账（ledger），
+// 章节整理带出的新人物在章节资料（chapter-meta）里。加载时把这两处不在会话
+// 资料里的人物/物品补进种子（同名条目只填空字段，会话里的生成图保留），
+// 这样资产列表完整，后续新人物也能直接生成三视图。
+function mergeLedgerAssets(seed) {
+  if (!seed) return seed
+  const sameName = (a, b) => String(a || '').trim() && String(a || '').trim() === String(b || '').trim()
+  const mergeList = (target, source, fillFields) => {
+    const list = Array.isArray(target) ? target : []
+    for (const entry of source || []) {
+      if (!entry?.name) continue
+      const hit = list.find(item => (item.key && entry.key && item.key === entry.key) || sameName(item.name, entry.name))
+      if (!hit) { list.push(entry); continue }
+      for (const field of fillFields) {
+        if (!String(hit[field] ?? '').trim() && entry[field]) hit[field] = entry[field]
+      }
+    }
+    return list
+  }
+  const fromLedger = ledgerToBlueprint({ ...ledger, updateTime: work.value?.updateTime })
+  seed.characters = mergeList(seed.characters, fromLedger.characters, ['role', 'age', 'gender', 'appearance', 'trait', 'goal', 'growth', 'secret'])
+  seed.items = mergeList(seed.items, fromLedger.items, ['desc', 'state', 'owner', 'count'])
+  // 章节资料里出现过的人物（cast）同样补档：键与台账/会话同口径（nameKey）。
+  const metas = chapterMetas.value || {}
+  for (const no of Object.keys(metas).sort((a, b) => Number(a) - Number(b))) {
+    for (const cast of metas[no]?.cast || []) {
+      const name = String(cast?.name || '').trim()
+      if (!name) continue
+      const key = cast.key || nameKey('c', name)
+      const exists = seed.characters.some(item => item.key === key || sameName(item.name, name))
+      if (!exists) seed.characters.push({ key, name, role: cast.role || '' })
+    }
+  }
+  return seed
 }
 
 // 返回上一级：作品编辑页的上一级是作品详情。
@@ -686,7 +724,7 @@ async function load() {
     mergeStoryboardsIntoChapters()
     const session = blueprintResult.status === 'fulfilled' ? blueprintResult.value : null
     blueprintSessionId.value = session?.sessionId || null
-    blueprintSeed.value = session?.blueprint || detail.blueprint || ledgerToBlueprint({ ...ledger, updateTime: work.value.updateTime })
+    blueprintSeed.value = mergeLedgerAssets(session?.blueprint || detail.blueprint || ledgerToBlueprint({ ...ledger, updateTime: work.value.updateTime }))
     if (blueprintResult.status === 'rejected') ElMessage.warning('未能读取作品资料会话，可刷新工作台重试')
     applyRouteState()
     await restoreDraft()
@@ -1345,7 +1383,17 @@ function openAssetEditor(kind, item) {
   assetEditor.value = { kind, key: item.key, draft }
   markAssetDraft(kind, item.key, draft)
 }
-function closeAssetEditor() { if (!assetSaving.value) assetEditor.value = null }
+function closeAssetEditor() {
+  if (assetSaving.value) return
+  // 新建档案未填名称就关掉（点 ×）：视为放弃，草稿与待保存标记一并清掉，
+  // 否则自动保存会反复冲刷空名草稿报「名称不能为空」并卡死到刷新。
+  const draft = assetEditor.value?.draft
+  if (draft && !String(draft.name || '').trim()) {
+    assetDraft.value = null
+    dirty.assets = false
+  }
+  assetEditor.value = null
+}
 // 人物 / 物品文本回写台账：键名与 parseCharacterBlocks / parsePropsText 的解析口径一致。
 const NL = String.fromCharCode(10)
 // 台账文本转成一格内容：竖线、换行都会被解析层当分隔符，写入前统一替换为空格。
@@ -1387,7 +1435,14 @@ async function flushPendingAsset() {
   // editable 恒为 false，会把本该由本次保存落盘的资产草稿误判失败。
   if (!editing.value) return false
   const { kind, key, draft } = pending
-  if (!String(draft.name || '').trim()) { ElMessage.warning('名称不能为空'); return false }
+  if (!String(draft.name || '').trim()) {
+    // 空名草稿（新建未填就关掉编辑器、或编辑中途清空）直接丢弃：自动保存路径
+    // 不提示、不卡死在「资产档案保存失败」上（草稿不清会让每次自动保存都失败，
+    // 只能刷新页面恢复）。编辑器内点保存时由 saveAssetEditor 先行拦截提示。
+    assetDraft.value = null
+    dirty.assets = false
+    return true
+  }
   const entries = kind === 'characters' ? blueprint.value.characters : blueprint.value.items
   const index = (entries || []).findIndex(entry => entry.key === key)
   const previousName = index >= 0 ? entries[index].name : ''
@@ -1433,6 +1488,7 @@ async function flushPendingAsset() {
 }
 async function saveAssetEditor() {
   if (!assetEditor.value || !editable.value || assetSaving.value) return
+  if (!String(assetEditor.value.draft.name || '').trim()) { ElMessage.warning('名称不能为空'); return }
   assetSaving.value = true
   try {
     const ok = await flushPendingAsset()
@@ -1490,7 +1546,9 @@ function applyAi({ mode, content, shotNo }) {
       ElMessage.warning('没有找到该镜号，可改用整章重做')
     }
   } else {
-    const result = appendStoryboard(currentChapter.value.storyboardContent, content)
+    // 整章重做：旧分镜已在生成前经用户确认删除，这里整表替换（从 01 重新编号，
+    // 表头与字段行按镜号解析，不会逐行变成镜头）。
+    const result = replaceStoryboard(content)
     if (result.added) {
       currentChapter.value.storyboardContent = result.content
       dirty.storyboard = true

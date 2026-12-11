@@ -128,6 +128,10 @@
 .v3-scope .sheet-foot .btn.quiet { padding: 7px 2px; border: 0; background: none; box-shadow: none; color: var(--ink-2); font-weight: 400; }
 .v3-scope .sheet-foot .btn.quiet:hover:not(:disabled) { color: var(--indigo); background: none; }
 .v3-scope .sheet-foot .btn:last-child { margin-left: auto; }
+.v3-scope .setup-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.v3-scope .setup-tab { border: 1px solid var(--rule); background: var(--paper); color: var(--ink-2); border-radius: 999px; padding: 6px 14px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.v3-scope .setup-tab.active { border-color: var(--indigo); background: var(--indigo); color: #fff; }
+.v3-scope .setup-tab:disabled { opacity: .5; cursor: not-allowed; }
 .v3-scope .ai-side {
   position: relative; overflow: hidden; padding: 26px 24px 22px; background: linear-gradient(155deg, #f8fbfd 0%, #fff 72%);
   border: 1px solid var(--rule); border-radius: 16px; color: var(--ink-2); min-height: 0; box-shadow: 0 8px 24px rgb(31 58 81 / 3%);
@@ -507,7 +511,7 @@
 .v3-scope .chip:hover { background: var(--indigo-wash); }
 .v3-scope .ai-result { margin-top: 14px; padding: 13px; border-left: 3px solid var(--indigo); background: #fff; color: var(--ink-2); font-size: 12px; line-height: 1.8; }
 .v3-scope .ai-result .rh { font-size: 11px; color: var(--ink-3); margin-bottom: 6px; }
-.v3-scope .ai-result .preview { max-height: 220px; overflow: auto; white-space: pre-line; }
+.v3-scope .ai-result .preview { max-height: 340px; overflow: auto; white-space: pre-line; }
 .v3-scope .ai-result .preview .s { display: block; margin-bottom: 8px; }
 .v3-scope .ai-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .v3-scope .typing { color: var(--ink-3); font-size: 12px; }

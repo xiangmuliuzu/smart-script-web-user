@@ -24,12 +24,16 @@
         </header>
 
         <div class="ai-body">
-          <form class="sheet" novalidate @submit.prevent="generate">
+          <form class="sheet" novalidate @submit.prevent="onSubmit">
             <div class="sheet-title">
               <h2>作品设定</h2>
               <p>AI 只根据这些设定整理资料，不会在此直接生成章节。</p>
             </div>
+            <div class="setup-tabs" role="tablist" aria-label="设定页次">
+              <button v-for="(label, index) in setupPages" :key="label" type="button" role="tab" class="setup-tab" :class="{ active: setupPage === index }" :aria-selected="setupPage === index" :disabled="formLocked" @click="setupPage = index">{{ label }}</button>
+            </div>
             <div class="register">
+              <template v-if="setupPage === 0">
               <label class="reg-row">
                 <span class="reg-key">书名 <em aria-hidden="true">*</em></span>
                 <input v-model="setup.title" class="reg-title" maxlength="100" required placeholder="例如：深夜频率" aria-label="书名" :disabled="formLocked" />
@@ -38,6 +42,8 @@
                 <span class="reg-key">故事灵感 <em aria-hidden="true">*</em></span>
                 <textarea v-model="setup.idea" rows="4" maxlength="2000" required placeholder="一句话讲清人物、冲突与悬念，例如：一位深夜电台主播在听众留言里听到了十年前的自己。" aria-label="故事灵感" :disabled="formLocked" />
               </label>
+              </template>
+              <template v-if="setupPage === 1">
               <div class="reg-row">
                 <span class="reg-key">题材</span>
                 <div class="reg-inline genre-field">
@@ -64,6 +70,8 @@
                   <span class="reg-hint">全季结束集数，1–50；不是本次生成数量</span>
                 </div>
               </label>
+              </template>
+              <template v-if="setupPage === 2">
               <label class="reg-row">
                 <span class="reg-key">你的要求</span>
                 <textarea v-model="setup.prompt" rows="3" maxlength="1000" placeholder="第一集就出现异常线索。人物对白自然，结尾保留一个能推动下一集的悬念。" aria-label="你的要求" :disabled="formLocked" />
@@ -85,8 +93,9 @@
                   <button v-if="setup.skillId" class="btn quiet skill-view" type="button" :disabled="formLocked" @click="skillDialogOpen = true">查看/编辑内容</button>
                 </div>
               </div>
+              </template>
             </div>
-            <button class="advanced-toggle" type="button" :aria-expanded="advanced" @click="advanced = !advanced">
+            <button v-if="setupPage === 2" class="advanced-toggle" type="button" :aria-expanded="advanced" @click="advanced = !advanced">
               {{ advanced ? '收起高级参数' : '高级参数：导演 Skill / 模型' }}
             </button>
             <p v-if="error" class="note bad" role="alert">{{ error }}</p>
@@ -95,7 +104,9 @@
               <small>{{ quotaText }}。生成作品资料将按实际 token 扣积分。</small>
               <button v-if="quota < MIN_POINTS_PER_EPISODE" class="btn quiet" type="button" @click="openRecharge">充值</button>
               <button class="btn quiet" type="button" @click="openHistory">AI 使用记录<span v-if="historyCount">（{{ historyCount }}）</span></button>
-              <button class="btn" type="submit" :disabled="formLocked || !canCreate">{{ generating ? '正在生成作品资料…' : job?.status === 'failed' ? '重试生成 →' : '生成作品资料 →' }}</button>
+              <button v-if="setupPage > 0" class="btn quiet" type="button" :disabled="formLocked" @click="prevSetupPage">← 上一步</button>
+              <button v-if="setupPage < 2" class="btn" type="button" :disabled="formLocked" @click="nextSetupPage">下一步 →</button>
+              <button v-else class="btn" type="submit" :disabled="formLocked || !canCreate">{{ generating ? '正在生成作品资料…' : job?.status === 'failed' ? '重试生成 →' : '生成作品资料 →' }}</button>
             </footer>
           </form>
 
@@ -175,6 +186,9 @@ const route = useRoute()
 const genres = ['都市悬疑', '都市情感', '玄幻冒险', '古装权谋', '科幻未来', '青春校园']
 // 计划集数＝全季结束集数，由作者在作品设定里确定；单集时长仍按 2 分钟兜底。
 const setup = reactive({ title: '', idea: '', genre: '都市悬疑', episodes: 12, prompt: '', skillId: '', model: '' })
+// 设定三页轮播（与 APP 一致）：作品 → 题材与集数 → 创作要求，页签可直接点选跳转。
+const setupPages = ['1 · 作品', '2 · 题材与集数', '3 · 创作要求']
+const setupPage = ref(0)
 const advanced = ref(false)
 const submitting = ref(false)
 const checkingJob = ref(false)
@@ -300,23 +314,51 @@ async function removeHistory(group) {
   }
 }
 
-function validate() {
+function validateWorks() {
   const title = setup.title.trim()
   if (!title) return '请输入书名'
   if (title.length > 100) return '书名最多 100 字'
   const idea = setup.idea.trim()
   if (idea.length < 10) return '故事灵感请至少写 10 个字'
   if (idea.length > 2000) return '故事灵感最多 2000 字'
+  return ''
+}
+
+function validateEpisodes() {
   const episodes = Number(setup.episodes)
   if (!Number.isInteger(episodes) || episodes < 1 || episodes > 50) return '计划集数请填写 1–50 的整数'
   return ''
 }
 
+function validatePage(page) {
+  if (page === 0) return validateWorks()
+  if (page === 1) return validateEpisodes()
+  return ''
+}
+
+function nextSetupPage() {
+  if (formLocked.value) return
+  const invalid = validatePage(setupPage.value)
+  if (invalid) { error.value = invalid; return }
+  error.value = ''
+  setupPage.value = Math.min(2, setupPage.value + 1)
+}
+
+function prevSetupPage() {
+  if (!formLocked.value) setupPage.value = Math.max(0, setupPage.value - 1)
+}
+
+// 回车提交：前两页先翻页，第三页才真正生成。
+function onSubmit() {
+  if (setupPage.value < 2) nextSetupPage()
+  else generate()
+}
+
 async function generate() {
   if (formLocked.value) return
   error.value = ''
-  const invalid = validate()
-  if (invalid) { error.value = invalid; return }
+  const invalidPage = [0, 1].find(page => validatePage(page))
+  if (invalidPage !== undefined) { setupPage.value = invalidPage; error.value = validatePage(invalidPage); return }
   if (!canCreate.value) { error.value = '请先完成实名认证'; return }
   if (quota.value < MIN_POINTS_PER_EPISODE) { error.value = quotaTip(quota.value); return }
   const origin = route.fullPath

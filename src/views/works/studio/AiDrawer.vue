@@ -29,7 +29,7 @@
             <button class="btn sm ghost" type="button" :disabled="generating" @click="generate">重新生成</button>
             <button class="btn quiet sm" type="button" :disabled="generating" @click="reset">丢弃</button>
           </div>
-          <p class="notice-line">AI 结果只在你确认后写入，不会直接覆盖已有内容。</p>
+          <p class="notice-line">{{ mode === 'storyboard' ? '分镜生成完成后会自动应用到分镜页；整章重做会替换原有分镜（生成前会先确认）。' : 'AI 结果只在你确认后写入，不会直接覆盖已有内容。' }}</p>
         </template>
         <template v-else>
           <div class="ai-label">参考范围</div>
@@ -80,7 +80,7 @@
           <p v-if="!canEdit" class="notice-line">作品审核中或当前账号无编辑权限，AI 创作暂不可用。</p>
           <div class="ai-result">
             <div class="rh">结果预览</div>
-            生成结果会先显示在这里，确认后再{{ mode === 'text' ? '插入正文' : '应用到分镜页' }}，不会直接覆盖你的内容。
+            {{ mode === 'storyboard' ? '分镜生成完成后会自动应用到分镜页，不需要再手动确认；已有分镜会在生成前先确认删除。' : '生成结果会先显示在这里，确认后再插入正文，不会直接覆盖你的内容。' }}
           </div>
           <div v-if="quota != null" class="ai-quota">
             <span>剩余积分</span><b>{{ quota }}</b>
@@ -95,6 +95,7 @@
 </template>
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
+import { ElMessageBox } from 'element-plus'
 import { request } from '../../../auth.js'
 import { usePortal } from '../../../utils/portal.js'
 import { studioStoryboardScript, studioWritePrompt } from '../../../utils/blueprint.js'
@@ -223,10 +224,17 @@ function promptFor() {
 
 async function generate() {
   if (generating.value || !props.canEdit) return
+  // 整章重做已有分镜：先让用户确认删除原分镜，生成完成后自动整表替换（不再手动应用）。
+  if (props.mode === 'storyboard' && shotNo.value === 0 && String(props.currentContent || '').trim()) {
+    try {
+      await ElMessageBox.confirm('重新生成将删除现有分镜，生成完成后自动替换。确认继续？', '确认重新生成', { confirmButtonText: '确认删除并重新生成', cancelButtonText: '取消', type: 'warning' })
+    } catch { return }
+  }
   error.value = ''
   preview.value = ''
   applied.value = false
   generating.value = true
+  let succeeded = false
   try {
     if (!api.value?.generateStream) throw new Error('AI 服务暂不可用')
     if (props.mode === 'text') {
@@ -262,6 +270,7 @@ async function generate() {
       if (!preview.value.trim() && result?.content) preview.value = result.content
     }
     if (!preview.value.trim()) throw new Error('本次未返回生成内容，请重试')
+    succeeded = true
   } catch (failure) {
     // 已收到的内容保留，方便用户手工取用；错误只提示不吞掉正文。
     error.value = preview.value.trim()
@@ -269,6 +278,9 @@ async function generate() {
       : (failure.message || 'AI 生成失败，请稍后重试')
   } finally {
     generating.value = false
+    // 分镜生成成功即自动应用到分镜页（整章替换 / 单镜替换），不再手动点「应用」；
+    // 中途失败保留预览，走手动应用兜底。
+    if (succeeded && props.mode === 'storyboard') apply()
     emit('used')
   }
 }

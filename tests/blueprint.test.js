@@ -23,6 +23,8 @@ import {
   parseOutlineText,
   parsePropsText,
   parseRelationLines,
+  parseStoryboardShotTexts,
+  replaceStoryboard,
   presentSections,
   studioStoryboardScript,
   studioWritePrompt
@@ -298,6 +300,25 @@ test('append helpers never overwrite existing writing', () => {
   assert.equal(shots.added, 2)
   assert.equal(shots.content, '01 特写｜a\n03 全景｜c\n04 中景｜b\n05 空镜｜d')
   assert.deepEqual(appendStoryboard('', ''), { content: '', added: 0 })
+})
+
+test('storyboard parse splits only on shot numbers (headers dropped, fields stay with their shot)', () => {
+  const multiline = [
+    '第3集：大长老试探 分镜脚本',
+    '镜号1｜景别：大远景｜运镜：固定｜时长：4秒｜画面内容：清晨演武场全景。',
+    '镜号2',
+    '景别：特写',
+    '运镜：缓慢推近',
+    '时长：6秒',
+    '画面内容：大长老负手立于台上，衣袍被晨风吹动。'
+  ].join('\n')
+  const replaced = replaceStoryboard(multiline)
+  assert.equal(replaced.added, 2)
+  assert.ok(replaced.content.startsWith('01 景别：大远景｜运镜：固定｜时长：4秒｜画面内容：清晨演武场全景。'))
+  assert.ok(replaced.content.includes('02 景别：特写｜运镜：缓慢推近｜时长：6秒｜画面内容：大长老负手立于台上，衣袍被晨风吹动。'))
+  assert.ok(!replaced.content.includes('分镜脚本'))
+  assert.ok(!replaced.content.includes('镜号'))
+  assert.deepEqual(parseStoryboardShotTexts('特写｜红灯亮起\n中景｜沈默抬头'), ['特写｜红灯亮起', '中景｜沈默抬头'])
 })
 
 test('chapter helpers report status dots and foot statistics', () => {

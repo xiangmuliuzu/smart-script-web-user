@@ -1019,8 +1019,8 @@ export function shotNumbers(content) {
 /** 单镜替换：按行首镜号找到目标行（找不到时按序号折算），只替换这一行，其余保持原样。 */
 export function replaceShot(existing, shotNo, text) {
   const target = Number(shotNo) || 0
-  const replacement = compact(String(text || '')).map(line => line.replace(/^\s*\d{1,4}\s*[.、:：|｜]?\s*/, '').trim()).filter(Boolean)
-  if (!target || !replacement.length) return { content: String(existing || ''), replaced: false }
+  const replacement = parseStoryboardShotTexts(text).join(' ')
+  if (!target || !replacement) return { content: String(existing || ''), replaced: false }
   const lines = String(existing || '').split(String.fromCharCode(10))
   let index = lines.findIndex(line => Number((line.match(/^[ 	]*(\d{1,4})/) || [])[1]) === target)
   if (index < 0) {
@@ -1030,18 +1030,59 @@ export function replaceShot(existing, shotNo, text) {
   }
   if (index < 0) return { content: String(existing || ''), replaced: false }
   const prefix = String((lines[index].match(/^[ 	]*(\d{1,4})/) || [])[1] || String(target).padStart(2, '0'))
-  lines[index] = `${prefix} ${replacement.join(' ')}`.trim()
+  lines[index] = `${prefix} ${replacement}`.trim()
   return { content: lines.join(String.fromCharCode(10)), replaced: true }
 }
 
-/** 分镜追加：保留已有镜号，AI 结果按已有最大镜号续号，返回新内容与新增条数。 */
+const SHOT_FIELD_RE = /^(景别|运镜|镜头运动|拍摄手法|时长|画面内容|画面|台词|旁白|音效\/配乐|音效|配乐|转场|场景|人物|动作|镜头)[：:]/
+
+/**
+ * 分镜文本按镜号切分：只有镜号行（镜号N / 第N镜 / 【N】/ 行首编号）开启新镜头，
+ * 其后的景别、运镜、时长、画面等字段行都归属当前镜头；首个镜号前的表头
+ * （章节名、场次）不是镜头，直接舍弃。整段没有任何镜号时回退逐行一镜。
+ */
+export function parseStoryboardShotTexts(incoming) {
+  const lines = String(incoming || '').split(String.fromCharCode(10)).map(line => line.trim()).filter(Boolean)
+  const shots = []
+  let current = null
+  for (const line of lines) {
+    const start = line.match(/^(?:镜号|镜头|shot)\s*\.?\s*\d{1,4}\b\s*[.、:：|｜-]?\s*(.*)$/i)
+      || line.match(/^第\s*\d{1,4}\s*镜\s*[.、:：|｜-]?\s*(.*)$/)
+      || line.match(/^[【\[]\s*\d{1,4}\s*[】\]]\s*(.*)$/)
+      || line.match(/^\d{1,4}\s*[.、:：|｜]\s*(.*)$/)
+      || line.match(/^\d{1,4}\s{1,3}(\S.*)$/)
+    if (start) {
+      current = [start[1] || '']
+      shots.push(current)
+    } else if (current) {
+      current.push(line)
+    }
+    // current 为 null：首镜前的表头行，舍弃
+  }
+  if (!shots.length) {
+    return lines.map(line => line.replace(/^\s*\d{1,4}\s*[.、:：|｜]?\s*/, '').trim()).filter(Boolean)
+  }
+  return shots.map(parts => parts.filter(Boolean).map((part, index) => {
+    if (index === 0) return part
+    return SHOT_FIELD_RE.test(part) ? `｜${part}` : ` ${part}`
+  }).join('').trim()).filter(Boolean)
+}
+
+/** 分镜追加：AI 结果按镜号解析（表头与字段行不单独成镜），按已有最大镜号续号。 */
 export function appendStoryboard(existing, incoming) {
   const current = cleanText(existing)
   const start = Math.max(0, ...current.split('\n').map(line => Number((line.match(/^\s*(\d{1,4})/) || [])[1]) || 0))
-  const rows = compact(incoming).map(line => line.replace(/^\s*\d{1,4}\s*[.、:：|｜]?\s*/, '').trim()).filter(Boolean)
+  const rows = parseStoryboardShotTexts(incoming)
   if (!rows.length) return { content: current, added: 0 }
   const numbered = rows.map((line, index) => `${String(start + index + 1).padStart(2, '0')} ${line}`)
   return { content: [current, numbered.join('\n')].filter(Boolean).join('\n'), added: numbered.length }
+}
+
+/** 整章重做：按镜号解析后从 01 起重新编号，整表替换原分镜（旧分镜由生成前确认删除）。 */
+export function replaceStoryboard(incoming) {
+  const rows = parseStoryboardShotTexts(incoming)
+  if (!rows.length) return { content: '', added: 0 }
+  return { content: rows.map((line, index) => `${String(index + 1).padStart(2, '0')} ${line}`).join(String.fromCharCode(10)), added: rows.length }
 }
 
 /** 章节三态指示灯：概（概要非空）/ 文（去空白 ≥20 字）/ 镜（分镜非空且可读）。 */
