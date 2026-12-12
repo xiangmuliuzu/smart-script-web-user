@@ -31,7 +31,6 @@
 
     <div class="pad-foot">
       <span class="cost">{{ hint }}</span>
-      <button class="btn sm" type="button" :disabled="!canConfirm" @click="confirm">{{ confirmLabel }}</button>
     </div>
   </div>
 </template>
@@ -44,10 +43,8 @@ const props = defineProps({
   pages: { type: Array, default: () => [] },
   signatureSrc: { type: String, default: null },
   sealSrc: { type: String, default: null },
-  confirmLabel: { type: String, default: '确认落章并完成签署' },
   hint: { type: String, default: '' }
 })
-const emit = defineEmits(['confirm'])
 
 const stageEl = ref(null)
 const current = ref(0)
@@ -65,7 +62,6 @@ const MIN_W = 0.03
 const SNAP_DEG = 15
 
 const chipsOnCurrent = computed(() => chips.value.filter(c => c.page === current.value))
-const canConfirm = computed(() => chips.value.length > 0)
 
 function resolveUrl(raw) {
   return avatarUrl(raw) || raw
@@ -230,11 +226,6 @@ function round4(v) {
 
 function round2(v) {
   return Math.round(v * 100) / 100
-}
-
-function confirm() {
-  if (!canConfirm.value) return
-  emit('confirm', getPlacements())
 }
 
 defineExpose({ getPlacements })
