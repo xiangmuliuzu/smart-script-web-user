@@ -372,7 +372,6 @@ const shotRows = computed(() => parseStoryboardShotTexts(props.chapter.storyboar
   }
   return { no: index + 1, meta: metas.join(' '), body: body.join(' · ') }
 }))
-const shotLines = computed(() => shotRows.value.length)
 
 // 分镜空白提示：DOM 提示层替代原生 placeholder，仅提示语里的 AI 按钮可点；
 // 中文输入法组合态时先隐藏，组合结束再按实际内容恢复。

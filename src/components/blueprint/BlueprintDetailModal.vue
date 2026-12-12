@@ -266,15 +266,6 @@ const genBusy = id => (busyTick.value, isAssetGenBusy(id))
 const bumpBusy = () => { busyTick.value += 1 }
 onMounted(() => window.addEventListener('asset-image-busy', bumpBusy))
 onBeforeUnmount(() => window.removeEventListener('asset-image-busy', bumpBusy))
-/** 已扣费的视角立刻入库，剩下的失败信息单独提示，不整组丢弃。 */
-function keepPartialViews(kind, entry, urls) {
-  if (!urls || !Object.keys(urls).length) return null
-  const threeViewUrls = { ...entry.threeViewUrls, ...urls }
-  emit('images', kind === 'character'
-    ? { kind, key: entry.key, patch: { threeViewUrls } }
-    : { kind, key: entry.key, patch: { threeViewUrls, imageUrl: urls.front || entry.imageUrl } })
-  return threeViewUrls
-}
 function viewProgressLabel(key, views = CHARACTER_VIEWS, prefix = '') {
   const done = views.filter(view => viewState[`${prefix}${key}:${view.key}`] === 'done').length
   return `${done}/${views.length}`

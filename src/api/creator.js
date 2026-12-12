@@ -8,10 +8,9 @@ const data = async (path, options) => (await request(path, options)).data
 // 余额低于「生成一集所需积分」时，后端返回 400 积分文案。这里统一广播一条事件，
 // 由 layout/index.vue 弹「去充值」对话框，避免每个 AI 入口各写一遍。
 function notifyPointsShort(message) {
-  if (typeof window === 'undefined') return
-  if (!message || !String(message).includes('积分不足')) return
   // node --test 等无 DOM 环境下只跳过广播，不抛 ReferenceError 打断请求错误。
   if (typeof window === 'undefined') return
+  if (!message || !String(message).includes('积分不足')) return
   window.dispatchEvent(new CustomEvent('points-insufficient', { detail: { message: String(message) } }))
 }
 const workPath = id => '/api/v1/users/me/works/' + encodeURIComponent(id)
@@ -34,10 +33,6 @@ export const createWorkStoryboard = (workId, form) =>
   data(`/api/v1/content/works/${encodeURIComponent(workId)}/storyboards`, {
     method: 'POST',
     body: { chapterId: form.chapterId, chapterNo: form.chapterNo, title: form.title, content: form.content, source: form.source || 'manual' }
-  })
-export const deleteWorkStoryboard = (workId, storyboardId) =>
-  data(`/api/v1/content/works/${encodeURIComponent(workId)}/storyboards/${encodeURIComponent(storyboardId)}`, {
-    method: 'DELETE'
   })
 export const listReviews = async id => asList(await data(workPath(id) + '/review-records'))
 export const listVersions = async id => asList(await data(`/api/v1/content/works/${encodeURIComponent(id)}/versions`))
@@ -62,15 +57,6 @@ export const saveChapter = (id, chapter) => {
 }
 export const setChapterTrial = (workId, chapterId, enabled) =>
   data(workPath(workId) + '/chapters/' + encodeURIComponent(chapterId), { method: 'PUT', body: { isFree: enabled ? '1' : '0' } })
-// 方案 2：正文定稿后单独调一次 AI，产出「本章摘要 + 台账更新」，后端写 summary 并合并台账（正文不变）。
-export const summarizeChapter = (workId, chapterId, content, model) => data('/api/v1/content/ai/chapter-summary', { method: 'POST', body: { workId, chapterId, content, model } })
-// 每集验收（5 项判定，≥4 项通过；只提示不改正文），结果后端落 sys_chapter_review。
-export const reviewChapter = (workId, chapterId, content, model) => data('/api/v1/content/ai/chapter-review', { method: 'POST', body: { workId, chapterId, content, model } })
-// 卷级状态快照：每 10 集一卷；生成后写正文只注入「本卷 + 上卷」。
-export const buildVolumeSnapshot = (workId, volumeNo, model) => data('/api/v1/content/ai/volume-snapshot', { method: 'POST', body: { workId, volumeNo, model } })
-export const listWorkVolumes = workId => data('/api/v1/content/works/' + encodeURIComponent(workId) + '/volumes')
-export const saveWorkVolume = (workId, volumeNo, snapshot) => data('/api/v1/content/works/' + encodeURIComponent(workId) + '/volumes/' + encodeURIComponent(volumeNo), { method: 'PUT', body: { snapshot } })
-export const deleteChapter = (id, chapterId) => data(workPath(id) + '/chapters/' + encodeURIComponent(chapterId), { method: 'DELETE' })
 export async function upload(file, purpose = 'script') {
   const body = new FormData()
   // 后端剧本上传白名单包含 txt/docx，Markdown 保留文本内容并按 txt 上传。
@@ -101,25 +87,15 @@ export const quoteCopyrightFee = (workId, copyrightCenter) =>
 /** 创建待支付单（付完后才建申请）；兼容旧路径 /application/apply。 */
 export const createCopyrightPayOrder = form =>
   data(copyrightBase + '/application/pay-order', { method: 'POST', body: form })
-export const submitCopyrightApplication = form => createCopyrightPayOrder(form)
 /** 驳回后重新缴费下单；兼容旧路径 /application/resubmit。 */
 export const createCopyrightResubmitPayOrder = form =>
   data(copyrightBase + '/application/pay-order/resubmit', { method: 'POST', body: form })
-export const resubmitCopyrightApplication = form => createCopyrightResubmitPayOrder(form)
-export const getCopyrightPayOrder = payOrderId =>
-  data(copyrightBase + '/application/pay-order/' + encodeURIComponent(payOrderId))
 /** 临时直付：跳过支付宝沙箱，直接履约建申请并提交第三方。 */
 export const directPayCopyrightOrder = payOrderId =>
   data(copyrightBase + '/application/pay-order/' + encodeURIComponent(payOrderId) + '/direct-pay', {
     method: 'POST',
     body: {}
   })
-/** 支付宝沙箱：创建版权登记费收款码。 */
-export const payCopyrightOrder = payOrderId =>
-  data(`/api/v1/trade/copyright/${encodeURIComponent(payOrderId)}/pay`, { method: 'POST' })
-/** 支付宝沙箱：查询版权登记费支付结果。 */
-export const confirmCopyrightPayment = payOrderId =>
-  data(`/api/v1/trade/copyright/${encodeURIComponent(payOrderId)}/confirm`, { method: 'POST' })
 export const submitCopyrightSupplement = (applyId, form) =>
   data(copyrightBase + '/application/' + encodeURIComponent(applyId) + '/supplement', {
     method: 'POST',
@@ -172,7 +148,6 @@ export const generateImage = form => data('/api/v1/content/ai/generate-image', {
 const genBase = id => '/api/v1/content/works/' + encodeURIComponent(id) + '/gen-jobs'
 // 队列类接口（起稿 / 续跑）余额不足时同样返回 400「积分不足」，统一广播充值引导。
 const quotaGuarded = promise => promise.catch(error => { notifyPointsShort(error?.message); throw error })
-export const createGenJob = (workId, body) => quotaGuarded(data(genBase(workId), { method: 'POST', body }))
 export const getLatestGenJob = workId => data(genBase(workId) + '/latest')
 // 当前用户跨作品最近一条生成中/暂停任务，供登录后全局悬浮球轮询。
 export const getActiveGenJob = () => data('/api/v1/content/gen-jobs/active')
@@ -192,7 +167,6 @@ const contentWorkPath = id => '/api/v1/content/works/' + encodeURIComponent(id)
 const blueprintPath = id => '/api/v1/content/ai/blueprint/' + encodeURIComponent(id)
 const blueprintJobsPath = blueprintPath('jobs')
 export const startBlueprintJob = form => data(blueprintJobsPath, { method: 'POST', body: form })
-export const listBlueprintJobs = async () => asList(await data(blueprintJobsPath))
 export const getBlueprintJob = id => data(blueprintJobsPath + '/' + encodeURIComponent(id))
 export const getBlueprint = id => data(blueprintPath(id))
 export const getWorkBlueprint = id => data(contentWorkPath(id) + '/blueprint')
@@ -204,16 +178,6 @@ const chapterMetaPath = id => contentWorkPath(id) + '/chapter-meta'
 export const getChapterMeta = id => data(chapterMetaPath(id))
 export const saveChapterMeta = (id, no, body) => data(chapterMetaPath(id) + '/' + encodeURIComponent(no), { method: 'PUT', body })
 export const generateChapterMeta = body => data('/api/v1/content/ai/chapter-meta', { method: 'POST', body, timeout: 600000 })
-
-// ──── 时间线（只追加：约定/伏笔/道具转移等事件，按集号检索） ────
-const timelinePath = id => '/api/v1/content/works/' + encodeURIComponent(id) + '/timeline'
-export const listWorkTimeline = (id, params = {}) => {
-  const query = Object.entries(params)
-    .filter(([, value]) => value !== undefined && value !== null && value !== '')
-    .map(([key, value]) => key + '=' + encodeURIComponent(value))
-    .join('&')
-  return asList(data(timelinePath(id) + (query ? '?' + query : '')))
-}
 
 // 导演(skill) 列表（E 模块，供「导演(skill)选择」下拉）
 export const listAiSkills = async () => asList(await data('/api/v1/content/ai/skills'))
@@ -344,7 +308,6 @@ function parseSseBlock(block) {
     done: payload.done === true ? payload : undefined,
   }
 }
-const listWriteRecords = async () => asList(await data('/api/v1/content/ai/write-records'))
 // 生成记录统一读 write-records（全量 write_type，与 App 端一致），按时间倒序。
 // 不再合并 outline-records：后端每次生成会双写 sys_ai_request 与 write 记录，
 // 合并会导致同一生成重复展示且类型错乱。
@@ -411,7 +374,6 @@ export const groupAiRecords = records => {
     .map(record => ({ key: `record-${record.recordId}`, workId: 0, title: record.title, records: [record], count: 1, tokens: Number(record.tokens) || 0, createdAt: record.createdAt }))
   return [...groups, ...singles].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
 }
-export const listAiRecords = async () => mapAiRecords(await listWriteRecords())
 export const listAiRecordsPage = async ({ page, pageSize }) => {
   const result = await data('/api/v1/content/ai/write-records' + qs({ page, pageSize }))
   return { total: Number(result?.total) || 0, list: mapAiRecords(asList(result)) }
@@ -435,7 +397,6 @@ export async function listMessagePage({ pageNum = 1, pageSize = 10, type } = {})
   const list = asList(result).map(item => ({ ...item, isRead: item.read, content: item.summary, createTime: item.createdAt }))
   return { total: Number(result?.total ?? list.length), list }
 }
-export const listMessages = async () => (await listMessagePage({ pageSize: 100 })).list
 export const getMessage = id => data(`/api/v1/messages/${encodeURIComponent(id)}`)
 export const unreadCount = async () => (await data('/api/v1/messages/unread-count' + qs({ portalRole: 'SELLER' }))).total
 export const readMessage = id => data(`/api/v1/messages/${encodeURIComponent(id)}/read`, { method: 'PUT' })
@@ -462,7 +423,7 @@ export const sendFeedback = form => data('/api/v1/feedback', { method: 'POST', b
 
 // ──── C 交易域：询盘 / 报价 / 订单（后端金额单位：分） ────
 // 询盘
-export const listInquiries = (params) => data('/api/v1/trade/inquiry/list' + (params ? '?' + new URLSearchParams(Object.fromEntries(Object.entries(params).filter(([, v]) => v != null && v !== ''))).toString() : ''))
+export const listInquiries = params => data('/api/v1/trade/inquiry/list' + qs(params))
 export const getInquiry = id => data(`/api/v1/trade/inquiry/${encodeURIComponent(id)}`)
 export const acceptInquiry = id => data(`/api/v1/trade/inquiry/${encodeURIComponent(id)}/accept`, { method: 'PUT' })
 export const rejectInquiry = id => data(`/api/v1/trade/inquiry/${encodeURIComponent(id)}/reject`, { method: 'PUT' })
@@ -475,10 +436,9 @@ export const getLatestQuote = inquiryId => data('/api/v1/trade/quote/latest?' + 
 export const listQuotes = (inquiryId, pageNum = 1) => data('/api/v1/trade/quote/list?' + new URLSearchParams({ inquiryId: String(inquiryId), pageNum: String(pageNum), pageSize: '50' }).toString())
 export const createQuote = form => data('/api/v1/trade/quote', { method: 'POST', body: form })
 export const counterOffer = form => data('/api/v1/trade/quote/counter-offer', { method: 'POST', body: form })
-export const modifyQuote = (id, form) => data(`/api/v1/trade/quote/${encodeURIComponent(id)}`, { method: 'PUT', body: form })
 export const acceptQuote = (quoteId, expectedPriceFen) => data('/api/v1/trade/quote/' + encodeURIComponent(quoteId) + '/accept?' + new URLSearchParams({ expectedPriceFen: String(expectedPriceFen) }), { method: 'PUT' })
 // 订单
-export const listOrders = params => data('/api/v1/trade/order/list?' + new URLSearchParams(Object.fromEntries(Object.entries(params).filter(([, v]) => v != null && v !== ''))).toString())
+export const listOrders = params => data('/api/v1/trade/order/list' + qs(params))
 // 按询盘回查关联订单（会话页「查看订单」跳转用），无订单时返回 null
 export const getOrderByInquiry = inquiryId => data(`/api/v1/trade/order/by-inquiry/${encodeURIComponent(inquiryId)}`)
 export const getOrder = orderId => data(`/api/v1/trade/order/${encodeURIComponent(orderId)}`)
@@ -515,7 +475,7 @@ export const getBuyerCopyright = fileId =>
   data(buyerCopyrightBase + '/' + encodeURIComponent(fileId))
 
 // ──── C 交易域：合同（签署前置实名认证由后端校验） ────
-export const listContracts = params => data('/api/v1/trade/contracts/list?' + new URLSearchParams(Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v != null && v !== ''))).toString())
+export const listContracts = params => data('/api/v1/trade/contracts/list' + qs(params))
 export const getContractByOrder = orderId => data(`/api/v1/trade/contracts/${encodeURIComponent(orderId)}`)
 export const signContract = (contractId, formData) => data(`/api/v1/trade/contracts/${encodeURIComponent(contractId)}/sign`, { method: 'POST', body: formData })
 // 合同模板目录（传 contractId 时按该合同生成贴合默认条款）与正文条款编辑（进入签署即锁定）
@@ -534,9 +494,6 @@ export const switchContractToTemplate = (contractId, templateId, expectedVersion
 // ──── 交易会话定型文（与 APP 同源：/users/me/chat/trade-templates） ────
 export const listTradeTemplates = async () => asList(await data('/api/v1/users/me/chat/trade-templates'))
 
-// ──── 印章：签约时可选已审核通过的印章 ────
-export const listMySeals = async () => asList(await data('/api/v1/content/copyright-seals'))
-
 // ──── 收益 / 结算 / 提现（与 App 共用 /api/v1/trade/finance） ────
 const financeBase = '/api/v1/trade/finance'
 export const getIncomeOverview = () => data(financeBase + '/income/overview')
@@ -551,8 +508,6 @@ export const getIncomeSettle = id =>
   data(financeBase + '/income/settle/' + encodeURIComponent(id))
 export const confirmIncomeSettle = id =>
   data(financeBase + '/income/settle/' + encodeURIComponent(id) + '/confirm', { method: 'POST' })
-export const disputeIncomeSettle = (id, reason) =>
-  data(financeBase + '/income/settle/' + encodeURIComponent(id) + '/dispute', { method: 'POST', body: { reason } })
 export const applyWithdraw = form => data(financeBase + '/withdraw/apply', { method: 'POST', body: form })
 export const listWithdraws = (params = {}) =>
   data(financeBase + '/withdraw/list' + qs({ pageNum: 1, pageSize: 20, ...params }))
@@ -578,7 +533,6 @@ export const deliverableWorks = () => data(demandBase + '/deliverable-works')
 export const deliverStage = (demandId, stageId, body) => data(`${demandPath(demandId)}/stage/${encodeURIComponent(stageId)}/deliver`, { method: 'POST', body })
 // 延时：创作者只能发起申请与查看记录，决定权在平台运营
 export const requestStageExtend = (demandId, stageId, body) => data(`${demandPath(demandId)}/stage/${encodeURIComponent(stageId)}/extend/request`, { method: 'POST', body })
-export const stageExtendHistory = (demandId, stageId) => data(`${demandPath(demandId)}/stage/${encodeURIComponent(stageId)}/extend/history`)
 export const demandExtendHistory = demandId => data(demandPath(demandId) + '/extend/history')
 // 接单：先到先得，无押金环节，点一下即锁定任务并开始首轮计时
 export const claimDemand = demandId => data(demandPath(demandId) + '/claim', { method: 'POST' })
@@ -590,7 +544,6 @@ export const demandChatSession = demandId => data(demandPath(demandId) + '/chat/
 const videoBase = '/api/v1/content/videos'
 const videoCollectionBase = '/api/v1/content/video-collections'
 const videoPath = id => videoBase + '/' + encodeURIComponent(id)
-export const listVideos = async params => asList(await data(videoBase + qs({ keyword: params?.keyword, status: params?.status })))
 export const listVideoCollections = async params => asList(await data(videoCollectionBase + qs({ keyword: params?.keyword, status: params?.status })))
 export const getVideoCollection = workId => data(videoCollectionBase + '/' + encodeURIComponent(workId))
 export const getVideoStats = () => data(videoBase + '/stats')
@@ -615,12 +568,10 @@ export const uploadVideo = form => {
   return data(videoBase + '/upload', { method: 'POST', body, timeout: 300000 })
 }
 export const getVideo = id => data(videoPath(id))
-export const updateVideo = (id, form) => data(videoPath(id), { method: 'PUT', body: { title: form.title, summary: form.summary, coverUrl: form.coverUrl } })
 export const deleteVideo = id => data(videoPath(id), { method: 'DELETE' })
 export const syncVideo = id => data(videoPath(id) + '/sync', { method: 'POST' })
 export const submitVideoReview = id => data(videoPath(id) + '/submit-review', { method: 'POST' })
 export const publishVideo = id => data(videoPath(id) + '/publish', { method: 'POST' })
 export const offlineVideo = id => data(videoPath(id) + '/offline', { method: 'POST' })
-export const listVideoReviewRecords = async id => asList(await data(videoPath(id) + '/review-records'))
 // 视频资产：人物信息取作品角色库；物品信息走分镜台账（utils/video.js 的 ledgerLines）
 export const listWorkCharacters = async workId => asList(await data('/api/v1/content/works/' + encodeURIComponent(workId) + '/characters'))

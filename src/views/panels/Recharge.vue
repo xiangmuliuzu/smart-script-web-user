@@ -89,7 +89,7 @@ import { usePortal } from '../../utils/portal.js'
 import PortalLayer from '../../components/PortalLayer.vue'
 import LoadState from '../../components/LoadState.vue'
 
-const props = defineProps({ modelValue: Boolean, initialTab: String, embedded: Boolean })
+const props = defineProps({ modelValue: Boolean, embedded: Boolean })
 const emit = defineEmits(['update:modelValue'])
 const { api, user, handleError } = usePortal()
 const visible = computed({ get: () => props.modelValue, set: value => emit('update:modelValue', value) })

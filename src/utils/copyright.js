@@ -2,8 +2,9 @@
 
 import { mediaUrl } from './avatarUrl.js'
 import { networkErrorMessage } from './friendly-error.js'
+import { fileNameFromUrl, fileExt } from './seal.js'
 
-export const APPLY_STATUS = {
+const APPLY_STATUS = {
   unpaid: '待付款',
   pending: '审核中',
   approved: '审核中',
@@ -33,7 +34,7 @@ export const ID_DOC_TYPES = [
   { value: 'other', label: '其他' }
 ]
 
-export const CERT_STATUS = {
+const CERT_STATUS = {
   pending: '申请中',
   issued: '已签发',
   expired: '已失效'
@@ -47,7 +48,7 @@ export const WORK_TYPES = [
   { value: 'tv_series', label: '电视剧剧本' }
 ]
 
-export const SHELF_STATUS = {
+const SHELF_STATUS = {
   on_shelf: '已上架',
   off_shelf: '已下架'
 }
@@ -86,7 +87,7 @@ export const certStatusTone = status => ({
 export const resolveApplyStatus = item =>
   String(item?.displayStatus || item?.status || '').trim()
 
-export const isUnpaid = item => resolveApplyStatus(item) === 'unpaid'
+const isUnpaid = item => resolveApplyStatus(item) === 'unpaid'
 export const canPay = item => {
   const payOrderId = Number(item?.payOrderId || 0)
   return isUnpaid(item) && payOrderId > 0
@@ -145,7 +146,7 @@ export function supplementDeadlineText(item) {
  * 合同签署 → 买方付款 → 后端建交割单(pending_upload) → 卖方上传 → pending_confirm → 买方确认 → completed。
  * 未付款不会出现交割单。
  */
-export const DELIVERY_STATUS = {
+const DELIVERY_STATUS = {
   pending_upload: '待卖方上传',
   pending_confirm: '等待买家收货',
   completed: '已完成',
@@ -279,23 +280,6 @@ export function materialsToJson(items) {
     fileType: item.fileType || guessFileType(item.name || item.url)
   })).filter(item => item.url)
   return list.length ? JSON.stringify(list) : null
-}
-
-export function fileNameFromUrl(url) {
-  if (!url) return ''
-  try {
-    const path = String(url).split('?')[0].split('#')[0]
-    return decodeURIComponent(path.substring(path.lastIndexOf('/') + 1) || '') || ''
-  } catch {
-    return ''
-  }
-}
-
-function fileExt(value) {
-  if (!value) return ''
-  const clean = String(value).split('?')[0].split('#')[0].toLowerCase()
-  const match = clean.match(/\.([a-z0-9]+)$/)
-  return match ? match[1] : ''
 }
 
 export function guessFileType(nameOrUrl) {

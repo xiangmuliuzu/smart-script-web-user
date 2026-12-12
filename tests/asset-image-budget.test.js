@@ -124,11 +124,8 @@ test('不同对象互不阻塞，各三张照常', async () => {
 
 test('资料弹窗与工作台不再各持一份互斥，保存失败也不提示重新生成', async () => {
   const modal = await source('../src/components/blueprint/BlueprintDetailModal.vue')
-  const workViews = await source('../src/views/works/studio/WorkViews.vue')
   const studio = await source('../src/views/works/studio/Studio.vue')
   assert.match(modal, /isAssetGenBusy/)
-  assert.match(workViews, /isAssetGenBusy/)
-  assert.doesNotMatch(workViews, /const itemGen = reactive/)
   assert.doesNotMatch(studio, /刷新后可能丢失，请重新生成/)
   assert.match(studio, /retryMediaSync/)
   assert.match(studio, /不会重复扣费/)

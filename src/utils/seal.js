@@ -58,16 +58,16 @@ export function joinMaterialUrls(items) {
   }).filter(Boolean).join(',')
 }
 
-function fileExt(value) {
+export function fileExt(value) {
   if (!value) return ''
   const clean = String(value).split('?')[0].split('#')[0].toLowerCase()
   const match = clean.match(/\.([a-z0-9]+)$/)
   return match ? match[1] : ''
 }
 
-export const isImageExt = ext => ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'].includes(ext)
-export const isPdfExt = ext => ext === 'pdf'
-export const isTextExt = ext => ['txt', 'md', 'csv', 'json', 'log'].includes(ext)
+const isImageExt = ext => ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'].includes(ext)
+const isPdfExt = ext => ext === 'pdf'
+const isTextExt = ext => ['txt', 'md', 'csv', 'json', 'log'].includes(ext)
 export const materialKind = url => {
   const ext = fileExt(url)
   if (isImageExt(ext)) return 'image'

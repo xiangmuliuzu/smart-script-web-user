@@ -1,13 +1,8 @@
 <template>
   <PortalLayer v-model="visible" :inline="embedded" :page="embedded" :title="panelTitle" wide>
     <div :class="embedded ? 'cooperation-page' : 'panel-content'">
-      <!-- ═══ 印章 Tab（整页模式）：与订单同链路，复用印章面板 ═══ -->
-      <template v-if="tab === 'seal' && embedded">
-        <SealPanel ref="sealPanelRef" embedded />
-      </template>
-
       <!-- ═══ 询盘 Tab ═══ -->
-      <template v-else-if="tab === 'inquiry'">
+      <template v-if="tab === 'inquiry'">
         <RightsFilters>
           <select v-model="inquiryStatus" class="toolbar-control" aria-label="询盘状态" @change="inquiryPageNum = 1; loadInquiries()"><option value="">全部状态</option><option value="pending">待处理</option><option value="quoted">议价中</option><option value="deal">已达成</option><option value="rejected">已拒绝</option><option value="closed">已关闭</option></select>
           <input v-model="inquiryKeyword" class="toolbar-control" type="search" aria-label="搜索询盘" placeholder="搜索作品/询盘号" @keyup.enter="inquiryPageNum = 1; loadInquiries()">
@@ -239,7 +234,6 @@ import LoadState from '../../components/LoadState.vue'
 import TradeRecordPager from '../../components/TradeRecordPager.vue'
 import { useWorkPageSize } from '../../utils/workPageSize.js'
 import RightsFilters from './RightsFilters.vue'
-import SealPanel from './seal/SealPanel.vue'
 import ContractPanel from '../../components/trade/ContractPanel.vue'
 import ContractSignDialog from '../../components/trade/ContractSignDialog.vue'
 import TradeTemplatePanel from '../../components/trade/TradeTemplatePanel.vue'
@@ -257,9 +251,8 @@ const { api, user, handleError, goWorksModule, openTradeSession, openDeliveryByO
 const visible = computed({ get: () => props.modelValue, set: v => emit('update:modelValue', v) })
 const SELLER_TABS = ['inquiry', 'session', 'order', 'contract']
 const tab = ref(props.initialTab || (props.embedded ? 'order' : 'inquiry'))
-const panelTitle = computed(() => ({ inquiry: '询盘', session: '会话', order: '订单', contract: '合同', seal: '印章' })[tab.value] || '询盘')
+const panelTitle = computed(() => ({ inquiry: '询盘', session: '会话', order: '订单', contract: '合同' })[tab.value] || '询盘')
 const contractPanelRef = ref(null)
-const sealPanelRef = ref(null)
 const userId = computed(() => Number(user.value?.userId))
 
 // ── 工具函数 ──
@@ -270,7 +263,6 @@ const quoteStatusLabel = s => ({ pending: '待买方响应', pending_seller: '�
 const isSellerOf = r => Number(r?.sellerId) === userId.value
 const isBuyerOfOrder = o => Number(o?.buyerId) === userId.value
 const isTerminalOrder = o => ['cancelled', 'refunded'].includes(o?.status)
-const mediaUrl = raw => avatarUrl(raw)
 // 封面历史数据绝对与相对混存，统一经 avatarUrl 归一到当前 API 前缀
 const coverUrl = raw => avatarUrl(raw) || raw
 
@@ -558,7 +550,6 @@ function messageAvatar(message) {
   return senderAvatar || avatarUrl(messagePeer(message)?.peerAvatar)
 }
 
-const chatSessionDetail = ref(null)
 const chatMessages = ref([])
 const tradeTimeline = computed(() => {
   if (props.demandSessions) return chatTimeline(chatMessages.value).map(({ message, marker }) => ({ msg: message, marker }))
@@ -716,10 +707,6 @@ function parseQuoteSysMsg(content) {
   return { tag, label: `[${tag}] ${detail}` }
 }
 
-async function loadSessionDetail() {
-  if (!chatSessionId.value) return
-  try { chatSessionDetail.value = await api.value.getSessionDetail(chatSessionId.value) } catch { chatSessionDetail.value = null }
-}
 async function loadChatMessages() {
   const version = sessionVersion
   const sessionId = chatSessionId.value
@@ -1249,7 +1236,6 @@ onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilityChange)
 })
 onUnmounted(() => { disposed = true; clearTimeout(inquirySearchTimer); clearTimeout(orderSearchTimer); window.removeEventListener('online', recoverTradeView); document.removeEventListener('visibilitychange', onVisibilityChange); realtimeOff.forEach(off => off()); realtimeOff = []; stopChatPoll(); if (paymentRotateTimer) clearInterval(paymentRotateTimer) })
-defineExpose({ openSealById: sealId => sealPanelRef.value?.openById?.(sealId) })
 </script>
 <style scoped>
 /* ── 询盘手风琴 ── */

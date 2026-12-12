@@ -1,6 +1,6 @@
 /** 结算 / 提现文案与金额（对齐 App income_models；overview 为元，列表金额为分）。 */
 
-export const SETTLE_STATUS = {
+const SETTLE_STATUS = {
   pending: '待确认',
   disputed: '有异议',
   confirmed: '已入账'
@@ -20,7 +20,7 @@ export const WITHDRAW_TYPES = [
   { value: 'bank', label: '银行卡' }
 ]
 
-export const BILL_TYPES = {
+const BILL_TYPES = {
   income: '订单收入',
   withdraw: '提现支出',
   freeze: '资金冻结',
@@ -47,10 +47,8 @@ export const withdrawStatusTone = status => ({
 }[status] || 'off')
 
 export const canConfirmSettle = status => status === 'pending' || status === 'disputed'
-/** 异议入口已下线，始终不可提出。 */
-export const canDisputeSettle = () => false
 
-export function toYuanNumber(value) {
+function toYuanNumber(value) {
   if (value == null || value === '') return 0
   const num = Number(value)
   return Number.isFinite(num) ? num : 0

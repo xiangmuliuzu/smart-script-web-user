@@ -1,4 +1,4 @@
-export const chapterApproved = chapter => ['0', 'approved'].includes(String(chapter?.status))
+const chapterApproved = chapter => ['0', 'approved'].includes(String(chapter?.status))
 
 export function chapterReviewState(chapter, workStatus) {
   if (workStatus === 'reviewing' && chapter?.chapterId) return { label: '审核中', tone: 'wait' }

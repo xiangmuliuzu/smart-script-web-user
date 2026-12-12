@@ -1,5 +1,5 @@
 // 视频状态与作品状态同口径：tone 复用 off/wait/ok/bad，stamp 供印章样式使用。
-export const videoStates = {
+const videoStates = {
   draft: { label: '草稿', tone: 'off', stamp: 'draft', action: '提交审核' },
   reviewing: { label: '审核中', tone: 'wait', stamp: 'review', action: '查看进度' },
   approved: { label: '审核通过', tone: 'ok', stamp: 'passed', action: '发布' },
@@ -11,7 +11,7 @@ export const videoStates = {
 export const videoStateOf = status => videoStates[status] || { label: '状态待确认', tone: 'off', stamp: 'draft', action: '查看详情' }
 
 // 生成状态与审核状态彼此独立：审核看 status，能否播放看 generationStatus。
-export const generationStates = {
+const generationStates = {
   submitting: { label: '正在提交生成', tone: 'wait', done: false },
   queued: { label: '排队生成中', tone: 'wait', done: false },
   running: { label: '生成中', tone: 'wait', done: false },
@@ -74,19 +74,3 @@ export const ledgerLines = text => String(text || '')
   .split(/[\r\n]+/)
   .map(line => line.trim())
   .filter(line => line && !line.startsWith('#'))
-
-// 人物出场次数按姓名出现在关联分镜正文里的次数统计（序章与设定不算出场）。
-export function characterAppearances(characters, storyboards) {
-  const text = (Array.isArray(storyboards) ? storyboards : []).map(s => s?.content || '').join('\n')
-  return (Array.isArray(characters) ? characters : [])
-    .map((c, index) => ({
-      characterId: c.characterId,
-      name: c.name,
-      roleType: c.roleType,
-      intro: c.intro,
-      count: c.name ? text.split(c.name).length - 1 : 0,
-      index
-    }))
-    .sort((a, b) => b.count - a.count || a.index - b.index)
-    .map(({ index, ...row }) => row)
-}

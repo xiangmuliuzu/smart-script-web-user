@@ -1,5 +1,5 @@
 import { getToken } from '../auth.js'
-import { normalizeBlueprint, normalizeChapterMeta } from '../utils/blueprint.js'
+import { normalizeBlueprint } from '../utils/blueprint.js'
 
 /**
  * Blueprint / ChapterMeta 的前端适配层（临时替代后端缺失的 v3 结构化存储）。
@@ -13,13 +13,12 @@ import { normalizeBlueprint, normalizeChapterMeta } from '../utils/blueprint.js'
  */
 
 const PREFIX = 'PcUser-Blueprint'
-const META_PREFIX = 'PcUser-ChapterMeta'
 const DRAFT_PREFIX = 'PcUser-StudioDraft'
 const AI_SUMMARY_SEEN_PREFIX = 'PcUser-AiSummarySeen'
 const seenAiSummaryKeys = new Set()
 
 /** 实例标识：取 token 尾部做命名空间，未登录/测试环境退化为 anonymous。 */
-export function storageOwner() {
+function storageOwner() {
   let token = ''
   try { token = String(getToken() || '') } catch { token = '' }
   if (!token) return 'anonymous'
@@ -58,7 +57,6 @@ function writeJson(key, value) {
 }
 
 const workScope = workId => `${PREFIX}:${storageOwner()}:${encodeURIComponent(workId || 'draft')}`
-const metaScope = workId => `${META_PREFIX}:${storageOwner()}:${encodeURIComponent(workId || 'draft')}`
 
 /** 读取某作品的结构化 Blueprint；不存在返回 null（由调用方回退到 ledger）。 */
 export function readBlueprint(workId) {
@@ -70,10 +68,6 @@ export function readBlueprint(workId) {
 export function writeBlueprint(workId, blueprint) {
   if (workId == null) return false
   return writeJson(workScope(workId), normalizeBlueprint(blueprint))
-}
-
-export function clearBlueprint(workId) {
-  return writeJson(workScope(workId), null)
 }
 
 /** 起稿页 → 资料确认页之间的一次性交接（sessionStorage，刷新即失效）。 */
@@ -97,43 +91,6 @@ export function takeDraft() {
 
 export function clearDraft() {
   try { sessionStorage?.removeItem(DRAFT_KEY) } catch { /* 忽略 */ }
-}
-
-/** 章级元数据整表：{ [chapterNo]: ChapterMeta }。 */
-export function readChapterMetas(workId) {
-  const raw = readJson(metaScope(workId))
-  if (!raw || typeof raw !== 'object') return {}
-  const result = {}
-  for (const [no, value] of Object.entries(raw)) {
-    const chapterNo = Number(no)
-    if (!Number.isFinite(chapterNo) || chapterNo < 1) continue
-    result[chapterNo] = normalizeChapterMeta(value, chapterNo)
-  }
-  return result
-}
-
-export function readChapterMeta(workId, chapterNo) {
-  const all = readChapterMetas(workId)
-  return all[Number(chapterNo)] || null
-}
-
-export function writeChapterMeta(workId, chapterNo, meta) {
-  if (workId == null || !chapterNo) return false
-  const all = readChapterMetas(workId)
-  all[Number(chapterNo)] = normalizeChapterMeta(meta, chapterNo)
-  return writeJson(metaScope(workId), all)
-}
-
-export function removeChapterMeta(workId, chapterNo) {
-  if (workId == null || !chapterNo) return false
-  const all = readChapterMetas(workId)
-  if (!all[Number(chapterNo)]) return true
-  delete all[Number(chapterNo)]
-  return writeJson(metaScope(workId), all)
-}
-
-export function clearChapterMetas(workId) {
-  return writeJson(metaScope(workId), null)
 }
 
 /** 未保存草稿缓冲：仅在保存失败时兜底，绝不作为权威源。 */

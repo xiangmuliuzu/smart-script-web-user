@@ -122,7 +122,7 @@ async function loadContent() {
 
 async function loadSeals() {
   try {
-    const seals = await api.value.listMySeals()
+    const seals = await api.value.listSeals()
     approvedSeals.value = seals.filter(s => s.reviewStatus === 'approved' && s.sealStatus === 'enabled')
   } catch {
     approvedSeals.value = []

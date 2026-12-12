@@ -112,7 +112,6 @@ const basePath = '/works'
 // 任务广场已提升为与工作台平级的顶级页签（/demand），不展示工作台左侧目录。
 const onWorks = computed(() => route.path === '/works' || route.path.startsWith('/works/'))
 const onDemand = computed(() => route.path === '/demand' || route.path.startsWith('/demand/'))
-const onHome = computed(() => route.path === '/')
 // 常规工作台（剧本列表/详情）才挂常驻目录；Studio、AI 起稿、蓝图确认整屏编辑，任务广场与首页也不挂。
 const showRail = computed(() => onWorks.value && !route.meta.editor)
 const activeModule = computed(() => {
@@ -218,7 +217,6 @@ async function openRightsLanding(kind, bizId) {
 }
 // 离开编辑器或 AI 起稿流程时替换当前历史记录，避免浏览器返回再次进入已经完成的 AI 步骤。
 function goWorks() { panelVisible.value = false; return router.replace(basePath) }
-function goHome() { panelVisible.value = false; return router.push('/') }
 function goWork(id) { panelVisible.value = false; return router.push(`${basePath}/${id}`) }
 function goMine() { panelVisible.value = false; return router.push('/demand/mine') }
 function goDemand() { panelVisible.value = false; return router.push('/demand') }
@@ -261,7 +259,7 @@ async function accountCommand(command) {
   catch { ElMessage.warning('服务端退出未成功，已清理本地登录状态') }
   finally { user.value = null; panelVisible.value = false; await router.replace('/login'); leaving.value = false }
 }
-provide(portalKey, { api, user, canCreate, basePath, openPanel, openDemandChat, openTradeSession, openDeliveryByOrder, openRightsLanding, goWork, goWorks, goWorksModule, goHome, goMine, goDemand, goDemandDetail, handleError, refreshUnread, unread, tradeUnread, orderFirstPage })
+provide(portalKey, { api, user, canCreate, openPanel, openDemandChat, openTradeSession, openDeliveryByOrder, openRightsLanding, goWork, goWorks, goWorksModule, goDemandDetail, handleError, refreshUnread, unread, tradeUnread, orderFirstPage })
 async function refreshRealName() { try { realNameStatus.value = (await api.value.getRealName())?.status || '' } catch (failure) { if (isAuthFailure(failure)) await handleError(failure) } }
 onMounted(load)
 

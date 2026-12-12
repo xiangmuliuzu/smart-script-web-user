@@ -52,11 +52,11 @@ export function safeMessage(message) {
   return text
 }
 
-export function messageForStatus(status) {
+function messageForStatus(status) {
   return STATUS_MESSAGES[Number(status)] || null
 }
 
-export function messageForCode(code) {
+function messageForCode(code) {
   return CODE_MESSAGES[Number(code)] || null
 }
 

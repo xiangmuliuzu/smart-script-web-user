@@ -37,11 +37,7 @@ export function mediaUrl(raw, apiBase = import.meta.env?.VITE_APP_BASE_API || '/
   if (mediaIndex >= 0) url = url.slice(mediaIndex)
 
   const root = String(apiBase || '').replace(/\/+$/, '').replace(/\/api\/v1$/, '')
-  if (url.startsWith('/dev-api/') || url.startsWith('/prod-api/')) {
-    const idx = url.indexOf('/profile/')
-    if (idx >= 0) return url.slice(0, idx) + encodeMediaPath(url.slice(idx))
-    return url
-  }
+  if (url.startsWith('/dev-api/') || url.startsWith('/prod-api/')) return url
   if (root && (url === root || url.startsWith(root + '/'))) return url
 
   if (url.startsWith('/') && !url.startsWith('//')) {

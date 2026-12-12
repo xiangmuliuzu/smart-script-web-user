@@ -118,7 +118,7 @@ const props = defineProps({
   shots: { type: Array, default: () => [] },
   shotNo: { type: Number, default: 0 }
 })
-const emit = defineEmits(['update:modelValue', 'apply', 'used', 'recharge', 'optimize'])
+const emit = defineEmits(['update:modelValue', 'apply', 'used', 'recharge'])
 const { api } = usePortal()
 
 const refs = ref({ work: true, summary: true, prev: false })

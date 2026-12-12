@@ -20,13 +20,13 @@ test('listAiSkills calls the shared skills endpoint and unwraps the list', async
 test('storyboard records are typed as storyboard in the merged AI records', async t => {
   t.mock.method(globalThis, 'fetch', async (url) => {
     const path = String(url)
-    if (path.endsWith('/write-records')) {
-      return { ok: true, json: async () => ({ code: 200, data: [{ recordId: 1, writeType: 'storyboard', title: '雨夜便利店分镜', inputPrompt: '第一幕', outputContent: '镜1｜景别', tokensUsed: 1263, status: '0', createdAt: '2026-10-30 10:50' }, { recordId: 2, writeType: 'polish', title: '润色', outputContent: 'x', tokensUsed: 100, createdAt: '2026-10-30 09:00' }] }) }
+    if (path.includes('/write-records')) {
+      return { ok: true, json: async () => ({ code: 200, data: { total: 2, list: [{ recordId: 1, writeType: 'storyboard', title: '雨夜便利店分镜', inputPrompt: '第一幕', outputContent: '镜1｜景别', tokensUsed: 1263, status: '0', createdAt: '2026-10-30 10:50' }, { recordId: 2, writeType: 'polish', title: '润色', outputContent: 'x', tokensUsed: 100, createdAt: '2026-10-30 09:00' }] } }) }
     }
     if (path.endsWith('/outline-records')) return { ok: true, json: async () => ({ code: 200, data: [] }) }
     return { ok: true, json: async () => ({ code: 200, data: [] }) }
   })
-  const records = await api.listAiRecords()
+  const { list: records } = await api.listAiRecordsPage({ page: 1, pageSize: 10 })
   assert.equal(records.length, 2)
   assert.deepEqual(records.map(r => r.type), ['storyboard', 'polish'])
   assert.equal(records[0].output, '镜1｜景别')

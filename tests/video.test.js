@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { portal } from '../src/portal.js'
-import { listVideos, listVideoCollections, getVideoCollection, createVideo, submitVideoReview, syncVideo, publishVideo, offlineVideo } from '../src/api/creator.js'
-import { videoStateOf, generationStateOf, formatDuration, ledgerLines, characterAppearances } from '../src/utils/video.js'
+import { listVideoCollections, getVideoCollection, createVideo, submitVideoReview, syncVideo, publishVideo, offlineVideo } from '../src/api/creator.js'
+import { videoStateOf, generationStateOf, formatDuration, ledgerLines } from '../src/utils/video.js'
 
 const storage = new Map([[portal.tokenKey, 'test-user-token']])
 globalThis.localStorage = {
@@ -51,26 +51,6 @@ test('生成状态与审核状态彼此独立', () => {
   assert.equal(generationStateOf('succeeded').done, true)
   assert.equal(generationStateOf('failed').tone, 'bad')
   assert.equal(generationStateOf('weird').label, '等待生成')
-})
-
-test('人物出场次数按分镜正文统计，未出场保留为0', () => {
-  const characters = [{ characterId: 1, name: '沈砚' }, { characterId: 2, name: '柳娘' }]
-  const storyboards = [{ content: '沈砚推门而入，沈砚没有回头。' }, { content: '柳娘点灯。' }]
-  const rows = characterAppearances(characters, storyboards)
-  assert.equal(rows.find(r => r.name === '沈砚').count, 2)
-  assert.equal(rows.find(r => r.name === '柳娘').count, 1)
-  assert.equal(characterAppearances(characters, []).every(r => r.count === 0), true)
-})
-
-test('listVideos 只拼接非空的筛选参数', async () => {
-  let called = null
-  globalThis.fetch = async (url, options) => {
-    called = { url, ...options }
-    return { ok: true, status: 200, json: async () => ({ code: 200, data: [{ videoId: 1 }] }) }
-  }
-  const rows = await listVideos({ keyword: '长夜', status: '' })
-  assert.equal(rows.length, 1)
-  assert.equal(called.url, '/dev-api/api/v1/content/videos?keyword=' + encodeURIComponent('长夜'))
 })
 
 test('createVideo 以 POST 提交分镜、标题与简介', async () => {

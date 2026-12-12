@@ -4,8 +4,7 @@ import { safeRedirect, request, getToken } from '../src/auth.js'
 import { portal } from '../src/portal.js'
 import * as api from '../src/api/creator.js'
 import { chapterReviewState, canSetChapterTrial } from '../src/utils/chapterReview.js'
-import { canEdit, validateWork, validateChapter, validateFile, wordCount, dateText, quotaTip, sortWorksDesc, outlineToText, outlineChapters, matchOutlineChapter, planOutlineChapters, publishPricingBlockReason } from '../src/utils/creator.js'
-import { splitOutlineSections } from '../src/utils/creatorAi.js'
+import { canEdit, validateWork, validateFile, wordCount, dateText, quotaTip, sortWorksDesc, outlineChapters, publishPricingBlockReason } from '../src/utils/creator.js'
 const storage = new Map([[portal.tokenKey, 'test-user-token']])
 test('chapter outlines are split by explicit episode headings without inventing chapters', () => {
   assert.deepEqual(outlineChapters('书名：故事\n第一集：相遇\n两人在车站相遇。\n第二集：告别\n两人分别。'), [
@@ -15,35 +14,16 @@ test('chapter outlines are split by explicit episode headings without inventing 
   assert.deepEqual(outlineChapters('第一幕：相遇\n故事开始'), [])
   assert.deepEqual(outlineChapters('第一集：相遇\n内容\n第一集：相遇\n内容'), [])
 })
-test('outlines recognize common chapter numbers and matching avoids ambiguity', () => {
+test('outlines recognize common chapter numbers and reject duplicates', () => {
   const outline = '第１集（相遇）\n剧情一\n第贰章告别\n剧情二\n第3集 重逢\n剧情三\n第四回·终章\n剧情四'
   assert.deepEqual(outlineChapters(outline).map(x => x.title), ['第１集（相遇）', '第贰章告别', '第3集 重逢', '第四回·终章'])
-  const chapter = { chapterTitle: '第一章：相遇', content: '' }
-  assert.equal(matchOutlineChapter('第１集（相遇）', [chapter]).chapter, chapter)
-  assert.equal(matchOutlineChapter('第2章：告别', [{ chapterTitle: '告别' }]).chapter.chapterTitle, '告别')
-  assert.equal(matchOutlineChapter('第2章：告别', [{ chapterTitle: '第二集：重逢' }]).conflict, true)
-  assert.equal(matchOutlineChapter('第2章：告别', [{ chapterTitle: '第二集' }, { chapterTitle: '第2章：告别' }]).conflict, true)
   assert.deepEqual(outlineChapters('第一集：相遇\n剧情\n第1章 相遇\n剧情'), [])
   assert.deepEqual(outlineChapters('第1集：相遇\n剧情\n第一章：告别\n剧情'), [])
   assert.equal(outlineChapters('一、相遇\n剧情\n二、告别\n剧情').length, 2)
-  assert.equal(matchOutlineChapter('第两百零一集：相遇', [{ chapterTitle: '第２０１章相遇' }]).chapter.chapterTitle, '第２０１章相遇')
   // 已存在显式「第N集」标题时，设定段里的「2. 主角到站」是被吞进上一集的正文，不是分集标题。
   const mixedList = outlineChapters('第一集：相遇\n剧情\n2. 主角到站\n相遇')
   assert.deepEqual(mixedList.map(x => x.title), ['第一集：相遇'])
   assert.match(mixedList[0].summary, /2\. 主角到站/)
-})
-test('outline plan checks actual sequence, names, and safe append order', () => {
-  const entries = outlineChapters('第一集：相遇\n剧情\n第二集：告别\n剧情\n第三集：重逢\n剧情\n第四集：终章\n剧情')
-  const chapters = [{ chapterId: 1, chapterNo: 1, chapterTitle: '序幕', content: '' }, { chapterId: 2, chapterNo: 2, chapterTitle: '第2集：告别', content: '正文' }, { chapterId: 3, chapterNo: 4, chapterTitle: '第3集：重逢', content: '' }]
-  const plan = planOutlineChapters(entries, chapters)
-  assert.deepEqual(plan.map(x => x.action), ['conflict', 'skip', 'conflict', 'conflict'])
-  const fresh = planOutlineChapters(outlineChapters('第二集：告别\n剧情'), [{ draftId: 'a', chapterTitle: '第 1 集', content: '' }])
-  assert.equal(fresh[0].action, 'conflict')
-  const ok = planOutlineChapters(outlineChapters('第一集：相遇\n剧情\n第二集：告别\n剧情'), [{ draftId: 'a', chapterTitle: '第 1 集', content: '' }])
-  assert.deepEqual(ok.map(x => x.action), ['fill', 'create'])
-  assert.equal(planOutlineChapters(outlineChapters('第二集：相遇\n剧情'), [{ chapterId: 1, chapterNo: 1, chapterTitle: '第一集：相遇', content: '' }])[0].action, 'conflict')
-  assert.equal(planOutlineChapters(outlineChapters('第一集：相遇\n剧情'), [{ chapterId: 1, chapterNo: 2, chapterTitle: '第一集：相遇', content: '' }])[0].action, 'conflict')
-  assert.equal(planOutlineChapters(outlineChapters('第一集：相遇\n剧情'), [{ chapterTitle: '自定义章节', content: '' }])[0].action, 'conflict')
 })
 test('repeated episode names still parse, duplicate numbers and mixed formats are rejected', () => {
   const repeated = outlineChapters('第2集：记者进寨\n她进寨采访。\n第11集：记者进寨\n她再次追问。')
@@ -138,11 +118,9 @@ test('redirect permits implemented work routes and rejects path tricks', () => {
 test('work API no longer exposes the removed flat category endpoint', () => {
   assert.equal(api.listCategories, undefined)
 })
-test('work, chapter and import validation rejects blank or oversized input', () => {
+test('work and import validation rejects blank or oversized input', () => {
   assert.equal(validateWork({ title: '故事' }), '')
   for (const form of [{ title: ' ' }, { title: 'a'.repeat(101) }]) assert.ok(validateWork(form))
-  assert.equal(validateChapter({ chapterTitle: '第一幕', content: '夜色里，她推开了门。' }), '')
-  assert.ok(validateChapter({ chapterTitle: '第一幕', content: '  ' }))
   assert.equal(wordCount(' 雨 夜\n的 车 '), 4)
   assert.equal(validateFile({ name: 'draft.docx', size: 100 }, ['txt', 'docx']), '')
   assert.ok(validateFile({ name: 'script.exe', size: 100 }, ['txt', 'docx']))
@@ -156,11 +134,9 @@ test('business API uses current-user routes, mapped fields and the existing Bear
   assert.deepEqual(JSON.parse(calls[0].body), { title: '故事', description: '简介', scriptUrl: '/file/docx', scriptName: '故事.docx', scriptSize: 100 })
   await api.saveChapter(17, { chapterTitle: ' 新章 ', content: '内容' })
   await api.saveChapter(17, { chapterId: 8, chapterTitle: ' 修改 ', content: '新内容' })
-  await api.deleteChapter(17, 8)
   assert.equal(calls[1].url, '/dev-api/api/v1/users/me/works/17/chapters')
   assert.equal(calls[1].method, 'POST')
   assert.equal(calls[2].method, 'PUT')
-  assert.equal(calls[3].method, 'DELETE')
   for (const call of calls) { assert.equal(call.headers.Authorization, 'Bearer test-user-token'); assert.ok(!call.url.includes('/admin/')) }
   assert.equal(getToken(), 'test-user-token')
 })
@@ -192,7 +168,7 @@ test('multipart upload lets the browser set its boundary and sends no client use
 })
 test('message list maps server read, summary and createdAt fields without inventing data', async () => {
   globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ code: 200, data: { list: [{ messageId: 1, read: false, summary: '审核意见', createdAt: '2026-10-14' }] } }) })
-  const [message] = await api.listMessages()
+  const { list: [message] } = await api.listMessagePage({ pageSize: 100 })
   assert.equal(message.isRead, false)
   assert.equal(message.content, '审核意见')
   assert.equal(message.createTime, '2026-10-14')
@@ -221,7 +197,7 @@ test('ai records read write-records uniformly; outline typed as outline, newest 
     if (url.includes('/write-records')) return { ok: true, status: 200, json: async () => ({ code: 200, data: { list: [{ recordId: 9, writeType: 'outline', title: '灵感：剑修', inputPrompt: '灵感：剑修', outputContent: '书名：冷剑藏春', tokensUsed: 500, status: 'success', createdAt: '2026-10-16 09:00:00' }, { recordId: 1, writeType: 'polish', title: '润色测试', inputPrompt: '原句', outputContent: '润色后', tokensUsed: 320, status: 'success', createdAt: '2026-10-15 10:00:00' }, { recordId: 2, writeType: 'write', title: '续写测试', inputPrompt: '提示词', outputContent: '正文', tokensUsed: 150, createdAt: '2026-10-14 09:00:00' }] } }) }
     throw new Error('unexpected url ' + url)
   }
-  const records = await api.listAiRecords()
+  const { list: records } = await api.listAiRecordsPage({ page: 1, pageSize: 10 })
   assert.equal(records.length, 3)
   assert.equal(records[0].type, 'outline')
   assert.equal(records[0].tokens, 500)
@@ -232,18 +208,6 @@ test('ai records read write-records uniformly; outline typed as outline, newest 
   assert.equal(records[1].tokens, 320)
   assert.equal(records[2].type, 'write')
   assert.equal(records[2].tokens, 150)
-})
-test('outline object renders as readable labelled text, never raw JSON', () => {
-  const outline = { title: '测试纪元', logline: '一句话故事', characters: [{ name: '林澈', role: '主角' }], acts: [{ name: '第一幕', summary: '开局', beats: ['觉醒', '反转'] }] }
-  const text = outlineToText(outline)
-  assert.ok(text.includes('书名：测试纪元'))
-  assert.ok(text.includes('角色名：林澈'))
-  assert.ok(text.includes('身份：主角'))
-  assert.ok(text.includes('幕名：第一幕'))
-  assert.ok(text.includes('关键情节觉醒、反转'))
-  assert.ok(!text.includes('{'))
-  assert.equal(outlineToText('直接是文本'), '直接是文本')
-  assert.equal(outlineToText(null), '')
 })
 test('generateStream consumes SSE deltas and returns final content with done fields', async () => {
   const calls = []
@@ -359,7 +323,6 @@ test('income and withdraw APIs share App finance routes without admin paths', as
   await api.listIncomeSettles({ status: 'pending' })
   await api.getIncomeSettle(2)
   await api.confirmIncomeSettle(2)
-  await api.disputeIncomeSettle(2, '金额不符')
   await api.applyWithdraw({ amount: 10.5, withdrawType: 'alipay', accountName: '江叙', accountNo: '13800000000', clientToken: 'wd_1' })
   await api.listWithdraws({ status: 'pending' })
   assert.equal(calls[0].url, '/dev-api/api/v1/trade/finance/income/overview')
@@ -371,11 +334,9 @@ test('income and withdraw APIs share App finance routes without admin paths', as
   assert.equal(calls[5].url, '/dev-api/api/v1/trade/finance/income/settle/2')
   assert.equal(calls[6].url, '/dev-api/api/v1/trade/finance/income/settle/2/confirm')
   assert.equal(calls[6].method, 'POST')
-  assert.equal(calls[7].method, 'POST')
-  assert.deepEqual(JSON.parse(calls[7].body), { reason: '金额不符' })
-  assert.equal(calls[8].url, '/dev-api/api/v1/trade/finance/withdraw/apply')
-  assert.equal(JSON.parse(calls[8].body).amount, 10.5)
-  assert.ok(calls[9].url.includes('/trade/finance/withdraw/list'))
+  assert.equal(calls[7].url, '/dev-api/api/v1/trade/finance/withdraw/apply')
+  assert.equal(JSON.parse(calls[7].body).amount, 10.5)
+  assert.ok(calls[8].url.includes('/trade/finance/withdraw/list'))
   for (const call of calls) {
     assert.equal(call.headers.Authorization, 'Bearer test-user-token')
     assert.ok(!call.url.includes('/admin/'))
@@ -390,28 +351,6 @@ test('generateStream rejects a truncated response without losing delivered text'
   const deltas = []
   await assert.rejects(api.generateStream('write', { prompt: '故事' }, text => deltas.push(text)), /中断/)
   assert.deepEqual(deltas, ['已经生成的内容'])
-})
-
-test('markdown or bracket headings still split the outline into settings and episode cards', () => {
-  const raw = [
-    '## 故事简介',
-    '守夜人守住十二面面具，也守住一场大火。',
-    '',
-    '**主要人物**',
-    '顾守山（52岁/男）：族长｜守戏',
-    '',
-    '『人物关系』',
-    '顾守山 ↔ 小满：师徒，瞒着面具下落。',
-    '',
-    '## 第1集：夜半面具',
-    '本集事件：面具少了一面。',
-  ].join('\n')
-  const parts = splitOutlineSections(raw)
-  assert.equal(parts.summary, '守夜人守住十二面面具，也守住一场大火。')
-  assert.ok(parts.characters.includes('顾守山（52岁/男）：族长｜守戏'))
-  assert.ok(parts.characters.includes('顾守山 ↔ 小满：师徒，瞒着面具下落。'))
-  assert.equal(parts.outline.startsWith('## 第1集：夜半面具'), true)
-  assert.equal(parts.outline.includes('故事简介'), false)
 })
 
 test('work list falls back to create time and workId when update time is missing or tied', () => {

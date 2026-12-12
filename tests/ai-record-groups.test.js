@@ -20,8 +20,8 @@ const rows = [
 ]
 
 test('write-records 保留原始类型与 workId，并给出中文标签', async t => {
-  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, status: 200, json: async () => ({ code: 200, data: { list: rows } }) }))
-  const records = await api.listAiRecords()
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, status: 200, json: async () => ({ code: 200, data: { total: rows.length, list: rows } }) }))
+  const { list: records } = await api.listAiRecordsPage({ page: 1, pageSize: 10 })
   assert.equal(records.length, 5)
   const byId = Object.fromEntries(records.map(r => [r.recordId, r]))
   assert.equal(byId[1899].type, 'chapter-meta')

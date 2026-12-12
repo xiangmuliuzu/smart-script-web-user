@@ -1,6 +1,6 @@
 import { outlineChapters } from './creator.js'
 import { isFormattedDocument } from './document.js'
-import { chapterTail, ledgerPromptBlockByCast, splitOutlineSections } from './creatorAi.js'
+import { chapterTail, ledgerPromptBlockByCast } from './creatorAi.js'
 
 /**
  * v3 作品资料（AI Story Blueprint）纯函数层。
@@ -15,10 +15,9 @@ import { chapterTail, ledgerPromptBlockByCast, splitOutlineSections } from './cr
 const str = value => typeof value === 'string' ? value : value == null ? '' : String(value)
 const lines = value => str(value).replace(/\r\n?/g, '\n').split('\n')
 const compact = value => lines(value).map(line => line.trim()).filter(Boolean)
-const unique = list => [...new Set(list.filter(Boolean))]
 
 /** 清理自由文本：统一换行、去掉首尾空白，不折叠正文内部空行。 */
-export const cleanText = value => str(value).replace(/\r\n?/g, '\n').trim()
+const cleanText = value => str(value).replace(/\r\n?/g, '\n').trim()
 
 /** 稳定的人物/物品 key：同名永远得到同一个 key，刷新与重新解析都不会漂移。 */
 export function nameKey(prefix, name) {
@@ -46,16 +45,6 @@ export const emptyBlueprint = () => ({
 const textField = value => cleanText(value)
 // 摘要/风格这类「整段」字段：遇到下一个小节标题就截断，避免把下一节内容并进来。
 const SECTION_BOUNDARY = /^[\s#>*【\[『「]*(?:故事简介|主要人物|人物关系|人物增补|重要道具档案|道具档案|写法基线|世界观|世界规则|故事主线|结尾悬念|第一幕|第二幕|第三幕|章节标题|章节概要|本章出场|本章物品|本章关系|一句话梗概|核心冲突|叙事风格|内容边界)[】\]』」*]*\s*[：:]?/
-export function cutAtSection(value) {
-  const rows = lines(value)
-  const kept = []
-  for (let index = 0; index < rows.length; index += 1) {
-    const line = rows[index]
-    if (index > 0 && SECTION_BOUNDARY.test(line.trim())) break
-    kept.push(line)
-  }
-  return cleanText(kept.join('\n'))
-}
 const listField = value => (Array.isArray(value) ? value.filter(Boolean) : [])
 
 /** 宽松归一：后端/旧数据缺字段一律补空，非法条目丢弃，key 去重。 */
@@ -168,26 +157,6 @@ export function normalizeBlueprint(raw) {
   }
 }
 
-/** 作品标题/题材/集数/时长：setup 与 blueprint 互为兜底，任何一项缺失都有确定值。 */
-export function blueprintWorkMeta(blueprint, setup = {}) {
-  const data = normalizeBlueprint(blueprint)
-  const explicitPlan = Number(setup.episodes) || 0
-  const planEpisodes = Math.min(60, Math.max(1, (explicitPlan >= 1 && explicitPlan <= 60 ? explicitPlan : 0) || Number(data.planEpisodes) || 12))
-  const explicitMinutes = Number(setup.minutes)
-  const minutes = [1, 1.5, 2].includes(explicitMinutes)
-    ? explicitMinutes
-    : ([1, 1.5, 2].includes(Number(data.minutesPerEpisode)) ? Number(data.minutesPerEpisode) : 2)
-  return {
-    title: cleanText(setup.title),
-    genre: cleanText(setup.genre) || '未分类',
-    planEpisodes,
-    minutes,
-    durationSeconds: Math.round(minutes * 60),
-    logline: data.storyCore.logline || firstSentence(data.storyCore.summary || setup.idea),
-    summary: data.storyCore.summary || cleanText(setup.idea)
-  }
-}
-
 /** 取第一句（中英文句末标点或换行），用于把一段灵感收成一句话梗。 */
 export function firstSentence(value) {
   const text = cleanText(value).replace(/\n+/g, ' ')
@@ -290,7 +259,7 @@ const ICON_HINTS = [
   { icon: 'mask', re: /面具|傩|mask/i }
 ]
 
-export function guessIcon(...parts) {
+function guessIcon(...parts) {
   const text = parts.map(str).join(' ')
   return ICON_HINTS.find(hint => hint.re.test(text))?.icon || 'generic'
 }
@@ -335,7 +304,7 @@ function resolveCharacter(name, characters) {
 }
 
 /** 关系行 → 结构化 edges；两边都必须能落到人物卡上，否则丢弃。 */
-export function relationsFromLines(value, characters) {
+function relationsFromLines(value, characters) {
   const edges = []
   for (const row of parseRelationLines(value)) {
     const a = resolveCharacter(row.aName, characters)
@@ -378,88 +347,6 @@ export function parseOutlineText(value) {
   return { mainline, acts, endingHanger }
 }
 
-/** JSON 宽松解析：剥掉 Markdown 代码块，再取第一个 `{` 到最后一个 `}`。 */
-export function parseJsonLoose(value) {
-  const text = str(value).trim()
-  if (!text) return null
-  const unfenced = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
-  for (const candidate of [unfenced, unfenced.slice(unfenced.indexOf('{'), unfenced.lastIndexOf('}') + 1)]) {
-    if (!candidate) continue
-    try {
-      const parsed = JSON.parse(candidate)
-      if (parsed && typeof parsed === 'object') return parsed
-    } catch { /* 继续尝试下一种截取方式 */ }
-  }
-  return null
-}
-
-function firstParagraph(value) {
-  return cleanText(value).split(/\n{2,}/).map(part => part.trim()).filter(Boolean)[0] || ''
-}
-
-/**
- * 解析整份作品资料：优先 JSON（结构化契约），其次「五段设定」文本，最后退化为设定兜底。
- * 永不抛错；缺的字段留空，由页面渲染「待补充」并允许单项重新整理。
- */
-export function blueprintParse(value, setup = {}) {
-  const text = /[一-龥A-Za-z0-9]/.test(str(value)) ? str(value) : ''
-  const source = normalizeBlueprint({})
-  const json = parseJsonLoose(text)
-  if (json && (json.storyCore || json.world || json.planEpisodes)) {
-    return normalizeBlueprint({
-      ...source,
-      ...json,
-      storyCore: { ...source.storyCore, ...(json.storyCore || {}) },
-      world: { ...source.world, ...(json.world || {}) },
-      outline: { ...source.outline, ...(json.outline || {}) },
-      planEpisodes: json.planEpisodes || setup.episodes || source.planEpisodes,
-      minutesPerEpisode: json.minutesPerEpisode || setup.minutes || source.minutesPerEpisode
-    })
-  }
-  const sections = text ? splitOutlineSections(text) : { summary: '', characters: '', props: '', styleGuide: '', outline: '' }
-  const characterSource = sections.characters && sections.characters !== text ? sections.characters : text
-  const parsedCharacters = parseCharacterBlocks(characterSource)
-  const items = parsePropsText(sections.props || (characterSource === text ? '' : text))
-  const relations = relationsFromLines(text, parsedCharacters)
-  const outline = parseOutlineText(sections.outline || text)
-  const idea = cleanText(setup.idea)
-  // 故事简介只认显式的「故事简介」段：fullText 时用完整文本兜底，否则宁可留空也不把原始返回塞进去。
-  const rawSummary = cutAtSection(sections.summary || labelledValue(text, LABELS.summary) || (characterSource === text ? cleanText(firstParagraph(text)) : ''))
-  const summary = rawSummary || idea
-  // 核心冲突 / 风格 / 边界优先取标签行；标签缺失时，只在没有人物段（即整段都是设定）时才把首段当世界观。
-  const coreConflict = labelledValue(text, LABELS.coreConflict)
-  const styleRows = cutAtSection(sections.styleGuide).split('\n').map(line => line.trim()).filter(Boolean)
-  const narrativeStyle = labelledValue(text, LABELS.narrativeStyle) || styleRows[0] || ''
-  const contentBoundary = labelledValue(text, LABELS.contentBoundary) || styleRows.slice(1).join(' ') || ''
-  const setting = labelledValue(text, LABELS.setting) || (characterSource === text ? firstParagraph(text) : '')
-  const rules = parseWorldRules(text)
-  const constraints = parseWorldConstraints(text)
-  const storyCore = {
-    logline: labelledValue(text, LABELS.logline) || firstSentence(summary),
-    summary: rawSummary || idea,
-    coreConflict,
-    narrativeStyle,
-    contentBoundary,
-    endingTone: labelledValue(text, LABELS.endingTone)
-  }
-  return normalizeBlueprint({
-    status: 'draft',
-    storyCore,
-    world: { setting: setting === summary ? '' : setting, rules, constraints },
-    outline: {
-      mainline: outline.mainline || storyCore.logline || firstSentence(summary),
-      acts: outline.acts,
-      endingHanger: outline.endingHanger
-    },
-    characters: parsedCharacters,
-    items,
-    relations,
-    planEpisodes: setup.episodes || source.planEpisodes,
-    minutesPerEpisode: setup.minutes || source.minutesPerEpisode,
-    updatedAt: new Date().toISOString()
-  })
-}
-
 function parseWorldRules(text) {
   const block = sectionBlock(text, ['规则', '世界规则'])
   const rules = []
@@ -471,11 +358,6 @@ function parseWorldRules(text) {
     if (name && detail) rules.push({ name, detail })
   }
   return rules
-}
-
-function parseWorldConstraints(text) {
-  const block = sectionBlock(text, ['叙事限制', '限制', '内容边界'])
-  return block.map(line => line.replace(/^[-*·•\d.\s]+/, '').trim()).filter(Boolean)
 }
 
 function sectionBlock(text, keys) {
@@ -496,60 +378,6 @@ function sectionBlock(text, keys) {
     result.push(line)
   }
   return result
-}
-
-/** Blueprint → ledger 十类（同一数据两视图，写路径必须经过这里）。 */
-export function blueprintToLedger(blueprint) {
-  const data = normalizeBlueprint(blueprint)
-  const characterText = data.characters.map(character => {
-    const identity = [character.age, character.gender].filter(Boolean).join('/')
-    const fields = [character.role, character.appearance, character.trait, character.goal, character.growth, character.secret]
-      .map(cleanText)
-    // 去掉尾部空槽但保留中间空槽，避免字段串位。
-    while (fields.length && !fields[fields.length - 1]) fields.pop()
-    return `${character.name}${identity ? `（${identity}）` : ''}：${fields.join('｜')}`
-  }).join('\n')
-  const byKey = new Map(data.characters.map(character => [character.key, character]))
-  const relationText = data.relations.map(relation => {
-    const a = byKey.get(relation.a)?.name || ''
-    const b = byKey.get(relation.b)?.name || ''
-    return a && b ? `${a} ↔ ${b}：${relation.label}` : ''
-  }).filter(Boolean).join('\n')
-  const propsText = data.items.map(item => {
-    const cells = [item.name, item.count || '待定', item.owner || '待定', item.state || '待定', item.desc || '待定']
-    return cells.join('｜')
-  }).join('\n')
-  const itemsText = data.items.map(item => {
-    const track = item.track.map(point => `第${point.chapterNo || '?'}章 ${point.event}`).join('；')
-    return `${item.name}：${track || item.state || item.desc || '待记录'}`
-  }).join('\n')
-  const styleLines = unique([data.storyCore.narrativeStyle, data.storyCore.contentBoundary]).join('\n')
-  const outlineLines = [
-    data.outline.mainline ? `故事主线：${data.outline.mainline}` : '',
-    ...data.outline.acts.map(act => `${act.name}${act.range ? `（${act.range}）` : ''}：${act.summary}`),
-    data.outline.endingHanger ? `结尾悬念：${data.outline.endingHanger}` : ''
-  ].filter(Boolean).join('\n')
-  const worldRules = data.world.rules.map(rule => `${rule.name}：${rule.detail}`).join('\n')
-  const worldLines = [data.world.setting ? `世界观：${data.world.setting}` : '', worldRules].filter(Boolean).join('\n')
-  const stateBoard = [
-    `计划集数=${data.planEpisodes} 集；单集时长=${data.minutesPerEpisode} 分钟。`,
-    data.storyCore.coreConflict ? `核心冲突：${data.storyCore.coreConflict}` : '',
-    worldLines ? `世界与规则：\n${worldLines}` : '',
-    data.storyCore.endingTone ? `结局基调：${data.storyCore.endingTone}` : ''
-  ].filter(Boolean).join('\n')
-  return {
-    storySummary: data.storyCore.summary || data.storyCore.logline,
-    characters: characterText,
-    relations: relationText,
-    foreshadow: data.world.constraints.join('\n'),
-    timeline: '',
-    items: itemsText,
-    props: propsText,
-    styleGuide: styleLines,
-    outline: outlineLines,
-    threads: data.world.constraints.join('\n'),
-    stateBoard
-  }
 }
 
 /** ledger → Blueprint：旧作品无结构化资料时按台账宽松还原，解析不出的字段留空。 */
@@ -609,216 +437,6 @@ function parseStateBoard(value) {
   }
 }
 
-/**
- * 判断 AI 返回文本里实际出现了哪些资料段：只合并出现的段，没出现的保留原值，
- * 避免「只重写人物」的返回把故事核心覆盖成原始文本。
- */
-export function presentSections(value) {
-  const text = str(value)
-  const json = parseJsonLoose(text)
-  if (json && typeof json === 'object') {
-    const keys = new Set()
-    if (json.storyCore || json.core || json.summary || json.logline) keys.add('storyCore')
-    if (json.world) keys.add('world')
-    if (json.outline) keys.add('outline')
-    if (Array.isArray(json.characters)) keys.add('characters')
-    if (Array.isArray(json.items)) keys.add('items')
-    if (Array.isArray(json.relations)) keys.add('relations')
-    if (keys.size) return keys
-  }
-  const markers = {
-    storyCore: /故事简介|一句话梗概|核心冲突|叙事风格|内容边界/,
-    world: /世界观|世界规则|世界与规则/,
-    outline: /故事主线|三幕|结尾悬念/,
-    characters: /主要人物|人物增补|新增人物/,
-    items: /重要道具档案|道具档案|关键物品/,
-    relations: /人物关系/
-  }
-  const keys = new Set()
-  for (const [key, re] of Object.entries(markers)) if (re.test(text)) keys.add(key)
-  return keys
-}
-
-/** 单项/全部重新整理后的合并：解析不到新内容时保留旧卡，绝不把资料清空。 */
-export function mergeBlueprintSection(blueprint, section, value) {
-  const current = normalizeBlueprint(blueprint)
-  const parsed = blueprintParse(value, { episodes: current.planEpisodes, minutes: current.minutesPerEpisode })
-  const present = presentSections(value)
-  const stamp = () => new Date().toISOString()
-  if (section === 'all') {
-    const characters = present.has('characters') && parsed.characters.length ? parsed.characters : current.characters
-    return normalizeBlueprint({
-      ...current,
-      storyCore: present.has('storyCore') ? mergeStoryCore(current.storyCore, parsed.storyCore) : current.storyCore,
-      world: present.has('world') ? mergeWorld(current.world, parsed.world) : current.world,
-      outline: present.has('outline') ? mergeOutline(current.outline, parsed.outline) : current.outline,
-      characters,
-      items: present.has('items') && parsed.items.length ? parsed.items : current.items,
-      // 人物被重写后旧 key 会失效，关系必须一起重建，否则图上会出现悬空节点。
-      relations: present.has('characters')
-        ? (characters === parsed.characters ? parsed.relations : [])
-        : (present.has('relations') && parsed.relations.length ? parsed.relations : current.relations),
-      updatedAt: stamp()
-    })
-  }
-  if (section === 'storyCore') {
-    if (!present.has('storyCore')) return current
-    return normalizeBlueprint({ ...current, storyCore: mergeStoryCore(current.storyCore, parsed.storyCore), updatedAt: stamp() })
-  }
-  if (section === 'world') {
-    if (!present.has('world')) return current
-    return normalizeBlueprint({ ...current, world: mergeWorld(current.world, parsed.world), updatedAt: stamp() })
-  }
-  if (section === 'outline') {
-    if (!present.has('outline')) return current
-    return normalizeBlueprint({ ...current, outline: mergeOutline(current.outline, parsed.outline), updatedAt: stamp() })
-  }
-  if (section === 'characters') {
-    if (!parsed.characters.length) return current
-    const names = new Set(parsed.characters.map(character => character.name))
-    const reusable = current.characters.every(character => names.has(character.name))
-    return normalizeBlueprint({
-      ...current,
-      characters: parsed.characters,
-      relations: reusable && current.relations.length ? current.relations : [],
-      updatedAt: stamp()
-    })
-  }
-  if (section === 'items') {
-    return parsed.items.length ? normalizeBlueprint({ ...current, items: parsed.items, updatedAt: stamp() }) : current
-  }
-  if (section === 'relations') {
-    return parsed.relations.length ? normalizeBlueprint({ ...current, relations: parsed.relations, updatedAt: stamp() }) : current
-  }
-  return current
-}
-
-const mergeStoryCore = (base, next) => ({
-  logline: next.logline || base.logline,
-  summary: next.summary && next.summary !== '作品的资料还在整理中。' ? next.summary : base.summary,
-  coreConflict: next.coreConflict || base.coreConflict,
-  narrativeStyle: next.narrativeStyle || base.narrativeStyle,
-  contentBoundary: next.contentBoundary || base.contentBoundary,
-  endingTone: next.endingTone || base.endingTone
-})
-
-const mergeWorld = (base, next) => ({
-  setting: next.setting || base.setting,
-  rules: next.rules.length ? next.rules : base.rules,
-  constraints: next.constraints.length ? next.constraints : base.constraints
-})
-
-const mergeOutline = (base, next) => ({
-  mainline: next.mainline || base.mainline,
-  acts: next.acts.length ? next.acts : base.acts,
-  endingHanger: next.endingHanger || base.endingHanger
-})
-
-/**
- * 本地「重新整理」：AI 不可用或返回不可解析时，仍按现有资料做一次确定性的收敛，
- * 保证按钮一定得到可见结果（去重、补一句话梗概、补齐追踪轨迹），并返回是否发生变化。
- */
-export function localReorganize(blueprint, section) {
-  const current = normalizeBlueprint(blueprint)
-  const next = JSON.parse(JSON.stringify(current))
-  let changed = false
-  // 一句话梗概是「故事核心」的代表字段：任何一项重整都顺手补齐它。
-  if (!next.storyCore.logline) {
-    next.storyCore.logline = firstSentence(next.storyCore.summary || next.storyCore.coreConflict)
-    changed ||= Boolean(next.storyCore.logline)
-  }
-  if ((section === 'storyCore' || section === 'all') && !next.storyCore.coreConflict) {
-    next.storyCore.coreConflict = firstSentence(next.storyCore.summary)
-    changed ||= Boolean(next.storyCore.coreConflict)
-  }
-  if (section === 'world' || section === 'all') {
-    const before = JSON.stringify(next.world)
-    next.world.rules = dedupeRules(next.world.rules)
-    next.world.constraints = unique(next.world.constraints.map(cleanText))
-    changed ||= JSON.stringify(next.world) !== before
-  }
-  if (section === 'characters' || section === 'all') {
-    const before = JSON.stringify(next.characters)
-    next.characters = dedupeCharacters(next.characters)
-    changed ||= JSON.stringify(next.characters) !== before
-  }
-  if (section === 'items' || section === 'all') {
-    const before = JSON.stringify(next.items)
-    next.items = dedupeItems(next.items)
-    changed ||= JSON.stringify(next.items) !== before
-  }
-  if (section === 'relations' || section === 'all') {
-    const before = JSON.stringify(next.relations)
-    next.relations = dedupeRelations(next.relations)
-    changed ||= JSON.stringify(next.relations) !== before
-  }
-  if (section === 'outline' || section === 'all') {
-    const before = JSON.stringify(next.outline)
-    next.outline.mainline ||= next.storyCore.logline || firstSentence(next.storyCore.summary)
-    next.outline.acts = next.outline.acts.map((act, index) => ({
-      name: act.name || `第${index + 1}幕`,
-      range: act.range,
-      summary: act.summary
-    }))
-    changed ||= JSON.stringify(next.outline) !== before
-  }
-  next.updatedAt = new Date().toISOString()
-  return { blueprint: normalizeBlueprint(next), changed }
-}
-
-const dedupeRules = rules => {
-  const seen = new Set()
-  return rules.filter(rule => {
-    const id = `${rule.name}|${rule.detail}`
-    if (seen.has(id) || (!rule.name && !rule.detail)) return false
-    seen.add(id)
-    return true
-  })
-}
-const dedupeCharacters = characters => {
-  const byName = new Map()
-  for (const character of characters) {
-    const name = cleanText(character.name)
-    if (!name) continue
-    const existing = byName.get(name)
-    if (!existing) {
-      byName.set(name, { ...character, goal: character.goal || '待补充', growth: character.growth || '待补充' })
-      continue
-    }
-    // 重复人物合并：已有非空字段优先，缺的从后者补齐。
-    const merged = { ...existing }
-    for (const [field, value] of Object.entries(character)) {
-      if (field === 'key' || field === 'name') continue
-      if (!merged[field] && value) merged[field] = value
-    }
-    byName.set(name, merged)
-  }
-  return [...byName.values()]
-}
-const dedupeItems = items => {
-  const byName = new Map()
-  for (const item of items) {
-    const name = cleanText(item.name)
-    if (!name) continue
-    const existing = byName.get(name)
-    if (!existing) { byName.set(name, { ...item, count: item.count || '待定', state: item.state || '待定' }); continue }
-    const track = [...existing.track, ...item.track].filter((point, index, list) => list.findIndex(other => other.chapterNo === point.chapterNo && other.event === point.event) === index)
-    byName.set(name, { ...existing, track, desc: existing.desc || item.desc, owner: existing.owner || item.owner })
-  }
-  return [...byName.values()]
-}
-const dedupeRelations = relations => {
-  const seen = new Set()
-  return relations.filter(relation => {
-    const id = [relation.a, relation.b].sort().join('|')
-    if (seen.has(id)) return false
-    seen.add(id)
-    return true
-  })
-}
-
-
-
 /** 章级元数据：只引用作品级人物/物品 key，名称永远取主数据，避免双写漂移。 */
 export const emptyChapterMeta = chapterNo => ({
   chapterNo: Number(chapterNo) || 1,
@@ -856,105 +474,6 @@ export function normalizeChapterMeta(raw, chapterNo = 1) {
     aiSummary: cleanText(source.aiSummary),
     source: source.source === 'ai' ? 'ai' : 'manual'
   }
-}
-
-function findCharacterByName(name, characters) {
-  const wanted = cleanText(name)
-  if (!wanted) return null
-  return characters.find(character => character.name === wanted)
-    || characters.find(character => wanted.includes(character.name) || character.name.includes(wanted))
-    || null
-}
-
-function findItemByName(name, items) {
-  const wanted = cleanText(name)
-  if (!wanted) return null
-  return items.find(item => item.name === wanted)
-    || items.find(item => wanted.includes(item.name) || item.name.includes(wanted))
-    || null
-}
-
-const NAME_SPLIT = /[、，,／/；;和与]+/
-
-/**
- * 解析新建章节的 AI 结果：JSON 优先，其次「章节标题/章节概要/本章出场/本章物品/本章关系」标签文本。
- * 任何字段缺失都从概要里回填；仍然没有时只保留空壳，页面可手填。
- */
-export function chapterDraftParse(value, { chapterNo = 1, blueprint, chapters = [] } = {}) {
-  const data = normalizeBlueprint(blueprint)
-  const text = str(value)
-  const json = parseJsonLoose(text)
-  const labelled = {
-    title: labelledValue(text, ['章节标题', '标题']),
-    summary: labelledValue(text, ['章节概要', '内容概要', '概要', '本章概要']),
-    cast: labelledValue(text, ['本章出场', '出场人物', '本章人物']),
-    items: labelledValue(text, ['本章物品', '本章道具']),
-    relations: labelledValue(text, ['本章关系', '人物关系'])
-  }
-  const object = json && typeof json === 'object' ? json : {}
-  const summary = cleanText(object.summary) || labelled.summary || stripChapterLabels(text)
-  const castNames = Array.isArray(object.cast)
-    ? object.cast.map(entry => typeof entry === 'string' ? entry : entry?.name || entry?.key)
-    : cleanText(labelled.cast).split(NAME_SPLIT)
-  const itemNames = Array.isArray(object.items)
-    ? object.items.map(entry => typeof entry === 'string' ? entry : entry?.name || entry?.key)
-    : cleanText(labelled.items).split(NAME_SPLIT)
-  // 出场判定：概要提到优先；未注明才回填部分；两项都缺时只展示前三人，避免空页。
-  const mentionedCharacters = data.characters.filter(character => summary.includes(character.name))
-  const explicitCast = unique(castNames.map(name => findCharacterByName(name, data.characters)?.key))
-    .map(key => data.characters.find(character => character.key === key))
-    .filter(Boolean)
-  const castCharacters = explicitCast.length
-    ? explicitCast
-    : (mentionedCharacters.length ? mentionedCharacters : data.characters.slice(0, 3))
-  const cast = castCharacters.map((character, index) => {
-    const explicit = Array.isArray(object.cast) ? object.cast.find(entry => (entry?.name || entry?.key) === character.name || entry?.key === character.key) : null
-    const sentence = sentenceWith(summary, character.name)
-    return {
-      key: character.key,
-      role: cleanText(explicit?.role) || character.role || '本章出场',
-      change: cleanText(explicit?.change) || sentence || (index === 0 ? '本章推动主线。' : '本章出场。')
-    }
-  })
-  const mentionedItems = data.items.filter(item => summary.includes(item.name))
-  const explicitItems = unique(itemNames.map(name => findItemByName(name, data.items)?.key))
-    .map(key => data.items.find(item => item.key === key))
-    .filter(Boolean)
-  const itemKeys = mentionedItems.length ? mentionedItems : (explicitItems.length ? explicitItems : data.items.slice(0, 2))
-  const items = itemKeys.map(item => {
-    const explicit = Array.isArray(object.items) ? object.items.find(entry => (entry?.name || entry?.key) === item.name || entry?.key === item.key) : null
-    return {
-      key: item.key,
-      role: cleanText(explicit?.role) || item.state || '本章出场',
-      change: cleanText(explicit?.change) || sentenceWith(summary, item.name) || '本章出现。'
-    }
-  })
-  // 本章关系：显式 JSON 边优先，其次「本章关系：A ↔ B：…」文本，最后才回落到本章出场者的作品级关系。
-  const explicitEdges = Array.isArray(object.edges) && object.edges.length
-    ? normalizeChapterMeta({ edges: object.edges }, chapterNo).edges
-    : relationsFromLines(labelled.relations, data.characters)
-  const edges = explicitEdges.length
-    ? explicitEdges
-    : data.relations.filter(relation => cast.some(entry => entry.key === relation.a) && cast.some(entry => entry.key === relation.b))
-  return {
-    title: cleanText(object.title) || labelled.title || `第 ${chapterNo} 章`,
-    summary,
-    cast,
-    items,
-    edges,
-    aiSummary: summary,
-    tokens: Number(object.tokens) || null,
-    recordId: Number(object.recordId) || null
-  }
-}
-
-function sentenceWith(text, keyword) {
-  if (!keyword) return ''
-  return cleanText(text).split(/[。！？!?\n]/).map(sentence => sentence.trim()).find(sentence => sentence.includes(keyword)) || ''
-}
-
-function stripChapterLabels(value) {
-  return cleanText(value).split('\n').filter(line => !/^[\s#>*【\[]*(?:章节标题|标题|章节概要|内容概要|概要|本章出场|本章人物|本章物品|本章道具|本章关系|人物关系)[】\]*]\s*[：:]/.test(line)).join('\n').trim()
 }
 
 /**
@@ -1068,16 +587,6 @@ export function parseStoryboardShotTexts(incoming) {
   }).join('').trim()).filter(Boolean)
 }
 
-/** 分镜追加：AI 结果按镜号解析（表头与字段行不单独成镜），按已有最大镜号续号。 */
-export function appendStoryboard(existing, incoming) {
-  const current = cleanText(existing)
-  const start = Math.max(0, ...current.split('\n').map(line => Number((line.match(/^\s*(\d{1,4})/) || [])[1]) || 0))
-  const rows = parseStoryboardShotTexts(incoming)
-  if (!rows.length) return { content: current, added: 0 }
-  const numbered = rows.map((line, index) => `${String(start + index + 1).padStart(2, '0')} ${line}`)
-  return { content: [current, numbered.join('\n')].filter(Boolean).join('\n'), added: numbered.length }
-}
-
 /** 整章重做：按镜号解析后从 01 起重新编号，整表替换原分镜（旧分镜由生成前确认删除）。 */
 export function replaceStoryboard(incoming) {
   const rows = parseStoryboardShotTexts(incoming)
@@ -1110,6 +619,3 @@ export function chapterStats({ chapter, storyboard, meta } = {}) {
     summaryWords: cleanText(chapter?.summary).replace(/\s/g, '').length
   }
 }
-
-/** 分钟数的展示口径：2 → 2 分钟，1.5 → 1.5 分钟。 */
-export const minutesText = value => `${Number(value) === Number.parseInt(value, 10) ? Number(value) : Number(value).toFixed(1)} 分钟`

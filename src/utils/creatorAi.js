@@ -1,8 +1,8 @@
 /**
- * 创作台账注入与大纲分段工具（与后端 WorkGenPromptSupport 同口径）。
+ * 创作台账注入工具（与后端 WorkGenPromptSupport 同口径）。
  *
  * 提示词构建已收归后端（sys_ai_skill + AiServiceClient），本文件只保留
- * 前端展示层仍在复用的纯函数：台账注入块、上一章末尾、大纲分段解析。
+ * 前端展示层仍在复用的纯函数：台账注入块、上一章末尾。
  */
 
 // ── 创作台账与续写注入（跨端共享：人物卡/关系/伏笔/时间线/道具/写法/未解线索） ──
@@ -84,62 +84,4 @@ export function ledgerPromptBlockByCast(ledger, cast, limit = 1600) {
 export function chapterTail(content, limit = 800) {
   const text = String(content || '').trim()
   return text.length > limit ? text.slice(-limit) : text
-}
-
-/**
- * 把 AI 剧本结果拆成「故事简介 / 人物便签 / 剧本大纲」三块。
- * 标题前缀兼容 Markdown（##、**）、书名号【】『』「」，模型三种写法都会出现；
- * 从第一个「第N集：」起全部归大纲，避免设定段落混进事件卡。
- */
-export function splitOutlineSections(content) {
-  const src = String(content || '').replace(/\r\n?/g, '\n')
-  const lines = src.split('\n')
-  const heads = [
-    { key: 'summary', re: /^[\s#*>【\[『「]*故事简介[】\]』」*]{0,3}\s*[：:]?\s*(.*)$/ },
-    { key: 'people', re: /^[\s#*>【\[『「]*主要人物[】\]』」*]{0,3}\s*[：:]?\s*(.*)$/ },
-    { key: 'relation', re: /^[\s#*>【\[『「]*人物关系[】\]』」*]{0,3}\s*[：:]?\s*(.*)$/ },
-    { key: 'props', re: /^[\s#*>【\[『「]*(?:重要道具档案|道具档案)[】\]』」*]{0,3}\s*[：:]?\s*(.*)$/ },
-    { key: 'styleGuide', re: /^[\s#*>【\[『「]*写法基线[】\]』」*]{0,3}\s*[：:]?\s*(.*)$/ },
-    { key: 'notes', re: /^[\s#*>【\[『「]*人物便签[】\]』」*]{0,3}\s*[：:]?\s*(.*)$/ },
-    { key: 'peopleUpdate', re: /^[\s#*>【\[『「]*(?:人物增补|新增人物|人物变化|人物与状态变化)[】\]』」*]{0,3}\s*[：:]?\s*(.*)$/ },
-  ]
-  const episodeHead = /^[\s#>*]*第\d{1,3}[集章][：:]/
-  const buckets = { summary: [], people: [], relation: [], props: [], styleGuide: [], notes: [], peopleUpdate: [] }
-  let current = null
-  let episodeIndex = -1
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i].trim()
-    if (episodeHead.test(line)) { episodeIndex = i; break }
-    const hit = heads.find(item => item.re.test(line))
-    if (hit) {
-      // 模型偶发把整段设定重写一遍再继续：同名段再次出现时用最新一份覆盖，
-      // 否则「故事简介」会被拼成两版并排（用户看到两段自相矛盾的简介）。
-      buckets[hit.key] = []
-      current = hit.key
-      const rest = line.replace(hit.re, '$1').trim()
-      if (rest) buckets[current].push(rest)
-      continue
-    }
-    if (current) buckets[current].push(line)
-  }
-  const summary = buckets.summary.join('\n').trim()
-  const people = buckets.people.join('\n').trim()
-  const relation = buckets.relation.join('\n').trim()
-  const props = buckets.props.join('\n').trim()
-  const styleGuide = buckets.styleGuide.join('\n').trim()
-  const notes = buckets.notes.join('\n').trim()
-  const peopleUpdate = buckets.peopleUpdate.join('\n').trim()
-  const characterParts = []
-  if (notes) characterParts.push(notes)
-  if (people) characterParts.push('主要人物\n' + people)
-  if (peopleUpdate) characterParts.push('人物增补\n' + peopleUpdate)
-  if (relation) characterParts.push('人物关系\n' + relation)
-  return {
-    summary,
-    characters: characterParts.join('\n\n').trim(),
-    peopleUpdate,
-    props,
-    styleGuide,
-    outline: episodeIndex >= 0 ? lines.slice(episodeIndex).join('\n').trim() : '',
-  }
 }

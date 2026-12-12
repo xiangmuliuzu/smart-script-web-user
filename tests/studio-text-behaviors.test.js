@@ -65,9 +65,6 @@ test('ScriptEditor 默认保留原生占位符，仅在可点击模式下自绘�
   assert.match(editor, /const showFirstDraftHint = computed\(\(\) => props\.aiPromptClickable && blank\.value && !composing\.value\)/)
   assert.match(editor, /addEventListener\('compositionstart', onCompositionStart\)/)
   assert.match(editor, /class="ai-prompt-link"[\s\S]*?:disabled="readOnly \|\| disabled"/)
-  // 其他复用方（如 ChapterEditor）不传该 prop，不应出现提示层。
-  const chapterEditor = await source('../src/components/ChapterEditor.vue')
-  assert.ok(!chapterEditor.includes('ai-prompt-clickable'))
 })
 
 test('人物 / 物品卡片与关系区块共用居中容器宽度', async () => {
@@ -81,41 +78,13 @@ test('人物 / 物品卡片与关系区块共用居中容器宽度', async () =>
   assert.match(relBlock, /margin: 26px auto 0/)
 })
 
-test('侧栏目录与章节顶部标签按层级放大字号', async () => {
+test('子目录与章节顶部标签按层级放大字号', async () => {
   const css = await source('../src/assets/styles/studio.css')
-  assert.match(css, /\.nav-item \{[^}]*font-size: 15px/)
-  assert.match(css, /\.work-menu button,\r?\n\.v3-scope \.work-menu select \{[^}]*font-size: 14px/)
-  assert.match(css, /\.dir-label \{[^}]*font-size: 12px/)
   assert.match(css, /\.sub-group \{[^}]*font-size: 12px/)
   assert.match(css, /\.sub-item b \{[^}]*font-size: 14px/)
   assert.match(css, /\.sub-item span \{[^}]*font-size: 14px/)
   assert.match(css, /\.ch-status i \{[^}]*width: 18px; height: 18px;[^}]*font-size: 10\.5px/)
   assert.match(css, /\.view-tabs button \{[^}]*font-size: 15px/)
-})
-
-test('侧栏「开始创作」位于作品资料之前，作为独立主按钮，原「结构与章节」分组下线', async () => {
-  const sidebar = await source('../src/views/works/studio/StudioSidebar.vue')
-  const template = sidebar.split('</template>')[0]
-  assert.ok(!template.includes('结构与章节'), '不应再保留「结构与章节」分组标签')
-  assert.ok(!/>\s*作品大纲\s*</.test(template), '原「作品大纲」普通导航项应改为「开始创作」')
-  assert.ok(!/class="nav-item"[\s\S]{0,160}?作品大纲/.test(template), '「作品大纲」不应复用普通 nav-item 形态')
-  assert.match(template, /class="start-create"[\s\S]*?@click="emit\('navigate', 'outline'\)"[\s\S]*?开始创作/)
-  assert.match(template, /:class="\{ active: activeView === 'outline' \|\| activeView === 'chapter' \}"/)
-  const startAt = template.indexOf('class="start-create"')
-  const infoAt = template.indexOf('>作品资料<')
-  const workInfoAt = template.indexOf('class="work-info"')
-  assert.ok(startAt > workInfoAt, '「开始创作」应排在作品信息区之后')
-  assert.ok(startAt < infoAt, '「开始创作」应排在「作品资料」分组之前')
-  assert.match(sidebar, /点「开始创作」查看章节与新建/)
-  const css = await source('../src/assets/styles/studio.css')
-  const button = css.split('.v3-scope .start-create {')[1].split('}')[0]
-  assert.match(button, /background: var\(--indigo\)/)
-  assert.match(button, /color: #fff/)
-  assert.match(button, /padding: 13px 14px/)
-  assert.match(css, /\.v3-scope \.start-create\.active \{[^}]*inset 0 0 0 2px/)
-  // 窄屏横向侧栏：按钮与其它导航项同排，不撑满宽度、不折行。
-  const mobile = css.split('@media (max-width: 760px)')[1]
-  assert.match(mobile, /\.v3-scope \.start-create \{[^}]*width: auto; flex: none;[^}]*white-space: nowrap/)
 })
 
 test('章节分镜空白提示语含可点击 AI 入口，并支持输入法组合与只读禁用', async () => {

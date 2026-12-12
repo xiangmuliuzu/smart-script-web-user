@@ -7,8 +7,7 @@
     </div>
     <section
       v-else
-      class="workbench"
-      :class="{ 'has-subdir': hasSubdir }"
+      class="workbench has-subdir"
       :aria-busy="saving || creatingChapter"
     >
       <div v-if="pendingMediaSync.length" class="media-sync-bar" role="status">
@@ -16,7 +15,6 @@
         <button class="btn sm" type="button" :disabled="retryingMedia" @click="retryMediaSync">{{ retryingMedia ? '正在重试…' : '重试写入' }}</button>
       </div>
       <StudioSubdir
-        v-if="hasSubdir"
         :chapters="chapters"
         :storyboards="storyboards"
         :view="assetsVisible ? 'assets' : activeView"
@@ -42,7 +40,7 @@
             <span class="studio-toolbar-title">{{ work?.title ? '《' + work.title + '》' : '' }}</span>
             <span class="studio-toolbar-actions">
               <button type="button" class="btn quiet sm" :disabled="!editable" @click="settingsVisible = true">作品设置</button>
-              <button type="button" class="btn quiet sm danger" :disabled="deleting" @click="confirmDeleteWork">{{ deleting ? '删除中…' : '删除作品' }}</button>
+              <button type="button" class="btn quiet sm danger" @click="confirmDeleteWork">删除作品</button>
             </span>
           </div>
           <header v-if="viewTabs.length" class="studio-head">
@@ -99,18 +97,13 @@
               </header>
 
               <WorkViews
-                :view="'outline'"
                 :blueprint="blueprint"
-                :plan-episodes="workMeta.planEpisodes"
-                :minutes="workMeta.minutesPerEpisode"
                 :regenerating="Boolean(regenerating)"
                 :can-edit="editable"
                 :ledger-outline="ledger.outline"
                 :work-title="work?.title || ''"
-                :saving="saving || outlineSaving"
-                @open-modal="openModal"
+                :saving="saving"
                 @regenerate="regenerate"
-                @images="applyGenImages"
                 @new-chapter="newChapter"
                 @save-outline="acceptOutlineDraft"
                 @request-save="saveNow"
@@ -302,16 +295,6 @@
         </div>
       </form>
     </PortalLayer>
-    <PortalLayer v-model="versionsVisible" title="版本历史" modal>
-      <LoadState :pending="versionLoading" :error="versionError" :retry="showVersions" :empty="!versionLoading && !versionError && !versions.length" />
-      <ul class="version-list">
-        <li v-for="version in versions" :key="version.versionId">
-          <time>{{ dateText(version.createTime) }}</time>
-          <b>{{ version.version || version.versionNo || '作品版本' }}</b>
-          <p>{{ version.versionDesc || version.description || '暂无版本说明' }}</p>
-        </li>
-      </ul>
-    </PortalLayer>
     <PortalLayer v-model="bulkTrialOpen" modal title="一键试读" class="bulk-trial-dialog">
       <div class="bulk-trial">
         <p class="muted">勾选需要开放试读的章节，确认后统一保存。只有审核通过的章节会出现在这里。</p>
@@ -342,7 +325,7 @@ import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { isAuthFailure } from '../../../auth.js'
 import { usePortal } from '../../../utils/portal.js'
-import { canEdit as canEditWork, dateText, quotaTip, MIN_POINTS_PER_EPISODE } from '../../../utils/creator.js'
+import { canEdit as canEditWork, quotaTip, MIN_POINTS_PER_EPISODE } from '../../../utils/creator.js'
 import { canSetChapterTrial } from '../../../utils/chapterReview.js'
 import { documentText } from '../../../utils/document.js'
 import {
@@ -409,7 +392,6 @@ const blueprintSessionId = ref(null)
 const chapterMetas = ref({})
 const organizingMeta = ref(false)
 const metaError = ref('')
-const latestReview = ref(null)
 
 const activeView = ref('outline')
 const chapterNo = ref(1)
@@ -427,7 +409,6 @@ const saving = ref(false)
 const saveStep = ref('')
 const lastSavedAt = ref('')
 const saveFailed = ref(false)
-const autoSaving = ref(false)
 const creatingChapter = ref(false)
 const generatingNo = ref(0)
 const generatingPreview = ref('')
@@ -435,14 +416,8 @@ const generatingPreview = ref('')
 const genJob = ref(null)
 let genTimer = null
 const submitting = ref(false)
-const shelfing = ref(false)
-const deleting = ref(false)
 const settingsVisible = ref(false)
 const deleteVisible = ref(false)
-const versionsVisible = ref(false)
-const versionLoading = ref(false)
-const versionError = ref('')
-const versions = ref([])
 const modalOpen = ref(false)
 const modalKind = ref('story')
 const modalKey = ref('')
@@ -459,7 +434,6 @@ const trialSaving = ref(null)
 const trialAllowed = computed(() => canSetChapterTrial(currentChapter.value, work.value?.status))
 // 大纲手改：书名走作品基础信息，故事主线/三幕/结尾悬念写回台账 outline 原文。
 // 编辑中的值先留在 outlineDraft，任何位置点保存时由统一 save() 落盘。
-const outlineSaving = ref(false)
 const outlineDraft = ref(null)
 function acceptOutlineDraft(draft) {
   outlineDraft.value = draft
@@ -595,7 +569,6 @@ async function saveBulkTrial() {
   ElMessage.success(`已更新 ${changes.length} 章试读（开启 ${opened} 章）`)
   bulkTrialOpen.value = false
 }
-const hasSubdir = computed(() => activeView.value === 'outline' || activeView.value === 'chapter')
 const isChapterView = computed(() => activeView.value === 'chapter')
 const viewTabs = computed(() => isChapterView.value ? VIEW_TABS : [])
 const metaTab = computed(() => isChapterView.value && ['assets', 'relations'].includes(tab.value))
@@ -699,7 +672,6 @@ async function load() {
     const detail = await api.value.getWork(workId, { includeChapterContent: false })
     work.value = detail?.work || null
     if (!work.value) throw new Error('作品不存在或已被删除')
-    latestReview.value = detail?.latestReview || null
     applyChapters(detail)
     const [ledgerResult, storyboardResult, blueprintResult] = await Promise.allSettled([
       api.value.getWorkLedger ? api.value.getWorkLedger(workId) : Promise.resolve(null),
@@ -938,7 +910,6 @@ async function resumeGen() {
 async function reloadWork() {
   const detail = await api.value.getWork(Number(route.params.id), { includeChapterContent: false })
   work.value = detail?.work || work.value
-  latestReview.value = detail?.latestReview || latestReview.value
   applyChapters(detail)
   if (!blueprintSeed.value) blueprintSeed.value = ledgerToBlueprint(ledger)
 }
@@ -1576,22 +1547,6 @@ async function submitWork() {
   finally { submitting.value = false }
 }
 
-async function toggleShelf() {
-  if (shelfing.value) return
-  const onShelf = work.value.shelfStatus === 'on_shelf'
-  try {
-    await ElMessageBox.confirm(onShelf ? '下架后读者将暂时无法在书城看到该作品，是否继续？' : '审核已通过。确认后作品才会展示在书城，是否继续？', onShelf ? '下架作品' : '上架到书城', { confirmButtonText: '确认', cancelButtonText: '取消', type: onShelf ? 'warning' : 'success' })
-  } catch { return }
-  shelfing.value = true
-  try {
-    const api_ = await import('../../../api/creator.js')
-    await api_.changeShelfStatus(work.value.workId, onShelf ? 'off_shelf' : 'on_shelf')
-    work.value.shelfStatus = onShelf ? 'off_shelf' : 'on_shelf'
-    ElMessage.success(onShelf ? '作品已下架' : '作品已上架到书城')
-  } catch (failure) { await handleError(failure) }
-  finally { shelfing.value = false }
-}
-
 // 复用组件时路由参数变化（/works/1/studio → /works/2/studio）必须重载数据：
 // 只 watch query 不会触发，旧作品的章节与资料会残留在新作品下。
 async function reloadForWork() {
@@ -1602,7 +1557,6 @@ async function reloadForWork() {
   chapterMetas.value = {}
   blueprintSeed.value = null
   blueprintSessionId.value = null
-  latestReview.value = null
   work.value = null
   dirty.summary = false
   dirty.text = false
@@ -1613,21 +1567,11 @@ async function reloadForWork() {
   await load()
 }
 
-async function showVersions() {
-  versionsVisible.value = true
-  versionLoading.value = true
-  versionError.value = ''
-  versions.value = []
-  try { versions.value = await api.value.listVersions(work.value.workId) }
-  catch (failure) { versionError.value = failure.message || '版本列表加载失败' }
-  finally { versionLoading.value = false }
-}
-
 function afterDeleted() { ElMessage.success('作品已删除'); router.replace('/works') }
 
 // 右上角「删除作品」：与设置页入口同一次二次确认，确认后打开验证码删除弹窗。
 function confirmDeleteWork() {
-  if (!work.value || deleting.value) return
+  if (!work.value) return
   ElMessageBox.confirm('删除作品后不可恢复，章节、分镜与成片会一并移除，确认删除？', '删除作品', { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' })
     .then(() => { deleteVisible.value = true })
     .catch(() => {})
@@ -1703,11 +1647,6 @@ onBeforeUnmount(() => {
 .gen-bar span { display: block; height: 100%; background: var(--accent, var(--indigo)); transition: width .3s ease; }
 .gen-note { margin: 8px 0 0; font-size: 12px; color: var(--ink-2); }
 .gen-note.bad { color: var(--cinnabar); }
-.version-list { list-style: none; margin: 0; padding: 0; }
-.version-list li { padding: 12px 0; border-bottom: 1px solid var(--rule); font-size: 13px; }
-.version-list time { color: var(--ink-3); font-size: 12px; }
-.version-list b { display: block; margin: 4px 0; font-family: var(--serif); }
-.version-list p { margin: 0; color: var(--ink-2); }
 /* 一键试读弹窗：批量勾选章节 */
 .bulk-trial .muted { margin: 0 0 14px; font-size: 13px; }
 .bulk-trial-all, .bulk-trial-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
