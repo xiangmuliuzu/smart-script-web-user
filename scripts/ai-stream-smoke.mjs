@@ -24,7 +24,8 @@ await server.listen()
 const browser = await playwright.chromium.launch({ headless: true })
 try {
   const context = await browser.newContext()
-  await mockCreatorApi(context)
+  const fixture = await mockCreatorApi(context)
+  fixture.user.realNameStatus = 'APPROVED'
   await context.route('**/content/ai/write/stream', route => route.continue())
   await context.addInitScript(() => localStorage.setItem('PcUser-Token', 'test-only'))
   const page = await context.newPage()

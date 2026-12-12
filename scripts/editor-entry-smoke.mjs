@@ -21,6 +21,7 @@ function studioUrl(workId, query) {
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const state = await mockCreatorApi(context)
+  state.user.realNameStatus = 'APPROVED'
   const editedAt = new Date().toISOString()
   for (const work of state.works) work.updateTime = editedAt
   await context.addInitScript(() => localStorage.setItem('PcUser-Token', 'browser-test-only'))
@@ -38,14 +39,15 @@ try {
   })
 
   await check('进入创作工作台：审核中作品也能打开大纲视图', async () => {
-    // work 2 审核中，编辑按钮禁用，但「进入创作工作台」仍可查看资料与大纲。
+    // 审核中允许进入工作台查看大纲，禁止修改作品。
     await page.goto(base + '/works/2')
-    const entry = page.getByRole('button', { name: '进入创作工作台', exact: true })
+    const entry = page.locator('.head-actions').getByRole('button', { name: '编辑', exact: true })
+    assert.equal(await page.getByRole('button', { name: '作品设置', exact: true }).isDisabled(), true)
     await entry.waitFor()
     assert.equal(await entry.isEnabled(), true)
     await entry.click()
     await page.waitForURL(studioUrl(2, { view: 'outline' }))
-    await page.getByRole('heading', { name: '《长夜将明》', exact: true }).waitFor()
+    await page.locator('.studio-toolbar-title').filter({ hasText: '《长夜将明》' }).waitFor()
   })
 
   await check('章节目录「编辑」跳到工作台对应章节的正文页', async () => {
@@ -65,7 +67,8 @@ try {
     assert.equal(chapterGets().length, 0)
     assert.ok(state.calls.slice(start).some(call => call.path === '/api/v1/users/me/works/3' && call.query.includeChapterContent === 'false'))
     await page.getByRole('button', { name: '保存概要', exact: true }).click()
-    await page.getByText('已保存本章', { exact: true }).waitFor()
+    await page.getByText('已保存全书', { exact: true }).waitFor()
+    assert.equal(state.chapters[3][0].summary, '分页验证概要。')
     assert.equal(state.chapters[3][0].content, '雨夜，列车驶入站台。')
     await page.getByRole('button', { name: /去写章节文本/ }).click()
     await page.locator('.ql-editor').getByText('雨夜，列车驶入站台。').waitFor()
@@ -84,6 +87,7 @@ try {
     const requests = () => state.calls.slice(start).filter(call => call.method === 'GET' && call.path.endsWith('/3/storyboards'))
     assert.deepEqual(requests().map(call => call.query), [{ includeContent: 'false' }])
     await page.getByRole('tab', { name: '章节分镜' }).click()
+    await page.getByRole('button', { name: '整体编辑', exact: true }).click()
     await page.locator('.storyboard-shell textarea').waitFor()
     assert.equal(await page.locator('.storyboard-shell textarea').inputValue(), '01 特写｜列车进站')
     assert.deepEqual(requests().map(call => call.query), [{ includeContent: 'false' }, { chapterId: '30' }])
@@ -177,7 +181,7 @@ try {
   await check('带 workId 的旧链接落到工作台大纲或分镜视图', async () => {
     await page.goto(base + '/works/create?workId=3')
     await page.waitForURL(studioUrl(3, { view: 'outline' }))
-    await page.getByRole('heading', { name: '《第三次告白》', exact: true }).waitFor()
+    await page.locator('.studio-toolbar-title').filter({ hasText: '《第三次告白》' }).waitFor()
     await page.goto(base + '/works/create?workId=3&mode=storyboard')
     await page.waitForURL(studioUrl(3, { view: 'chapter', tab: 'storyboard' }))
     await page.getByRole('tab', { name: '章节分镜' }).waitFor()
@@ -194,10 +198,13 @@ try {
 
   await check('工作台切换作品后重新加载新作品的章节', async () => {
     await page.goto(studioUrl(1, { view: 'chapter', chapter: '1', tab: 'text' }))
-    await page.getByRole('heading', { name: '《归途列车》', exact: true }).waitFor()
-    await page.getByLabel('切换作品').selectOption('3')
+    await page.locator('.studio-toolbar-title').filter({ hasText: '《归途列车》' }).waitFor()
+    await page.getByRole('button', { name: '返回作品详情' }).click()
+    await page.getByRole('button', { name: '返回上一页' }).click()
+    await page.locator('.workitem').filter({ hasText: '第三次告白' }).click()
+    await page.locator('.head-actions').getByRole('button', { name: '编辑', exact: true }).click()
     await page.waitForURL(studioUrl(3, { view: 'outline' }))
-    await page.getByRole('heading', { name: '《第三次告白》', exact: true }).waitFor()
+    await page.locator('.studio-toolbar-title').filter({ hasText: '《第三次告白》' }).waitFor()
     assert.equal(await page.getByText('《归途列车》', { exact: true }).count(), 0)
   })
 

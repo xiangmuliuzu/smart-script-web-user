@@ -56,6 +56,7 @@ function emit(type, payload) {
 export function connectRealtime() {
   if (isRealtimeConnected() || socket) return
   closedByApp = false
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null }
   try {
     socket = new WebSocket(endpoint())
   } catch (e) {
@@ -63,16 +64,19 @@ export function connectRealtime() {
     scheduleReconnect()
     return
   }
-  socket.onopen = () => {
+  const current = socket
+  current.onopen = () => {
+    if (socket !== current) return
     // 断线重连后的第一次 open 才需要补拉：页面首次挂载时各视图本来就会拉一次
     const needsCatchUp = connectedOnce
     connectedOnce = true
     attempt = 0
-    startHeartbeat()
+    startHeartbeat(current)
     emit('connected', {})
     if (needsCatchUp) emit('reconnect', {})
   }
-  socket.onmessage = event => {
+  current.onmessage = event => {
+    if (socket !== current) return
     let frame
     try { frame = JSON.parse(event.data) } catch { return }
     if (!frame || typeof frame.type !== 'string') return
@@ -80,20 +84,23 @@ export function connectRealtime() {
     if (frame.type === 'pong') return
     emit(frame.type, frame)
   }
-  socket.onclose = event => {
+  current.onclose = event => {
+    if (socket !== current) return
     cleanup()
     emit('disconnected', {})
     // 1008 = 服务端策略关闭（登录会话已失效），继续重连只会反复撞墙
     if (!closedByApp && event.code !== 1008) scheduleReconnect()
   }
-  socket.onerror = () => {
-    try { socket?.close() } catch { /* 交给 onclose 统一处理 */ }
+  current.onerror = () => {
+    if (socket !== current) return
+    try { current.close() } catch { reconnectAfterTimeout(current) }
   }
 }
 
 export function disconnectRealtime() {
   closedByApp = true
   connectedOnce = false
+  attempt = 0
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null }
   try { socket?.close() } catch { /* 已关闭 */ }
   cleanup()
@@ -116,16 +123,22 @@ function scheduleReconnect() {
   }, delay + Math.floor(Math.random() * 500))
 }
 
-function startHeartbeat() {
+function reconnectAfterTimeout(current) {
+  if (socket !== current) return
+  cleanup()
+  try { current.close() } catch { /* 失联时不等待关闭握手 */ }
+  emit('disconnected', {})
+  scheduleReconnect()
+}
+
+function startHeartbeat(current) {
   stopHeartbeat()
   heartbeatTimer = setInterval(() => {
-    if (!isRealtimeConnected()) return
-    try { socket.send(JSON.stringify({ type: 'ping' })) } catch { return }
-    clearPongTimeout()
-    pongTimer = setTimeout(() => {
-      // 长时间没有应答：链路已经不可用，主动断开走重连流程
-      try { socket?.close() } catch { /* 已关闭 */ }
-    }, PONG_TIMEOUT_MS)
+    // 上次心跳仍在等响应时不能重置超时，否则静默断网永远无法被发现。
+    if (socket !== current || !isRealtimeConnected() || pongTimer !== null) return
+    try { current.send(JSON.stringify({ type: 'ping' })) }
+    catch { reconnectAfterTimeout(current); return }
+    pongTimer = setTimeout(() => reconnectAfterTimeout(current), PONG_TIMEOUT_MS)
   }, HEARTBEAT_INTERVAL_MS)
 }
 

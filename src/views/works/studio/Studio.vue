@@ -41,7 +41,7 @@
             <button type="button" class="back-icon-btn studio-back" aria-label="返回作品详情" title="返回作品详情" @click="backToDetail"><el-icon aria-hidden="true"><Back /></el-icon></button>
             <span class="studio-toolbar-title">{{ work?.title ? '《' + work.title + '》' : '' }}</span>
             <span class="studio-toolbar-actions">
-              <button type="button" class="btn quiet sm" @click="settingsVisible = true">作品设置</button>
+              <button type="button" class="btn quiet sm" :disabled="!editable" @click="settingsVisible = true">作品设置</button>
               <button type="button" class="btn quiet sm danger" :disabled="deleting" @click="confirmDeleteWork">{{ deleting ? '删除中…' : '删除作品' }}</button>
             </span>
           </div>

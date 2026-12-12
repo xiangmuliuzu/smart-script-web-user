@@ -471,10 +471,12 @@ export const closeInquiry = id => data(`/api/v1/trade/inquiry/${encodeURICompone
 export const createTradeChat = inquiryId => data('/api/v1/trade/inquiry/chat/sessions?' + new URLSearchParams({ inquiryId }).toString(), { method: 'POST' })
 // 报价
 export const getLatestQuote = inquiryId => data('/api/v1/trade/quote/latest?' + new URLSearchParams({ inquiryId }).toString())
+// 报价历史（按询盘倒序）：会话议价栏展开逐轮追溯金额/方/状态，后端 list 已按 created_at desc 返回
+export const listQuotes = (inquiryId, pageNum = 1) => data('/api/v1/trade/quote/list?' + new URLSearchParams({ inquiryId: String(inquiryId), pageNum: String(pageNum), pageSize: '50' }).toString())
 export const createQuote = form => data('/api/v1/trade/quote', { method: 'POST', body: form })
 export const counterOffer = form => data('/api/v1/trade/quote/counter-offer', { method: 'POST', body: form })
 export const modifyQuote = (id, form) => data(`/api/v1/trade/quote/${encodeURIComponent(id)}`, { method: 'PUT', body: form })
-export const acceptQuote = id => data(`/api/v1/trade/quote/${encodeURIComponent(id)}/accept`, { method: 'PUT' })
+export const acceptQuote = (quoteId, expectedPriceFen) => data('/api/v1/trade/quote/' + encodeURIComponent(quoteId) + '/accept?' + new URLSearchParams({ expectedPriceFen: String(expectedPriceFen) }), { method: 'PUT' })
 // 订单
 export const listOrders = params => data('/api/v1/trade/order/list?' + new URLSearchParams(Object.fromEntries(Object.entries(params).filter(([, v]) => v != null && v !== ''))).toString())
 // 按询盘回查关联订单（会话页「查看订单」跳转用），无订单时返回 null

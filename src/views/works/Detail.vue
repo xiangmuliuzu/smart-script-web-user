@@ -144,7 +144,7 @@
           <h3>当前状态</h3>
           <dl class="summary side-summary"><div><dt>审核状态</dt><dd :class="workDisplayState.tone">{{ reviewApproved ? '已通过' : stateOf(work.status).label }}</dd></div><div><dt>书城状态</dt><dd :class="onShelf ? 'ok' : reviewApproved ? 'wait' : 'off'">{{ onShelf ? '已上架' : reviewApproved ? '待手动上架' : '未上架' }}</dd></div><div><dt>审核通过章节</dt><dd>{{ chapters.filter(trialAllowed).length }} <small>/ {{ work.episodeCount ?? chapters.length }}</small></dd></div><div><dt>章节总数</dt><dd>{{ chapters.length }}</dd></div></dl>
           <div v-if="reviewApproved" class="shelf-action"><button class="btn shelf-primary" :disabled="shelfing" @click="toggleShelf">{{ shelfing ? '处理中…' : onShelf ? '下架作品' : '上架到书城' }}</button><p>{{ pricingBlock || (onShelf ? '作品当前已在书城展示。' : '审核已通过，点击后才会展示在书城。') }}</p></div>
-          <div class="row section-actions"><button class="btn" :disabled="!editable || !chapters.length || submitting" @click="submit">{{ submitting ? '提交中…' : reviewApproved ? '重新提交审核' : '提交审核' }}</button><button class="btn quiet" :disabled="submitting" @click="settingsVisible = true">作品设置</button><button class="btn quiet" @click="showVersions">查看版本历史</button></div>
+          <div class="row section-actions"><button class="btn" :disabled="!editable || !chapters.length || submitting" @click="submit">{{ submitting ? '提交中…' : reviewApproved ? '重新提交审核' : '提交审核' }}</button><button class="btn quiet" :disabled="!editable || submitting" @click="settingsVisible = true">作品设置</button><button class="btn quiet" @click="showVersions">查看版本历史</button></div>
           <p class="cost">审核通过不会自动上架；已上架作品改动后需要重新提交审核。</p>
         </section>
 

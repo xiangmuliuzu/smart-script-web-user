@@ -158,11 +158,15 @@ export async function mockCreatorApi(context, apiPrefix = '/dev-api') {
     } else if (path.endsWith('/messages/unread-count')) result.data = { total: messages.filter(message => !message.read).length }
     else if (path.endsWith('/messages/read-all')) messages.forEach(message => { message.read = true })
     else if (path === '/api/v1/messages') result.data = { list: messages }
-    else if (path.endsWith('/chat/sessions')) result.data = { sessionId: 91 }
+    else if (path.endsWith('/chat/sessions')) result.data = method === 'POST'
+      ? { sessionId: 91 }
+      : url.searchParams.get('sessionType') === 'ADMIN' ? [{ sessionId: 91, sessionType: 'ADMIN', status: 1 }] : []
+    else if (path.endsWith('/chat/unread-count')) result.data = { chatUnread: 0 }
+    else if (path.endsWith('/chat/sessions/91/read')) result.data = {}
     else if (path.endsWith('/chat/sessions/91/messages')) { if (method === 'POST') { const message = { messageId: chat.length + 1, content: body.content, senderType: 'USER', createdAt: '2026-10-14 09:00' }; chat.push(message); result.data = message } else result.data = chat }
-    else if (path.endsWith('/real-name')) result.data = { status: 'NOT_SUBMITTED' }
+    else if (path.endsWith('/real-name')) result.data = { status: user.realNameStatus || 'NOT_SUBMITTED' }
     else if (path.endsWith('/profile')) { if (method === 'PUT') Object.assign(profile, body); result.data = profile }
-    else if (path === '/api/v1/feedback') { if (method === 'POST') feedback.push({ ...body, feedbackId: feedback.length + 1, status: 'PENDING' }); result.data = feedback }
+    else if (path === '/api/v1/feedback') { if (method === 'POST') feedback.push({ ...body, feedbackId: feedback.length + 1, status: 'PENDING' }); result.data = { list: feedback, total: feedback.length } }
     else if (path === '/api/v1/trade/finance/income/overview') result.data = { totalIncome: 64000, pendingSettleAmount: 48000, availableAmount: 64000, withdrawnAmount: 0, frozenAmount: 0, pendingSettleCount: 1 }
     else if (path.startsWith('/api/v1/trade/finance/income/stats')) result.data = { period: 'month', periodStart: '2026-10-01', periodEnd: '2026-10-27', incomeAmount: 64000, withdrawAmount: 0 }
     else if (path.match(/^\/api\/v1\/trade\/finance\/income\/detail\/\d+$/)) result.data = { billId: 21, billNo: 'BILL21', billType: 'income', incomeSource: '订单收入', amount: 4800000, balanceAfter: 6400000, remark: '结算入账', createdAt: '2026-10-12 10:00:00', orderNo: 'SO20261012001', workTitle: '归途列车', totalAmount: 6000000, platformFee: 1200000, splitRate: 0.2, sellerAmount: 4800000 }
