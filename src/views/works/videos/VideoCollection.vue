@@ -46,8 +46,8 @@
               <article v-for="video in visibleVideos" :key="video.videoId" class="video-card">
                 <button type="button" class="video-open" @click="openVideo(video)">
                   <span class="video-thumb" :class="{ empty: !video.videoUrl && !video.coverUrl }">
-                    <video v-if="video.videoUrl" :src="mediaUrl(video.videoUrl)" preload="metadata" muted playsinline aria-hidden="true"></video>
-                    <img v-else-if="video.coverUrl" :src="avatarUrl(video.coverUrl)" alt="" />
+                    <img v-if="video.coverUrl" :src="avatarUrl(video.coverUrl)" alt="" loading="lazy" decoding="async" />
+                    <video v-else-if="video.videoUrl" :src="mediaUrl(video.videoUrl)" preload="none" muted playsinline aria-hidden="true"></video>
                     <span v-else class="thumb-glyph" aria-hidden="true">{{ video.title?.slice(0, 1) }}</span>
                   </span>
                   <span class="video-copy">
@@ -225,7 +225,27 @@ async function removeVideo(video) {
   } catch (failure) { await handleError(failure) }
   finally { deletingId.value = null }
 }
-function toggle(key) { collapsed.value[key] = !collapsed.value[key] }
+const loadedSections = reactive({ characters: false, storyboards: false, props: false, records: false })
+function ensureSectionLoaded(key) {
+  const workId = route.params.workId
+  if (!workId) return
+  if (key === 'storyboards' && !loadedSections.storyboards) {
+    loadedSections.storyboards = true
+    api.value.listWorkStoryboards(workId).then(rows => {
+      storyboards.value = Array.isArray(rows) ? rows : rows?.list || rows?.rows || []
+    }).catch(() => { storyboards.value = [] })
+  } else if (key === 'props' && !loadedSections.props) {
+    loadedSections.props = true
+    api.value.getWorkLedger(workId).then(res => { ledger.value = res || {} }).catch(() => { ledger.value = {} })
+  } else if (key === 'records' && !loadedSections.records) {
+    loadedSections.records = true
+    api.value.listVideoRecords(workId).then(rows => { records.value = rows || [] }).catch(() => { records.value = [] })
+  }
+}
+function toggle(key) {
+  collapsed.value[key] = !collapsed.value[key]
+  if (!collapsed.value[key]) ensureSectionLoaded(key)
+}
 const coverFailed = ref(false)
 const cover = computed(() => (coverFailed.value ? '' : avatarUrl(work.value?.cover)))
 const propGroups = computed(() => [
@@ -249,22 +269,14 @@ function openWork() { if (work.value?.workId) router.push({ path: '/works/' + wo
 function openVideo(video) { router.push('/works/videos/' + video.videoId) }
 async function loadAssets(workId) {
   assetsPending.value = true
-  const [characterResult, storyboardResult, ledgerResult, recordResult] = await Promise.allSettled([
-    api.value.listWorkCharacters(workId),
-    api.value.listWorkStoryboards(workId),
-    api.value.getWorkLedger(workId),
-    api.value.listVideoRecords(workId)
-  ])
-  characters.value = characterResult.status === 'fulfilled' ? characterResult.value || [] : []
-  if (storyboardResult.status === 'fulfilled') {
-    const rows = storyboardResult.value
-    storyboards.value = Array.isArray(rows) ? rows : rows?.list || rows?.rows || []
-  } else {
-    storyboards.value = []
+  loadedSections.characters = true
+  try {
+    characters.value = (await api.value.listWorkCharacters(workId)) || []
+  } catch {
+    characters.value = []
+  } finally {
+    assetsPending.value = false
   }
-  ledger.value = ledgerResult.status === 'fulfilled' ? ledgerResult.value || {} : {}
-  records.value = recordResult.status === 'fulfilled' ? recordResult.value || [] : []
-  assetsPending.value = false
 }
 async function load() {
   pending.value = true; error.value = ''

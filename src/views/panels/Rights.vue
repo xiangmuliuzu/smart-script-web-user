@@ -14,12 +14,14 @@
         <PortalTabs v-model="tab" :items="tabs" label="版权与收益分类" />
       </div>
       <div class="panel-content">
-        <ApplyPanel v-if="tab === 'apply'" ref="applyPanelRef" :works-for-covers="works" @open-cert="openCert" />
-        <AssetsPanel v-else-if="tab === 'assets'" :works-for-covers="works" />
-        <CertPanel v-else-if="tab === 'certs'" ref="certPanelRef" :works-for-covers="works" />
-        <DeliveryPanel v-else-if="tab === 'delivery'" ref="deliveryPanelRef" :works-for-covers="works" />
-        <SettlePanel v-else-if="tab === 'settle' || tab === 'bills'" :view="tab" />
-        <WithdrawPanel v-else-if="tab === 'withdraw'" />
+        <KeepAlive :max="6">
+          <ApplyPanel v-if="tab === 'apply'" ref="applyPanelRef" :works-for-covers="works" @open-cert="openCert" />
+          <AssetsPanel v-else-if="tab === 'assets'" :works-for-covers="works" />
+          <CertPanel v-else-if="tab === 'certs'" ref="certPanelRef" :works-for-covers="works" />
+          <DeliveryPanel v-else-if="tab === 'delivery'" ref="deliveryPanelRef" :works-for-covers="works" />
+          <SettlePanel v-else-if="tab === 'settle' || tab === 'bills'" :view="tab" />
+          <WithdrawPanel v-else-if="tab === 'withdraw'" />
+        </KeepAlive>
       </div>
     </div>
     <!-- 抽屉模式：首页等入口沿用原有「版权与收益」抽屉 -->
@@ -29,26 +31,28 @@
         <div ref="toolbar" class="rights-toolbar"></div>
       </div>
       <div class="panel-content">
-        <ApplyPanel v-if="tab === 'apply'" ref="applyPanelRef" :works-for-covers="works" @open-cert="openCert" />
-        <AssetsPanel v-else-if="tab === 'assets'" :works-for-covers="works" />
-        <CertPanel v-else-if="tab === 'certs'" ref="certPanelRef" :works-for-covers="works" />
-        <DeliveryPanel v-else-if="tab === 'delivery'" ref="deliveryPanelRef" :works-for-covers="works" />
-        <SettlePanel v-else-if="tab === 'settle' || tab === 'bills'" :view="tab" />
-        <WithdrawPanel v-else-if="tab === 'withdraw'" />
+        <KeepAlive :max="6">
+          <ApplyPanel v-if="tab === 'apply'" ref="applyPanelRef" :works-for-covers="works" @open-cert="openCert" />
+          <AssetsPanel v-else-if="tab === 'assets'" :works-for-covers="works" />
+          <CertPanel v-else-if="tab === 'certs'" ref="certPanelRef" :works-for-covers="works" />
+          <DeliveryPanel v-else-if="tab === 'delivery'" ref="deliveryPanelRef" :works-for-covers="works" />
+          <SettlePanel v-else-if="tab === 'settle' || tab === 'bills'" :view="tab" />
+          <WithdrawPanel v-else-if="tab === 'withdraw'" />
+        </KeepAlive>
       </div>
     </template>
   </PortalLayer>
 </template>
 <script setup>
-import { computed, nextTick, provide, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, provide, ref, watch } from 'vue'
 import PortalLayer from '../../components/PortalLayer.vue'
 import PortalTabs from '../../components/PortalTabs.vue'
-import ApplyPanel from './copyright/ApplyPanel.vue'
-import AssetsPanel from './copyright/AssetsPanel.vue'
-import CertPanel from './copyright/CertPanel.vue'
-import DeliveryPanel from './copyright/DeliveryPanel.vue'
-import SettlePanel from './finance/SettlePanel.vue'
-import WithdrawPanel from './finance/WithdrawPanel.vue'
+const ApplyPanel = defineAsyncComponent(() => import('./copyright/ApplyPanel.vue'))
+const AssetsPanel = defineAsyncComponent(() => import('./copyright/AssetsPanel.vue'))
+const CertPanel = defineAsyncComponent(() => import('./copyright/CertPanel.vue'))
+const DeliveryPanel = defineAsyncComponent(() => import('./copyright/DeliveryPanel.vue'))
+const SettlePanel = defineAsyncComponent(() => import('./finance/SettlePanel.vue'))
+const WithdrawPanel = defineAsyncComponent(() => import('./finance/WithdrawPanel.vue'))
 
 const props = defineProps({
   modelValue: Boolean,

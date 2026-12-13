@@ -612,7 +612,7 @@ async function loadChapters() {
   if (!workId.value) return
   chaptersPending.value = true; chaptersError.value = ''
   try {
-    const detail = await api.value.getWork(workId.value)
+    const detail = await api.value.getWork(workId.value, { includeChapterContent: false })
     chapters.value = Array.isArray(detail?.chapters) ? detail.chapters.filter(chapter => chapter.chapterId) : []
   } catch (failure) {
     chapters.value = []
@@ -702,11 +702,14 @@ async function resumeFromQuery() {
   if (mode.value === 'ai') createMode.value = 'storyboard'
   step.value = 2
   if (!selectedWork.value) {
-    try { selectedWork.value = (await api.value.getWork(queryWorkId))?.work || null } catch { /* 无权限时由分镜加载给出提示 */ }
+    try { selectedWork.value = (await api.value.getWork(queryWorkId, { includeChapterContent: false }))?.work || null } catch { /* 无权限时由分镜加载给出提示 */ }
   }
   await (mode.value === 'ai' ? loadStoryboards() : loadChapters())
 }
-onMounted(async () => { loadStyleTemplates(); await load(); loadModels(); await resumeFromQuery() })
+onMounted(async () => {
+  await Promise.allSettled([loadStyleTemplates(), load(), loadModels()])
+  await resumeFromQuery()
+})
 </script>
 
 <style scoped>

@@ -64,11 +64,12 @@
   </div>
 </template>
 <script setup>
-import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, ArrowLeft, ArrowRight, Bell, ChatDotRound, Tickets } from '@element-plus/icons-vue'
 import { getInfo, getToken, isAuthFailure, logout } from '../auth.js'
+import * as creatorApi from '../api/creator.js'
 import { portalKey } from '../utils/portal.js'
 import { createOrderFirstPage } from '../utils/orderFirstPage.js'
 import { useWorkPageSize } from '../utils/workPageSize.js'
@@ -76,14 +77,14 @@ import { avatarUrl } from '../utils/avatarUrl.js'
 import { friendlyErrorMessage } from '../utils/friendly-error.js'
 import { connectRealtime, disconnectRealtime, isRealtimeConnected, onRealtime } from '../utils/realtime-socket.js'
 import LoadState from '../components/LoadState.vue'
-import MessagesPanel from '../views/panels/Messages.vue'
-import PlatformChatPanel from '../views/panels/PlatformChat.vue'
-import AccountPanel from '../views/panels/Account.vue'
-import RechargePanel from '../views/panels/Recharge.vue'
-import AiProgressBall from '../components/AiProgressBall.vue'
+const MessagesPanel = defineAsyncComponent(() => import('../views/panels/Messages.vue'))
+const PlatformChatPanel = defineAsyncComponent(() => import('../views/panels/PlatformChat.vue'))
+const AccountPanel = defineAsyncComponent(() => import('../views/panels/Account.vue'))
+const RechargePanel = defineAsyncComponent(() => import('../views/panels/Recharge.vue'))
+const AiProgressBall = defineAsyncComponent(() => import('../components/AiProgressBall.vue'))
 const router = useRouter()
 const route = useRoute()
-const api = shallowRef(null)
+const api = shallowRef(creatorApi)
 const user = ref(null)
 const pending = ref(true)
 const orderFirstPage = createOrderFirstPage(params => api.value.listOrders(params), getToken)
@@ -123,8 +124,19 @@ const activeModule = computed(() => {
 const canWarmOrders = computed(() => !pending.value && user.value && showRail.value && activeModule.value !== 'orders')
 watch([canWarmOrders, orderPageSize], ([ready, size], _, onCleanup) => {
   if (!ready) return
-  const timer = setTimeout(() => orderFirstPage.warm({ role: 'seller', pageNum: 1, pageSize: size }), 350)
-  onCleanup(() => clearTimeout(timer))
+  let idleId = null
+  const timer = setTimeout(() => {
+    const run = () => orderFirstPage.warm({ role: 'seller', pageNum: 1, pageSize: size })
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+      idleId = window.requestIdleCallback(run, { timeout: 2500 })
+    } else run()
+  }, 1500)
+  onCleanup(() => {
+    clearTimeout(timer)
+    if (idleId != null && typeof window !== 'undefined' && typeof window.cancelIdleCallback === 'function') {
+      window.cancelIdleCallback(idleId)
+    }
+  })
 })
 const railGroups = [
   { label: '创作', items: [
@@ -225,14 +237,19 @@ async function handleError(failure) {
   if (isAuthFailure(failure)) { await router.replace({ path: '/login', query: { redirect: route.fullPath } }); return }
   ElMessage.error(friendlyErrorMessage({ status: failure?.status, code: failure?.code, message: failure?.message }))
 }
+let unreadInFlight = null
 async function refreshUnread() {
   if (!api.value) return
-  const [messages, support, trade] = await Promise.allSettled([api.value.unreadCount(), api.value.chatUnreadCount(), api.value.chatUnreadCount('TRADE')])
-  if (messages.status === 'fulfilled') unread.value = Number(messages.value) || 0
-  if (support.status === 'fulfilled') chatUnread.value = Number(support.value) || 0
-  if (trade.status === 'fulfilled') tradeUnread.value = Number(trade.value) || 0
-  const authFailure = [messages, support, trade].find(result => result.status === 'rejected' && isAuthFailure(result.reason))
-  if (authFailure) await handleError(authFailure.reason)
+  if (unreadInFlight) return unreadInFlight
+  unreadInFlight = (async () => {
+    const [messages, support, trade] = await Promise.allSettled([api.value.unreadCount(), api.value.chatUnreadCount(), api.value.chatUnreadCount('TRADE')])
+    if (messages.status === 'fulfilled') unread.value = Number(messages.value) || 0
+    if (support.status === 'fulfilled') chatUnread.value = Number(support.value) || 0
+    if (trade.status === 'fulfilled') tradeUnread.value = Number(trade.value) || 0
+    const authFailure = [messages, support, trade].find(result => result.status === 'rejected' && isAuthFailure(result.reason))
+    if (authFailure) await handleError(authFailure.reason)
+  })().finally(() => { unreadInFlight = null })
+  return unreadInFlight
 }
 // 顶栏积分：充值成功或任意 AI 生成结束都会广播 points-changed，立即重拉余额。
 async function loadBalance() {
@@ -244,9 +261,9 @@ async function load() {
   orderFirstPage.clear()
   pending.value = true; error.value = ''; user.value = null
   try {
-    const info = await getInfo(); user.value = info.user; api.value = await import('../api/creator.js')
+    const info = await getInfo(); user.value = info.user
     pending.value = false
-    await Promise.allSettled([refreshUnread(), refreshRealName(), loadBalance()])
+    Promise.allSettled([refreshUnread(), refreshRealName(), loadBalance()])
   } catch (failure) { if (isAuthFailure(failure)) await handleError(failure); else error.value = failure.message || '暂时无法确认登录状态' }
   finally { pending.value = false }
 }
@@ -259,7 +276,7 @@ async function accountCommand(command) {
   catch { ElMessage.warning('服务端退出未成功，已清理本地登录状态') }
   finally { user.value = null; panelVisible.value = false; await router.replace('/login'); leaving.value = false }
 }
-provide(portalKey, { api, user, canCreate, openPanel, openDemandChat, openTradeSession, openDeliveryByOrder, openRightsLanding, goWork, goWorks, goWorksModule, goDemandDetail, handleError, refreshUnread, unread, tradeUnread, orderFirstPage })
+provide(portalKey, { api, user, balance, loadBalance, canCreate, openPanel, openDemandChat, openTradeSession, openDeliveryByOrder, openRightsLanding, goWork, goWorks, goWorksModule, goDemandDetail, handleError, refreshUnread, unread, tradeUnread, orderFirstPage })
 async function refreshRealName() { try { realNameStatus.value = (await api.value.getRealName())?.status || '' } catch (failure) { if (isAuthFailure(failure)) await handleError(failure) } }
 onMounted(load)
 
@@ -290,8 +307,13 @@ function applyUnreadCadence() {
   const wanted = isRealtimeConnected() ? 60000 : 5000
   if (unreadTimer && unreadInterval === wanted) return
   clearInterval(unreadTimer)
-  unreadTimer = setInterval(refreshUnread, wanted)
+  unreadTimer = setInterval(() => {
+    if (document.visibilityState === 'visible') refreshUnread()
+  }, wanted)
   unreadInterval = wanted
+}
+function onVisibilityChange() {
+  if (document.visibilityState === 'visible' && user.value) refreshUnread()
 }
 onMounted(() => {
   connectRealtime()
@@ -299,6 +321,7 @@ onMounted(() => {
   window.addEventListener('recharge-success', loadBalance)
   window.addEventListener('points-changed', loadBalance)
   window.addEventListener('points-insufficient', onPointsInsufficient)
+  document.addEventListener('visibilitychange', onVisibilityChange)
   realtimeOff = [
     onRealtime('connected', applyUnreadCadence),
     onRealtime('disconnected', applyUnreadCadence),
@@ -311,6 +334,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('recharge-success', loadBalance)
   window.removeEventListener('points-changed', loadBalance)
   window.removeEventListener('points-insufficient', onPointsInsufficient)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
   realtimeOff.forEach(off => off())
   realtimeOff = []
   clearInterval(unreadTimer)

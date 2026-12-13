@@ -403,7 +403,9 @@ function copyrightPollInterval() {
 
 function restartCopyrightPoll() {
   clearInterval(statusPoll)
-  statusPoll = setInterval(syncCopyrightState, copyrightPollInterval())
+  statusPoll = setInterval(() => {
+    if (document.visibilityState === 'visible') syncCopyrightState()
+  }, copyrightPollInterval())
 }
 
 function isCopyrightNotification(frame) {

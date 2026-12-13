@@ -93,19 +93,21 @@ const ballLabel = computed(() => {
   return `AI 创作进度 ${percent.value}%，点击查看`
 })
 
-function schedule(delay = visible.value ? 4000 : 10000) {
+function schedule(delay = running.value ? 4000 : 15000) {
   if (unmounted) return
   if (timer) clearTimeout(timer)
-  timer = setTimeout(fetchJob, delay)
+  // 无活跃任务时不再空转定时轮询，依赖 gen-jobs-changed 事件或页面重新可见时唤醒。
+  if (!visible.value) { timer = null; return }
+  timer = setTimeout(() => {
+    if (document.visibilityState === 'visible') fetchJob()
+    else schedule(delay)
+  }, delay)
 }
 
 async function fetchJob() {
   if (unmounted || fetching) return
   const client = api.value
-  if (!client?.getActiveGenJob) {
-    schedule(10000)
-    return
-  }
+  if (!client?.getActiveGenJob) return
   fetching = true
   try {
     const latest = await client.getActiveGenJob()
@@ -176,9 +178,14 @@ function onJobsChanged() {
   refreshNow()
 }
 
+function onVisibilityChange() {
+  if (document.visibilityState === 'visible' && visible.value) refreshNow()
+}
+
 onMounted(() => {
   fetchJob()
   window.addEventListener('gen-jobs-changed', onJobsChanged)
+  document.addEventListener('visibilitychange', onVisibilityChange)
 })
 
 onBeforeUnmount(() => {
@@ -186,6 +193,7 @@ onBeforeUnmount(() => {
   if (timer) clearTimeout(timer)
   timer = null
   window.removeEventListener('gen-jobs-changed', onJobsChanged)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 </script>
 

@@ -9,14 +9,16 @@ const MEDIA_ROOT = '/profile/'
  * 因此本机 dev 服务读不到别人（或服务器）上传的图。本插件只影响 dev server：
  * 本机有原件就照常交给本地后端，本机没有就从远端取，远端也没有就保持原有 404 行为。
  */
-export function remoteMediaFallback({ apiPrefix = '', remoteBase = '', localDir = '' } = {}) {
+export function remoteMediaFallback({ apiPrefix = '', apiTarget = '', remoteBase = '', localDir = '' } = {}) {
   const upstreamBase = (remoteBase || '').replace(/\/+$/, '')
+  const normalizedTarget = (apiTarget || '').replace(/\/+$/, '')
   const rootDir = localDir ? path.resolve(localDir) : ''
   return {
     name: 'remote-media-fallback',
     apply: 'serve',
     configureServer(server) {
-      if (!upstreamBase || !rootDir) return
+      // 当业务代理目标与远端媒体源同址时直接走 Vite proxy，避免双重回源与丢失上游缓存协商
+      if (!upstreamBase || !rootDir || (normalizedTarget && upstreamBase === normalizedTarget)) return
       server.middlewares.use((req, res, next) => {
         if (req.method !== 'GET') return next()
         const mediaPath = toMediaPath(req.url || '', apiPrefix)
@@ -54,13 +56,32 @@ function encodeMediaPath(mediaPath) {
 
 async function fetchFromUpstream(upstreamBase, mediaPath, req, res, next) {
   try {
-    const upstream = await fetch(upstreamBase + encodeMediaPath(mediaPath), { redirect: 'follow' })
+    const forwardHeaders = {}
+    if (req.headers['if-none-match']) forwardHeaders['if-none-match'] = req.headers['if-none-match']
+    if (req.headers['if-modified-since']) forwardHeaders['if-modified-since'] = req.headers['if-modified-since']
+    const upstream = await fetch(upstreamBase + encodeMediaPath(mediaPath), {
+      redirect: 'follow',
+      headers: forwardHeaders,
+      signal: AbortSignal.timeout(4000)
+    })
+    if (upstream.status === 304) {
+      res.setHeader('cache-control', upstream.headers.get('cache-control') || 'public, max-age=3600')
+      const etag = upstream.headers.get('etag')
+      if (etag) res.setHeader('etag', etag)
+      res.writeHead(304)
+      res.end()
+      return
+    }
     if (!upstream.ok) {
       upstream.body?.cancel()
       return next()
     }
     res.setHeader('content-type', upstream.headers.get('content-type') || 'application/octet-stream')
-    res.setHeader('cache-control', 'no-store')
+    res.setHeader('cache-control', upstream.headers.get('cache-control') || 'public, max-age=3600')
+    const etag = upstream.headers.get('etag')
+    const lastModified = upstream.headers.get('last-modified')
+    if (etag) res.setHeader('etag', etag)
+    if (lastModified) res.setHeader('last-modified', lastModified)
     res.writeHead(upstream.status)
     Readable.fromWeb(upstream.body).pipe(res)
   } catch {

@@ -72,7 +72,7 @@ function applyOutlineSource() {
   }).join(NL)
   outlineForm.endingHanger = fromLedger?.endingHanger || outline.endingHanger || ''
 }
-watch(() => [props.ledgerOutline, props.workTitle, props.blueprint], applyOutlineSource, { immediate: true, deep: true })
+watch(() => [props.ledgerOutline, props.workTitle, props.blueprint?.outline, props.blueprint?.storyCore?.logline], applyOutlineSource, { immediate: true })
 // 表单任何改动都上报草稿，避免用户在别处点保存时丢掉大纲。
 watch(outlineForm, () => emit('save-outline', outlinePayload()), { deep: true })
 function outlinePayload() {

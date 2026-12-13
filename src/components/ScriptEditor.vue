@@ -81,12 +81,14 @@ const props = defineProps({
   aiPromptClickable: Boolean
 })
 const emit = defineEmits(['update:modelValue', 'update:title', 'ai-prompt-click'])
-const plainText = computed(() => documentText(props.modelValue))
+const rawText = ref(documentText(props.modelValue))
+const plainText = computed(() => rawText.value)
 const liveWords = computed(() => plainText.value.replace(/\s/g, '').length)
 // 场次头：正文里第一条「1-1 …」或「第 X 集/场/幕」作为稿纸顶部的场次高亮标签。
+const SCENE_HEADING_RE = /^[ \t]*((?:\d+\s*[-－—]\s*\d+|第\s*\d+\s*[集场幕])[^\r\n]*)/m
 const sceneHeading = computed(() => {
-  const line = plainText.value.split(/\r?\n/).map(text => text.trim()).find(text => /^\d+\s*[-－—]\s*\d+/.test(text) || /^第\s*\d+\s*[集场幕]/.test(text))
-  return line ? line.slice(0, 40) : ''
+  const match = SCENE_HEADING_RE.exec(plainText.value)
+  return match ? match[1].trim().slice(0, 40) : ''
 })
 const editor = ref(null)
 const toolbar = ref(null)
@@ -134,8 +136,11 @@ function positionPickers() {
   })
 }
 function change() {
-  lastEmitted = quill.getText().trim() ? documentPrefix + quill.getSemanticHTML() + '</div>' : ''
-  blank.value = !quill.getText().trim()
+  const text = quill.getText()
+  const hasContent = Boolean(text.trim())
+  rawText.value = hasContent ? text.trimEnd() : ''
+  blank.value = !hasContent
+  lastEmitted = hasContent ? documentPrefix + quill.getSemanticHTML() + '</div>' : ''
   emit('update:modelValue', lastEmitted)
 }
 function onCompositionStart() { composing.value = true }
@@ -167,7 +172,7 @@ onMounted(() => {
   // 可点击提示模式下不挂 Quill 原生 placeholder，避免两套提示语叠在一起。
   quill = new Quill(editor.value, { theme: 'snow', placeholder: props.aiPromptClickable ? '' : '在这里写下第一幕。也可以导入剧本，或让 AI 帮你展开灵感。', formats: ['font', 'size', 'bold', 'italic', 'underline', 'strike', 'color', 'background', 'header', 'align', 'list', 'indent', 'blockquote', 'lineheight'], modules: { toolbar: toolbar.value, history: { delay: 700, maxStack: 100, userOnly: true } } })
   quill.root.setAttribute('role', 'textbox'); quill.root.setAttribute('aria-label', props.label); quill.root.setAttribute('aria-multiline', 'true')
-  load(props.modelValue); quill.history.clear(); blank.value = !quill.getText().trim(); quill.on('text-change', change); setDisabled(props.disabled || props.readOnly)
+  load(props.modelValue); quill.history.clear(); const initialText = quill.getText(); rawText.value = initialText.trim() ? initialText.trimEnd() : ''; blank.value = !initialText.trim(); quill.on('text-change', change); setDisabled(props.disabled || props.readOnly)
   quill.root.addEventListener('compositionstart', onCompositionStart)
   quill.root.addEventListener('compositionend', onCompositionEnd)
   // Quill 的字体选择器使用可见标签；赋予键盘焦点和可访问名称。
@@ -180,7 +185,9 @@ onMounted(() => {
 watch(() => props.modelValue, value => {
   if (!quill || value === lastEmitted) return
   load(value, 'api')
-  blank.value = !quill.getText().trim()
+  const text = quill.getText()
+  rawText.value = text.trim() ? text.trimEnd() : ''
+  blank.value = !text.trim()
 })
 watch(() => [props.disabled, props.readOnly], ([disabled, readOnly]) => { if (quill) { setDisabled(disabled || readOnly); if (!readOnly) updateScroll() } })
 onBeforeUnmount(() => {

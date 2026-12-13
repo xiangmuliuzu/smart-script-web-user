@@ -136,12 +136,14 @@ const modelOptions = computed(() => (modelChannels.value || []).flatMap(channel 
 ))
 const skillNameOf = computed(() => skillOptions.value.find(skill => String(skill.id) === String(skillId.value))?.skillName || '')
 async function loadAiOptions() {
+  const tasks = []
   if (!skills.value.length && api.value?.listAiSkills) {
-    try { skills.value = await api.value.listAiSkills() } catch { skills.value = [] }
+    tasks.push(api.value.listAiSkills().then(rows => { skills.value = rows }).catch(() => { skills.value = [] }))
   }
   if (!modelChannels.value.length && api.value?.listAiModels) {
-    try { modelChannels.value = await api.value.listAiModels() } catch { modelChannels.value = [] }
+    tasks.push(api.value.listAiModels().then(rows => { modelChannels.value = rows }).catch(() => { modelChannels.value = [] }))
   }
+  if (tasks.length) await Promise.all(tasks)
 }
 // 分镜风格模板由管理端维护，这里只选用；请求时把模板原文随请求下发，避免生成过程中模板被改导致前后不一致。
 const styles = ref([])
@@ -192,6 +194,7 @@ watch(() => props.modelValue, open => {
   if (props.mode === 'storyboard') loadStyles()
 })
 onMounted(() => {
+  if (!props.modelValue) return
   loadAiOptions()
   if (props.mode === 'storyboard') loadStyles()
 })

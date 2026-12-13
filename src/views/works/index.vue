@@ -37,7 +37,7 @@
           <div v-for="work in pageWorks" :key="work.workId" class="workitem-cell">
             <button class="workitem" :data-reviewing="work.status === 'reviewing'" @click="openWorkCard(work)">
               <span class="work-cover" :class="{ 'script-cover': !hasCover(work) }">
-                <img v-if="hasCover(work)" :src="avatarUrl(work.cover)" alt="" @error="failedCovers[work.workId] = work.cover" />
+                <img v-if="hasCover(work)" :src="avatarUrl(work.cover)" alt="" loading="lazy" decoding="async" @error="failedCovers[work.workId] = work.cover" />
                 <template v-else><span class="script-slip">{{ work.title }}</span><span class="bg-glyph" aria-hidden="true">{{ work.title?.slice(0, 1) }}</span></template>
                 <span v-if="work.status === 'generating'" class="cover-spinner" role="img" aria-label="生成中"></span>
                 <span v-else class="stamp" :data-s="work.status === 'published' && work.shelfStatus === 'on_shelf' ? 'passed' : cardState(work).stamp">{{ work.status === 'published' && work.shelfStatus === 'on_shelf' ? '已上架' : cardState(work).label }}</span>
@@ -78,11 +78,11 @@
     <CooperationPanel v-else embedded :initial-tab="orderTab" :order-search="orderTab === 'order' ? orderSearch : ''" :initial-keyword="orderTab === 'inquiry' ? orderSearch : ''" :initial-order-role="orderTab === 'order' && route.query.role === 'buyer' ? 'buyer' : 'seller'" :initial-order-id="orderTab === 'order' ? String(route.query.orderId || '') : ''" />
   </div>
 
-  <StartCreateDialog ref="startDialog" v-model="startCreate" />
-  <WorkDelete v-if="deleteVisible" v-model="deleteVisible" :work="deleteTarget" @deleted="load" />
+  <StartCreateDialog v-if="startCreate || startDialogMounted" ref="startDialog" v-model="startCreate" />
+  <WorkDelete v-if="deleteVisible" v-model="deleteVisible" :work="deleteTarget" @deleted="onWorkDeleted" />
 </template>
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isAuthFailure } from '../../auth.js'
 import { usePortal } from '../../utils/portal.js'
@@ -93,13 +93,13 @@ import LoadState from '../../components/LoadState.vue'
 import PortalTabs from '../../components/PortalTabs.vue'
 import WorkPager from '../../components/WorkPager.vue'
 import { useWorkPageSize } from '../../utils/workPageSize.js'
-import RightsPanel from '../panels/Rights.vue'
 import RightsFilters from '../panels/RightsFilters.vue'
-import CooperationPanel from '../panels/Cooperation.vue'
-import SealPanel from '../panels/seal/SealPanel.vue'
-import VideosPanel from './VideosPanel.vue'
-import StartCreateDialog from './StartCreateDialog.vue'
-import WorkDelete from './Delete.vue'
+const RightsPanel = defineAsyncComponent(() => import('../panels/Rights.vue'))
+const CooperationPanel = defineAsyncComponent(() => import('../panels/Cooperation.vue'))
+const SealPanel = defineAsyncComponent(() => import('../panels/seal/SealPanel.vue'))
+const VideosPanel = defineAsyncComponent(() => import('./VideosPanel.vue'))
+const StartCreateDialog = defineAsyncComponent(() => import('./StartCreateDialog.vue'))
+const WorkDelete = defineAsyncComponent(() => import('./Delete.vue'))
 const { api, canCreate, goWork, openPanel, handleError } = usePortal()
 const route = useRoute()
 const router = useRouter()
@@ -126,6 +126,8 @@ provide('rightsToolbarInHeader', true)
 const rightsRef = ref(null)
 const sealPanelRef = ref(null)
 const startCreate = ref(false)
+const startDialogMounted = ref(false)
+watch(startCreate, open => { if (open) startDialogMounted.value = true })
 const startDialog = ref(null)
 // 作品墙删除：卡片是整块按钮，删除入口做成卡片右下角的独立按钮。
 const deleteVisible = ref(false)
@@ -133,6 +135,14 @@ const deleteTarget = ref(null)
 function askDelete(work) {
   deleteTarget.value = work
   deleteVisible.value = true
+}
+function onWorkDeleted() {
+  const deletedId = deleteTarget.value?.workId
+  if (deletedId != null) {
+    works.value = works.value.filter(item => item.workId !== deletedId)
+    if (total.value > 0) total.value -= 1
+  }
+  load({ background: true })
 }
 const works = ref([])
 const failedCovers = ref({})
@@ -179,8 +189,9 @@ function consumeStart() {
   const requested = String(route.query.start || '')
   if (!requested) return
   if (activeModule.value !== 'scripts') return
+  startDialogMounted.value = true
   startCreate.value = true
-  startDialog.value?.startAt(requested)
+  nextTick(() => startDialog.value?.startAt(requested))
   const query = { ...route.query }
   delete query.start
   router.replace({ path: route.path, query }).catch(() => {})
@@ -204,11 +215,13 @@ async function consumeLanding() {
 let pollTimer
 let filterTimer
 let loadVersion = 0
+let loadedOnce = false
 async function load({ background = false } = {}) {
   if (activeModule.value !== 'scripts') return
   clearTimeout(pollTimer)
   const version = ++loadVersion
-  if (!background) { pending.value = true; error.value = '' }
+  if (!background && !loadedOnce) { pending.value = true; error.value = '' }
+  else if (!background) { error.value = '' }
   try {
     const result = await api.value.listWorksPage({ pageNum: page.value, pageSize: pageSize.value,
       shelf: true, status: status.value === 'revision' ? 'revision,rejected' : status.value,
@@ -218,6 +231,7 @@ async function load({ background = false } = {}) {
     counts.value = result.counts || {}
     if (page.value > pageCount.value) { page.value = pageCount.value; return }
     works.value = result.list || []
+    loadedOnce = true
   } catch (failure) {
     if (version !== loadVersion) return
     if (!background) error.value = failure.message || '作品加载失败'
@@ -226,7 +240,10 @@ async function load({ background = false } = {}) {
     if (version === loadVersion) {
       pending.value = false
       if (works.value.some(work => work.blueprintSessionId && work.status === 'generating')) {
-        pollTimer = setTimeout(() => load({ background: true }), 3000)
+        pollTimer = setTimeout(() => {
+          if (document.visibilityState === 'visible') load({ background: true })
+          else pollTimer = setTimeout(() => load({ background: true }), 5000)
+        }, 3000)
       }
     }
   }
@@ -240,21 +257,29 @@ function goModuleTab(tab) {
 watch(() => route.query.start, consumeStart)
 watch([() => route.query.module, () => route.query.tab, () => route.query.applyId, () => route.query.certId, () => route.query.deliveryOrderId, () => route.query.sealId], consumeLanding)
 watch([rightsRef, sealPanelRef], consumeLanding)
-watch([keyword, status, recency, pageSize], () => {
+watch(keyword, () => {
   if (activeModule.value !== 'scripts') return
   ++loadVersion
   clearTimeout(pollTimer)
   clearTimeout(filterTimer)
-  pending.value = true
   filterTimer = setTimeout(() => {
     filterTimer = undefined
     if (page.value === 1) load()
     else page.value = 1
-  }, 150)
+  }, 180)
+})
+watch([status, recency, pageSize], () => {
+  if (activeModule.value !== 'scripts') return
+  ++loadVersion
+  clearTimeout(pollTimer)
+  clearTimeout(filterTimer)
+  filterTimer = undefined
+  if (page.value === 1) load()
+  else page.value = 1
 })
 watch(page, () => { if (!filterTimer) load() })
 watch(activeModule, module => {
-  if (module === 'scripts') load()
+  if (module === 'scripts') load({ background: loadedOnce })
   else {
     ++loadVersion
     clearTimeout(pollTimer)

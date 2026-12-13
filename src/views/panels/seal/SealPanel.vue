@@ -307,12 +307,11 @@ async function downloadMaterial(url, name) {
   }
 }
 
-async function load() {
-  pending.value = true
-  loadError.value = ''
-  try { seals.value = await api.value.listSeals() }
-  catch (failure) { loadError.value = failure.message; await handleError(failure) }
-  finally { pending.value = false }
+async function load({ silent = false } = {}) {
+  if (!silent) { pending.value = true; loadError.value = '' }
+  try { seals.value = await api.value.listSeals(); loadError.value = '' }
+  catch (failure) { if (!silent) { loadError.value = failure.message; await handleError(failure) } }
+  finally { if (!silent) pending.value = false }
 }
 
 // 审核结果由站内通知触发；定时补拉只覆盖断线或漏帧，不影响用户正在编辑的表单。
@@ -328,7 +327,9 @@ function sealPollInterval() {
 
 function restartSealPoll() {
   clearInterval(statusPoll)
-  statusPoll = setInterval(syncSealState, sealPollInterval())
+  statusPoll = setInterval(() => {
+    if (document.visibilityState === 'visible') syncSealState()
+  }, sealPollInterval())
 }
 
 function isSealNotification(frame) {
@@ -338,7 +339,7 @@ function isSealNotification(frame) {
 async function syncSealState() {
   if (syncTask) return syncTask
   syncTask = (async () => {
-    await load()
+    await load({ silent: true })
     const current = detail.value
     if (!detailVisible.value || !current) return
     try {

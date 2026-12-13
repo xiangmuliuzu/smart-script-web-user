@@ -116,8 +116,8 @@
             <div v-else-if="videos.length" class="asset-grid video-asset-grid">
               <article v-for="video in videos" :key="video.videoId" class="asset-card-item video-asset">
                 <button type="button" class="video-thumb" :class="{ empty: !video.videoUrl && !video.coverUrl }" @click="openVideo(video)">
-                  <video v-if="video.videoUrl" :src="mediaUrl(video.videoUrl)" preload="metadata" muted playsinline aria-hidden="true"></video>
-                  <img v-else-if="video.coverUrl" :src="avatarUrl(video.coverUrl)" alt="" />
+                  <img v-if="video.coverUrl" :src="avatarUrl(video.coverUrl)" alt="" loading="lazy" decoding="async" />
+                  <video v-else-if="video.videoUrl" :src="mediaUrl(video.videoUrl)" preload="none" muted playsinline aria-hidden="true"></video>
                   <span v-else class="thumb-glyph" aria-hidden="true">{{ video.title?.slice(0, 1) }}</span>
                 </button>
                 <div class="asset-copy">
@@ -173,7 +173,7 @@
   <PortalLayer v-model="versionsVisible" title="版本历史" modal><LoadState :pending="versionLoading" :error="versionError" :retry="showVersions" :empty="!versionLoading && !versionError && !versions.length" /><ul class="timeline"><li v-for="version in versions" :key="version.versionId"><time>{{ dateText(version.createTime) }}</time><b>{{ version.version || version.versionNo || '作品版本' }}</b><p>{{ version.versionDesc || version.description || '暂无版本说明' }}</p></li></ul></PortalLayer>
 </template>
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Back, Edit } from '@element-plus/icons-vue'
@@ -186,8 +186,8 @@ import { formatDuration, generationStateOf, ledgerLines, videoStateOf } from '..
 import { ledgerToBlueprint } from '../../utils/blueprint.js'
 import LoadState from '../../components/LoadState.vue'
 import PortalLayer from '../../components/PortalLayer.vue'
-import WorkDelete from './Delete.vue'
-import WorkSettings from './Settings.vue'
+const WorkDelete = defineAsyncComponent(() => import('./Delete.vue'))
+const WorkSettings = defineAsyncComponent(() => import('./Settings.vue'))
 import { changeShelfStatus, listWorkStoryboards, listCopyrightApplications, listInquiries, listWorkCharacters, getWorkLedger } from '../../api/creator.js'
 const { api, user, canCreate, goWorks, handleError } = usePortal()
 const route = useRoute()
@@ -359,7 +359,19 @@ async function loadAssets() {
 }
 async function load() {
   pending.value = true; error.value = ''
-  try { const detail = await api.value.getWork(route.params.id, { includeChapterContent: false }); work.value = detail.work; coverFailed.value = false; chapters.value = detail.chapters || []; latestReview.value = detail.latestReview; await Promise.all([loadReviews(), loadStoryboards(), loadAssets()]) }
+  const id = route.params.id
+  // 作品主详情与分镜/审核/资产同时并发，拿到作品主体后立即渲染页面，附属分区渐进填充。
+  const detailPromise = api.value.getWork(id, { includeChapterContent: false })
+  const secondaryPromise = Promise.allSettled([loadReviews(), loadStoryboards(), loadAssets()])
+  try {
+    const detail = await detailPromise
+    work.value = detail.work
+    coverFailed.value = false
+    chapters.value = detail.chapters || []
+    latestReview.value = detail.latestReview
+    pending.value = false
+    await secondaryPromise
+  }
   catch (failure) { error.value = failure.message || '作品加载失败'; await handleError(failure) }
   finally { pending.value = false }
 }
@@ -370,7 +382,11 @@ async function toggleShelf() {
   const action = nextStatus === 'on_shelf' ? '上架到书城' : '下架作品'
   try { await ElMessageBox.confirm(nextStatus === 'on_shelf' ? '审核已通过。确认后作品才会展示在书城，是否继续？' : '下架后读者将暂时无法在书城看到该作品，是否继续？', action, { confirmButtonText: '确认', cancelButtonText: '取消', type: nextStatus === 'on_shelf' ? 'success' : 'warning' }) } catch { return }
   shelfing.value = true
-  try { await changeShelfStatus(work.value.workId, nextStatus); ElMessage.success(nextStatus === 'on_shelf' ? '作品已上架到书城' : '作品已下架'); await load() }
+  try {
+    await changeShelfStatus(work.value.workId, nextStatus)
+    if (work.value) work.value.shelfStatus = nextStatus
+    ElMessage.success(nextStatus === 'on_shelf' ? '作品已上架到书城' : '作品已下架')
+  }
   catch (failure) { await handleError(failure) }
   finally { shelfing.value = false }
 }
@@ -432,7 +448,12 @@ async function submit() {
   if (!editable.value || submitting.value) return
   try { await ElMessageBox.confirm('提交后作品将进入审核，期间暂不可编辑。', '提交审核', { confirmButtonText: '确认提交', cancelButtonText: '继续编辑' }) } catch { return }
   submitting.value = true
-  try { await api.value.submitWork(work.value.workId); ElMessage.success('已提交审核'); await load() }
+  try {
+    await api.value.submitWork(work.value.workId)
+    if (work.value) work.value.status = 'reviewing'
+    ElMessage.success('已提交审核')
+    loadReviews()
+  }
   catch (failure) { await handleError(failure) }
   finally { submitting.value = false }
 }

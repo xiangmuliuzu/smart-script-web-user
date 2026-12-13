@@ -42,7 +42,7 @@
   </div>
 </template>
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Back } from '@element-plus/icons-vue'
 import { usePortal } from '../../utils/portal.js'
@@ -51,7 +51,7 @@ import { loadTodoOrderPage, orderStatusLabel, orderSteps, orderStepIndex } from 
 import { useInboxPages } from '../../utils/useInboxPages.js'
 import PortalLayer from '../../components/PortalLayer.vue'
 import LoadState from '../../components/LoadState.vue'
-import CooperationPanel from './Cooperation.vue'
+const CooperationPanel = defineAsyncComponent(() => import('./Cooperation.vue'))
 const props = defineProps({ modelValue: Boolean, target: Object })
 const emit = defineEmits(['update:modelValue'])
 const { api, handleError, refreshUnread, unread, tradeUnread, goWork, openPanel, openRightsLanding } = usePortal()
@@ -128,13 +128,37 @@ async function readAll() {
   finally { reading.value = false }
 }
 async function openMessage(message) {
+  const markReadBackground = () => {
+    if (message.isRead) return
+    message.isRead = true
+    api.value.readMessage(message.messageId).then(() => refreshUnread()).catch(() => {})
+  }
+  if (message.businessType === 'WORK' && message.businessId) {
+    markReadBackground()
+    visible.value = false
+    await goWork(message.businessId)
+    return
+  }
+  if (message.workId) {
+    markReadBackground()
+    visible.value = false
+    await goWork(message.workId)
+    return
+  }
+  if (message.panel) {
+    markReadBackground()
+    visible.value = false
+    openPanel(message.panel, message.tab)
+    return
+  }
   try {
-    const detail = await api.value.getMessage(message.messageId)
-    await api.value.readMessage(message.messageId); message.isRead = true; await refreshUnread()
-    if (message.businessType === 'WORK' && message.businessId) { visible.value = false; await goWork(message.businessId) }
-    else if (message.workId) { visible.value = false; await goWork(message.workId) }
-    else if (message.panel) { visible.value = false; openPanel(message.panel, message.tab) }
-    else { selected.value = { ...message, content: detail?.content || message.content }; detailVisible.value = true }
+    const [detail] = await Promise.all([
+      api.value.getMessage(message.messageId),
+      message.isRead ? Promise.resolve() : api.value.readMessage(message.messageId).catch(() => null)
+    ])
+    if (!message.isRead) { message.isRead = true; refreshUnread() }
+    selected.value = { ...message, content: detail?.content || message.content }
+    detailVisible.value = true
   } catch (failure) { await handleError(failure) }
 }
 // 交易域通知跳转：与企业端同一契约（businessType → 我的合作对应 Tab），
@@ -171,13 +195,15 @@ function bizNoOf(message) {
   const m = `${message.title || ''} ${message.content || ''}`.match(/\b(?:INQ|ORD|CTC)[A-Za-z0-9-]+\b/)
   return m ? m[0] : ''
 }
-async function markReadQuiet(message) {
-  try { await api.value.readMessage(message.messageId); message.isRead = true; await refreshUnread() } catch { /* 标记失败不打断跳转 */ }
+function markReadQuiet(message) {
+  if (message.isRead) return
+  message.isRead = true
+  api.value.readMessage(message.messageId).then(() => refreshUnread()).catch(() => { /* 标记失败不打断跳转 */ })
 }
 async function jumpAction(message) {
   const rights = rightsJumpOf(message)
   if (rights) {
-    await markReadQuiet(message)
+    markReadQuiet(message)
     visible.value = false
     if (typeof openRightsLanding === 'function') await openRightsLanding(rights.kind, message.businessId)
     else if (rights.kind === 'seal') openPanel('seal')
@@ -186,7 +212,7 @@ async function jumpAction(message) {
   }
   const jump = tradeJumpOf(message)
   if (!jump) return
-  await markReadQuiet(message)
+  markReadQuiet(message)
   visible.value = false
   if (jump.demand) {
     return router.push(`/demand/${encodeURIComponent(message.businessId)}`)

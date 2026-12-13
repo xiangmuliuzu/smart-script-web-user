@@ -175,6 +175,7 @@
         </div>
 
         <AiDrawer
+          v-if="aiMounted"
           v-model="aiOpen"
           :mode="aiMode"
           :work="work"
@@ -187,7 +188,7 @@
           :current-content="currentChapter?.plainText || ''"
           :shots="shotOptions"
           :shot-no="aiShotNo"
-          :quota="quota"
+          :quota="effectiveQuota"
           @apply="applyAi"
           @used="onAiUsed"
           @recharge="openPanel?.('recharge')"
@@ -196,6 +197,7 @@
     </section>
 
     <BlueprintDetailModal
+      v-if="modalMounted"
       v-model="modalOpen"
       :kind="modalKind"
       :blueprint="blueprint"
@@ -320,7 +322,7 @@
 </template>
 <script setup>
 import { Back } from '@element-plus/icons-vue'
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { isAuthFailure } from '../../../auth.js'
@@ -351,8 +353,8 @@ import {
 import StudioSubdir from './StudioSubdir.vue'
 import WorkViews from './WorkViews.vue'
 import ChapterTabs from './ChapterTabs.vue'
-import AiDrawer from './AiDrawer.vue'
-import BlueprintDetailModal from '../../../components/blueprint/BlueprintDetailModal.vue'
+const AiDrawer = defineAsyncComponent(() => import('./AiDrawer.vue'))
+const BlueprintDetailModal = defineAsyncComponent(() => import('../../../components/blueprint/BlueprintDetailModal.vue'))
 import CharacterAvatar from '../../../components/blueprint/CharacterAvatar.vue'
 import ItemGlyph from '../../../components/blueprint/ItemGlyph.vue'
 import ThreeViewGlyph from '../../../components/blueprint/ThreeViewGlyph.vue'
@@ -360,13 +362,13 @@ import RelationBoard from '../../../components/blueprint/RelationBoard.vue'
 import { ITEM_VIEWS, itemViewUrls } from '../../../utils/assetImage.js'
 import LoadState from '../../../components/LoadState.vue'
 import PortalLayer from '../../../components/PortalLayer.vue'
-import WorkSettings from '../Settings.vue'
-import WorkDelete from '../Delete.vue'
+const WorkSettings = defineAsyncComponent(() => import('../Settings.vue'))
+const WorkDelete = defineAsyncComponent(() => import('../Delete.vue'))
 import { setChapterTrial } from '../../../api/creator.js'
 import '../../../assets/styles/creation.css'
 import '../../../assets/styles/studio.css'
 
-const { api, user, goWorks, openPanel, handleError } = usePortal()
+const { api, user, balance, loadBalance, goWorks, openPanel, handleError } = usePortal()
 const route = useRoute()
 const router = useRouter()
 
@@ -397,6 +399,8 @@ const activeView = ref('outline')
 const chapterNo = ref(1)
 const tab = ref('summary')
 const aiOpen = ref(false)
+const aiMounted = ref(false)
+watch(aiOpen, open => { if (open) aiMounted.value = true }, { immediate: true })
 // 分镜单镜优化：携带目标镜号打开 AI 抽屉，生成后只替换该行。
 const aiShotNo = ref(0)
 const shotOptions = computed(() => shotNumbers(currentChapter.value?.storyboardContent))
@@ -419,10 +423,13 @@ const submitting = ref(false)
 const settingsVisible = ref(false)
 const deleteVisible = ref(false)
 const modalOpen = ref(false)
+const modalMounted = ref(false)
+watch(modalOpen, open => { if (open) modalMounted.value = true }, { immediate: true })
 const modalKind = ref('story')
 const modalKey = ref('')
 const regenerating = ref('')
 const quota = ref(null)
+const effectiveQuota = computed(() => balance?.value != null ? balance.value : quota.value)
 
 /* ───────── 派生状态 ───────── */
 
@@ -445,9 +452,11 @@ async function flushOutline() {
   const workId = work.value?.workId
   if (!draft || !workId) return true
   try {
-    await api.value.updateWork(workId, { title: draft.title, summary: work.value.summary, cover: work.value.cover })
+    await Promise.all([
+      api.value.updateWork(workId, { title: draft.title, summary: work.value.summary, cover: work.value.cover }),
+      api.value.saveWorkLedger(workId, { outline: draft.outline })
+    ])
     work.value.title = draft.title
-    await api.value.saveWorkLedger(workId, { outline: draft.outline })
     ledger.outline = draft.outline
     // 重新从台账派生资料，资产页与其它视图同步看到新大纲。
     const fromLedger = ledgerToBlueprint({ ...ledger, updateTime: work.value.updateTime })
@@ -549,16 +558,21 @@ async function saveBulkTrial() {
   let firstFailure = null
   let failed = 0
   try {
-    for (const chapter of changes) {
-      const enabled = selected.has(chapter.chapterId)
-      try {
-        await setChapterTrial(workId, chapter.chapterId, enabled)
-        chapter.isFree = enabled ? '1' : '0'
-      } catch (failure) {
-        failed += 1
-        if (!firstFailure) firstFailure = failure
+    const queue = changes.slice()
+    const workers = Array.from({ length: Math.min(5, queue.length) }, async () => {
+      while (queue.length) {
+        const chapter = queue.shift()
+        const enabled = selected.has(chapter.chapterId)
+        try {
+          await setChapterTrial(workId, chapter.chapterId, enabled)
+          chapter.isFree = enabled ? '1' : '0'
+        } catch (failure) {
+          failed += 1
+          if (!firstFailure) firstFailure = failure
+        }
       }
-    }
+    })
+    await Promise.all(workers)
   } finally { bulkTrialBusy.value = false }
   if (failed) {
     await handleError(firstFailure)
@@ -629,7 +643,7 @@ const genStatusText = computed(() => {
 })
 
 const stats = computed(() => chapterStats({
-  chapter: currentChapter.value ? { ...currentChapter.value, plainText: documentText(currentChapter.value.content) } : {},
+  chapter: currentChapter.value || {},
   storyboard: currentStoryboard.value || (currentChapter.value ? { content: currentChapter.value.storyboardContent } : null),
   meta: currentMeta.value
 }))
@@ -656,29 +670,42 @@ const footInfo = computed(() => {
 const prevChapter = computed(() => {
   const previous = chapters.value
     .filter(chapter => Number(chapter.chapterNo) === Number(chapterNo.value) - 1)
-    .map(chapter => documentText(chapter.content))
+    .map(chapter => chapter.plainText ?? documentText(chapter.content))
     .join('')
   return previous
 })
 
 /* ───────── 数据装载 ───────── */
 
+let loadToken = 0
 async function load() {
+  const token = ++loadToken
   loading.value = true
   loadError.value = ''
   try {
     const workId = Number(route.params.id)
     if (!Number.isSafeInteger(workId) || workId < 1) throw new Error('作品编号不正确')
-    const detail = await api.value.getWork(workId, { includeChapterContent: false })
-    work.value = detail?.work || null
-    if (!work.value) throw new Error('作品不存在或已被删除')
-    applyChapters(detail)
-    const [ledgerResult, storyboardResult, blueprintResult] = await Promise.allSettled([
+    // 所有只依赖 workId 的接口立即可并发，拿到作品目录后立刻解除全屏加载态并并行拉当前章节正文/分镜。
+    const workPromise = api.value.getWork(workId, { includeChapterContent: false })
+    const secondaryPromise = Promise.allSettled([
       api.value.getWorkLedger ? api.value.getWorkLedger(workId) : Promise.resolve(null),
       api.value.listWorkStoryboards ? api.value.listWorkStoryboards(workId) : Promise.resolve([]),
       api.value.getWorkBlueprint(workId),
-      refreshChapterMeta()
+      api.value.getChapterMeta(workId)
     ])
+    const genJobPromise = api.value?.getLatestGenJob ? api.value.getLatestGenJob(workId).catch(() => null) : Promise.resolve(null)
+
+    const detail = await workPromise
+    if (token !== loadToken) return
+    work.value = detail?.work || null
+    if (!work.value) throw new Error('作品不存在或已被删除')
+    applyChapters(detail)
+    if (detail?.blueprint && !blueprintSeed.value) blueprintSeed.value = detail.blueprint
+    applyRouteState()
+    loading.value = false
+
+    const [ledgerResult, storyboardResult, blueprintResult, metaResult] = await secondaryPromise
+    if (token !== loadToken || work.value?.workId !== workId) return
     Object.assign(ledger, {
       storySummary: ledgerResult.status === 'fulfilled' ? (ledgerResult.value?.storySummary || '') : '',
       characters: ledgerResult.status === 'fulfilled' ? (ledgerResult.value?.characters || '') : '',
@@ -692,21 +719,32 @@ async function load() {
       threads: ledgerResult.status === 'fulfilled' ? (ledgerResult.value?.threads || '') : '',
       stateBoard: ledgerResult.status === 'fulfilled' ? (ledgerResult.value?.stateBoard || '') : ''
     })
+    if (metaResult.status === 'fulfilled') {
+      chapterMetas.value = metaResult.value || {}
+      metaError.value = ''
+    } else {
+      metaError.value = metaResult.reason?.message || '本章资料读取失败'
+      if (metaResult.reason?.status) handleError(metaResult.reason)
+    }
     storyboards.value = normalizeStoryboards(storyboardResult.status === 'fulfilled' ? storyboardResult.value : [])
     mergeStoryboardsIntoChapters()
     const session = blueprintResult.status === 'fulfilled' ? blueprintResult.value : null
     blueprintSessionId.value = session?.sessionId || null
     blueprintSeed.value = mergeLedgerAssets(session?.blueprint || detail.blueprint || ledgerToBlueprint({ ...ledger, updateTime: work.value.updateTime }))
     if (blueprintResult.status === 'rejected') ElMessage.warning('未能读取作品资料会话，可刷新工作台重试')
-    applyRouteState()
     await restoreDraft()
-    loadQuota()
-    initGenJob()
+    if (balance?.value == null) loadQuota()
+    const latest = await genJobPromise
+    if (token === loadToken && work.value?.workId === workId && latest?.jobId) {
+      genJob.value = latest
+      if (genRunning.value) startGenPolling()
+    }
   } catch (failure) {
+    if (token !== loadToken) return
     loadError.value = failure.message || '作品加载失败'
     if (failure?.status) await handleError(failure)
   } finally {
-    loading.value = false
+    if (token === loadToken) loading.value = false
   }
 }
 
@@ -723,20 +761,35 @@ async function refreshChapterMeta() {
   }
 }
 
-function applyChapters(detail) {
+function applyChapters(detail, { preserveLoaded = false } = {}) {
+  const prevById = new Map()
+  const prevByNo = new Map()
+  if (preserveLoaded) {
+    for (const prev of chapters.value) {
+      if (prev.chapterId != null) prevById.set(Number(prev.chapterId), prev)
+      prevByNo.set(Number(prev.chapterNo), prev)
+    }
+  }
   const list = detail?.chapters
-  chapters.value = (Array.isArray(list) ? list : []).map(chapter => ({
-    ...chapter,
-    chapterNo: Number(chapter.chapterNo) || 0,
-    chapterTitle: chapter.chapterTitle || `第 ${chapter.chapterNo} 章`,
-    chapterId: chapter.chapterId ?? null,
-    summary: chapter.summary || '',
-    content: chapter.content || '',
-    contentLoaded: detail.chapterContentIncluded !== false,
-    contentError: '',
-    storyboardContent: '',
-    plainText: documentText(chapter.content || '')
-  })).sort((a, b) => a.chapterNo - b.chapterNo)
+  chapters.value = (Array.isArray(list) ? list : []).map(chapter => {
+    const no = Number(chapter.chapterNo) || 0
+    const prev = preserveLoaded ? ((chapter.chapterId != null && prevById.get(Number(chapter.chapterId))) || prevByNo.get(no)) : null
+    const keepContent = Boolean(prev?.contentLoaded && detail.chapterContentIncluded === false)
+    const content = keepContent ? prev.content : (chapter.content || '')
+    return {
+      ...chapter,
+      chapterNo: no,
+      chapterTitle: chapter.chapterTitle || `第 ${no} 章`,
+      chapterId: chapter.chapterId ?? null,
+      summary: chapter.summary || '',
+      content,
+      contentLoaded: keepContent || detail.chapterContentIncluded !== false,
+      contentError: '',
+      storyboardContent: prev?.storyboardLoaded ? prev.storyboardContent : '',
+      storyboardLoaded: Boolean(prev?.storyboardLoaded),
+      plainText: keepContent ? prev.plainText : documentText(content)
+    }
+  }).sort((a, b) => a.chapterNo - b.chapterNo)
   mergeStoryboardsIntoChapters()
 }
 
@@ -813,18 +866,17 @@ function boardMatchesChapter(board, chapter) {
 }
 
 async function loadQuota() {
+  if (typeof loadBalance === 'function') { await loadBalance(); return }
   if (!api.value?.getAiQuota || !user.value?.userId) return
   try { quota.value = (await api.value.getAiQuota(user.value.userId)).available } catch { quota.value = null }
 }
-// AI 抽屉每完成一次生成就重拉余额，顶栏与抽屉同步刷新。
+// AI 抽屉每完成一次生成就重拉余额，顶栏与抽屉同步刷新（共享 balance，只请求一次）。
 function onAiUsed() {
-  loadQuota()
   window.dispatchEvent(new CustomEvent('points-changed'))
 }
 
 /** 后台队列每推一集/收尾时刷新顶栏积分：refreshAfterGen 有未保存修改会提前返回，这里不受影响。 */
 function notifyPointsChanged() {
-  loadQuota()
   window.dispatchEvent(new CustomEvent('points-changed'))
 }
 
@@ -837,7 +889,9 @@ function stopGenPolling() {
 
 function startGenPolling() {
   stopGenPolling()
-  genTimer = setInterval(pollGenJob, 4000)
+  genTimer = setInterval(() => {
+    if (document.visibilityState === 'visible') pollGenJob()
+  }, 4000)
 }
 
 /** 进页面恢复最近一条任务：生成中/暂停则显示进度条并轮询。 */
@@ -881,7 +935,6 @@ async function refreshAfterGen() {
   // 全书任何一处有未保存修改时都不整体重载，避免覆盖手写的大纲 / 资产。
   if (anyDirty.value || saving.value || creatingChapter.value) return
   await reloadWork()
-  loadQuota()
 }
 
 async function cancelGen() {
@@ -910,7 +963,7 @@ async function resumeGen() {
 async function reloadWork() {
   const detail = await api.value.getWork(Number(route.params.id), { includeChapterContent: false })
   work.value = detail?.work || work.value
-  applyChapters(detail)
+  applyChapters(detail, { preserveLoaded: true })
   if (!blueprintSeed.value) blueprintSeed.value = ledgerToBlueprint(ledger)
 }
 
@@ -1292,11 +1345,11 @@ async function retryMediaSync() {
     return
   }
   retryingMedia.value = true
-  const failed = []
-  for (const row of pendingMediaSync.value) {
-    try { await saveMediaRemote(row.section, row.key, row.fields) }
-    catch { failed.push(row) }
-  }
+  const results = await Promise.all(pendingMediaSync.value.map(async row => {
+    try { await saveMediaRemote(row.section, row.key, row.fields); return null }
+    catch { return row }
+  }))
+  const failed = results.filter(Boolean)
   pendingMediaSync.value = failed
   retryingMedia.value = false
   ElMessage[failed.length ? 'warning' : 'success'](failed.length ? `仍有 ${failed.length} 条写入失败，可稍后再试` : '生成图已写入云端资料')

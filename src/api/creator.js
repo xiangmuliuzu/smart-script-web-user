@@ -18,17 +18,17 @@ export const listWorks = async () => asList(await data('/api/v1/users/me/works')
 export const listWorksPage = params => data('/api/v1/users/me/works' + qs(params))
 export const listRecentWorks = ({ pageNum, pageSize }) => data('/api/v1/users/me/works/recent' + qs({ pageNum, pageSize }))
 export const getWork = async (id, params) => {
-  const detail = await data(workPath(id) + qs(params || {}))
+  const detail = await data(workPath(id) + qs(params || {}), { dedupe: true })
   // 作品审核状态由 work.status 派生；上架状态由详情顶层 shelfStatus 返回。
   // 合并到 work 上，避免页面把“审核通过”误当成“已上架”。
   if (detail?.work) detail.work.shelfStatus = detail.shelfStatus || detail.work.shelfStatus || 'off_shelf'
   if (detail?.chapters) detail.chapters = detail.chapters.map(chapter => ({ ...chapter, isFree: String(chapter.isFree ?? '0'), content: chapter.formattedContent || chapter.content || '' }))
   return detail
 }
-export const getWorkChapter = (workId, chapterId) => data(workPath(workId) + '/chapters/' + encodeURIComponent(chapterId))
+export const getWorkChapter = (workId, chapterId) => data(workPath(workId) + '/chapters/' + encodeURIComponent(chapterId), { dedupe: true })
 // 作品分镜目录：与章节目录同级；后端尚未接入时由详情页降级为空目录。
 export const listWorkStoryboards = (workId, params = { includeContent: false }) =>
-  data(`/api/v1/content/works/${encodeURIComponent(workId)}/storyboards` + qs(params))
+  data(`/api/v1/content/works/${encodeURIComponent(workId)}/storyboards` + qs(params), { dedupe: true })
 export const createWorkStoryboard = (workId, form) =>
   data(`/api/v1/content/works/${encodeURIComponent(workId)}/storyboards`, {
     method: 'POST',
@@ -39,7 +39,7 @@ export const listVersions = async id => asList(await data(`/api/v1/content/works
 export const createWork = form => data('/api/v1/content/works', { method: 'POST', body: { title: form.title.trim(), description: form.summary, scriptUrl: form.scriptUrl, scriptName: form.scriptName, scriptSize: form.scriptSize, duration: form.duration } })
 export const updateWork = (id, form) => data(workPath(id), { method: 'PUT', body: { title: form.title?.trim(), summary: form.summary, cover: form.cover, price: form.price, tradeType: form.tradeType, licensePrices: form.licensePrices, priceNonExclusive: form.priceNonExclusive, priceExclusive: form.priceExclusive, priceAdaptation: form.priceAdaptation, duration: form.duration } })
 // 交易类型选项（字典 trade_license_type，管理端维护）
-export const listTradeTypes = async () => asList(await data('/api/v1/users/me/works/trade-types'))
+export const listTradeTypes = async () => asList(await data('/api/v1/users/me/works/trade-types', { cacheTtl: 120000, dedupe: true }))
 export const sendWorkDeletionCode = id => data(`/api/v1/content/works/${encodeURIComponent(id)}/delete-code`, { method: 'POST' })
 export const deleteWork = (id, code) => data(`/api/v1/content/works/${encodeURIComponent(id)}`, { method: 'DELETE', body: { code } })
 export const submitWork = id => data(workPath(id) + '/submit', { method: 'POST' })
@@ -114,7 +114,7 @@ export const getCopyrightCert = id =>
   data(copyrightBase + '/cert/' + encodeURIComponent(id))
 export const downloadCopyrightCert = id =>
   data(copyrightBase + '/cert/' + encodeURIComponent(id) + '/download')
-export const listCopyrightCenters = async () => asList(await data(copyrightBase + '/config/active'))
+export const listCopyrightCenters = async () => asList(await data(copyrightBase + '/config/active', { cacheTtl: 120000, dedupe: true }))
 
 // ──── 版权资产（创作者侧 /api/v1/content/copyright/assets，字段与 Admin 对齐，仅本人已发布作品） ────
 const assetsBase = copyrightBase + '/assets'
@@ -160,7 +160,7 @@ export const kickoffGenJob = (workId, body) => quotaGuarded(data(genBase(workId)
 // ──── 创作台账（跨端共享：故事简介 / 主要人物 / 人物关系 / 伏笔 / 时间线 / 物品位置 / 未解线索） ────
 // 与 App 同一接口 /api/v1/content/works/{workId}/ledger；作品归属由后端校验（非本人 403）。
 const ledgerPath = id => '/api/v1/content/works/' + encodeURIComponent(id) + '/ledger'
-export const getWorkLedger = id => data(ledgerPath(id))
+export const getWorkLedger = id => data(ledgerPath(id), { dedupe: true })
 export const saveWorkLedger = (id, ledger) => data(ledgerPath(id), { method: 'PUT', body: ledger })
 
 const contentWorkPath = id => '/api/v1/content/works/' + encodeURIComponent(id)
@@ -169,18 +169,18 @@ const blueprintJobsPath = blueprintPath('jobs')
 export const startBlueprintJob = form => data(blueprintJobsPath, { method: 'POST', body: form })
 export const getBlueprintJob = id => data(blueprintJobsPath + '/' + encodeURIComponent(id))
 export const getBlueprint = id => data(blueprintPath(id))
-export const getWorkBlueprint = id => data(contentWorkPath(id) + '/blueprint')
+export const getWorkBlueprint = id => data(contentWorkPath(id) + '/blueprint', { dedupe: true })
 export const confirmBlueprint = id => data(blueprintPath(id) + '/confirm', { method: 'POST' })
 export const saveBlueprintMedia = (id, media) => data(blueprintPath(id) + '/media', { method: 'PUT', body: media })
 // 无 AI 起稿会话作品的图片写回：后端以台账为准还原资料后合并
 export const saveBlueprintMediaForWork = (workId, media) => data('/api/v1/content/ai/works/' + encodeURIComponent(workId) + '/blueprint/media', { method: 'PUT', body: media })
 const chapterMetaPath = id => contentWorkPath(id) + '/chapter-meta'
-export const getChapterMeta = id => data(chapterMetaPath(id))
+export const getChapterMeta = id => data(chapterMetaPath(id), { dedupe: true })
 export const saveChapterMeta = (id, no, body) => data(chapterMetaPath(id) + '/' + encodeURIComponent(no), { method: 'PUT', body })
 export const generateChapterMeta = body => data('/api/v1/content/ai/chapter-meta', { method: 'POST', body, timeout: 600000 })
 
 // 导演(skill) 列表（E 模块，供「导演(skill)选择」下拉）
-export const listAiSkills = async () => asList(await data('/api/v1/content/ai/skills'))
+export const listAiSkills = async () => asList(await data('/api/v1/content/ai/skills', { cacheTtl: 120000, dedupe: true }))
 
 // 导演(skill) 内容：本人覆盖优先。路径带斜杠，必须逐段 encode 后再拼，不能整串编码。
 const skillBase = id => '/api/v1/content/ai/skills/' + encodeURIComponent(id)
@@ -194,17 +194,17 @@ export const revertAiSkillFile = (id, path) =>
 export const revertAiSkill = id => data(skillBase(id) + '/override', { method: 'DELETE' })
 
 // AI 渠道模型列表（E 模块，供「模型选择」下拉；返回 [{channelId,channelName,provider,models:[],defaultModel}]，无 apiKey）
-export const listAiModels = async () => asList(await data('/api/v1/content/ai/models'))
+export const listAiModels = async () => asList(await data('/api/v1/content/ai/models', { cacheTtl: 120000, dedupe: true }))
 
 // 生图提示词模板（管理端「提示词配置」可编辑，运行时取当前生效版本；失败由调用方回落内置默认）
 // styleId 传入时取该画风的提示词组（仅已配置 key），缺省取全局默认组
 export const listImagePrompts = async (styleId) => {
   const query = styleId ? `?styleId=${encodeURIComponent(styleId)}` : ''
-  return asList(await data(`/api/v1/content/ai/image-prompts${query}`))
+  return asList(await data(`/api/v1/content/ai/image-prompts${query}`, { cacheTtl: 120000, dedupe: true }))
 }
 
 // 生图画风列表（管理端自建，仅启用项），供三视图生成选择提示词组
-export const listAiImageStyles = async () => asList(await data('/api/v1/content/ai/image-styles'))
+export const listAiImageStyles = async () => asList(await data('/api/v1/content/ai/image-styles', { cacheTtl: 120000, dedupe: true }))
 
 // 图库免费人物三视图素材（管理端通用图库按组维护：一组含 front/side/back 三张，整组选用，不扣积分）
 export const listGalleryAssets = async ({ style = '', keyword = '', page = 1, pageSize = 50 } = {}) => {
@@ -382,7 +382,7 @@ export const listAiRecordsPage = async ({ page, pageSize }) => {
 export const deleteAiRecords = recordIds => data('/api/v1/content/ai/write-records', { method: 'DELETE', body: { recordIds } })
 // 积分余额（AI 创作按 token 消耗直接扣积分，前端展示剩余积分）。
 export const getAiQuota = async userId => {
-  const result = await data(`/api/v1/welfare/points/balance?userId=${encodeURIComponent(userId)}`)
+  const result = await data(`/api/v1/welfare/points/balance?userId=${encodeURIComponent(userId)}`, { dedupe: true })
   return { available: Number(result.balance) || 0 }
 }
 // ──── E 模块：积分充值（金额↔积分换算、模拟支付入账；真实微信/支付宝由支付组接入） ────
@@ -398,7 +398,7 @@ export async function listMessagePage({ pageNum = 1, pageSize = 10, type } = {})
   return { total: Number(result?.total ?? list.length), list }
 }
 export const getMessage = id => data(`/api/v1/messages/${encodeURIComponent(id)}`)
-export const unreadCount = async () => (await data('/api/v1/messages/unread-count' + qs({ portalRole: 'SELLER' }))).total
+export const unreadCount = async () => (await data('/api/v1/messages/unread-count' + qs({ portalRole: 'SELLER' }), { dedupe: true })).total
 export const readMessage = id => data(`/api/v1/messages/${encodeURIComponent(id)}/read`, { method: 'PUT' })
 export const readAllMessages = () => data('/api/v1/messages/read-all', { method: 'PUT' })
 export const openChat = () => data('/api/v1/users/me/chat/sessions', { method: 'POST', body: { businessType: 'GENERAL', businessName: '平台沟通' } })
@@ -411,7 +411,7 @@ export const listChat = async id => asList(await data(`/api/v1/users/me/chat/ses
 export const sendChat = (id, content, quoteMessageId) => data(`/api/v1/users/me/chat/sessions/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { msgType: 'TEXT', content, ...(quoteMessageId ? { quoteMessageId } : {}) } })
 export const recallChat = (id, messageId) => data(`/api/v1/users/me/chat/sessions/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}/recall`, { method: 'PUT' })
 export const readChatSession = id => data(`/api/v1/users/me/chat/sessions/${encodeURIComponent(id)}/read`, { method: 'PUT' })
-export const chatUnreadCount = async (sessionType = 'ADMIN') => Number((await data('/api/v1/users/me/chat/unread-count' + qs({ sessionType })))?.chatUnread || 0)
+export const chatUnreadCount = async (sessionType = 'ADMIN') => Number((await data('/api/v1/users/me/chat/unread-count' + qs({ sessionType }), { dedupe: true }))?.chatUnread || 0)
 export const getProfile = () => data('/api/v1/users/me/profile')
 export const saveProfile = form => data('/api/v1/users/me/profile', { method: 'PUT', body: { nickname: form.nickname, avatar: form.avatar, bio: form.bio } })
 export const getRealName = () => data('/api/v1/users/me/real-name')
@@ -492,7 +492,7 @@ export const uploadContractSourcePdf = (contractId, file, expectedVersion) => {
 export const switchContractToTemplate = (contractId, templateId, expectedVersion) => data(`/api/v1/trade/contracts/${encodeURIComponent(contractId)}/source-pdf/off`, { method: 'PUT', body: { templateId, ...(expectedVersion != null ? { expectedVersion: String(expectedVersion) } : {}) } })
 
 // ──── 交易会话定型文（与 APP 同源：/users/me/chat/trade-templates） ────
-export const listTradeTemplates = async () => asList(await data('/api/v1/users/me/chat/trade-templates'))
+export const listTradeTemplates = async () => asList(await data('/api/v1/users/me/chat/trade-templates', { cacheTtl: 120000, dedupe: true }))
 
 // ──── 收益 / 结算 / 提现（与 App 共用 /api/v1/trade/finance） ────
 const financeBase = '/api/v1/trade/finance'
@@ -547,9 +547,9 @@ const videoPath = id => videoBase + '/' + encodeURIComponent(id)
 export const listVideoCollections = async params => asList(await data(videoCollectionBase + qs({ keyword: params?.keyword, status: params?.status })))
 export const getVideoCollection = workId => data(videoCollectionBase + '/' + encodeURIComponent(workId))
 export const getVideoStats = () => data(videoBase + '/stats')
-export const listVideoModels = async () => asList(await data(videoBase + '/models'))
+export const listVideoModels = async () => asList(await data(videoBase + '/models', { cacheTtl: 120000, dedupe: true }))
 // 视频风格模板：管理端维护的启用项；调用失败时由页面回落内置模板。
-export const listVideoStyleTemplates = async () => asList(await data(videoBase + '/style-templates'))
+export const listVideoStyleTemplates = async () => asList(await data(videoBase + '/style-templates', { cacheTtl: 120000, dedupe: true }))
 // AI 生成记录：按剧本返回每次生成的模型、时长与结果（失败原因一并给出）
 export const listVideoRecords = async workId => asList(await data(videoBase + '/records' + qs({ workId })))
 export const createVideo = form => data(videoBase, { method: 'POST', body: { storyboardId: form.storyboardId, title: form.title, summary: form.summary, prompt: form.prompt, characterIds: form.characterIds, model: form.model } })

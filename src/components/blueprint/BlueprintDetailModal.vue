@@ -256,7 +256,13 @@ const viewState = reactive({})
 const artStyle = computed(() => props.blueprint.storyCore.narrativeStyle || '')
 const imageStyles = ref([])
 const imageStyleId = ref(0)
-onMounted(async () => { imageStyles.value = await loadImageStyles() })
+let stylesLoaded = false
+async function ensureImageStyles() {
+  if (stylesLoaded) return
+  stylesLoaded = true
+  imageStyles.value = await loadImageStyles()
+}
+watch(() => props.modelValue, open => { if (open) ensureImageStyles() }, { immediate: true })
 
 const hasViews = character => CHARACTER_VIEWS.some(view => character.threeViewUrls?.[view.key])
 const hasItemViews = item => ITEM_VIEWS.some(view => itemViewUrls(item)[view.key])
@@ -388,10 +394,10 @@ async function downloadMedia(url, fileName) {
 }
 async function exportViews(character) {
   try {
-    for (const view of CHARACTER_VIEWS) {
+    await Promise.all(CHARACTER_VIEWS.map(view => {
       const url = character.threeViewUrls?.[view.key]
-      if (url) await downloadMedia(url, `${fileSafe(character.name)}-${view.label}.jpg`)
-    }
+      return url ? downloadMedia(url, `${fileSafe(character.name)}-${view.label}.jpg`) : null
+    }))
   } catch (error) {
     ElMessage.error(error?.message || '导出失败，请稍后重试')
   }
@@ -399,10 +405,10 @@ async function exportViews(character) {
 async function exportItem(item) {
   try {
     const urls = itemViewUrls(item)
-    for (const view of ITEM_VIEWS) {
+    await Promise.all(ITEM_VIEWS.map(view => {
       const url = urls[view.key]
-      if (url) await downloadMedia(url, `${fileSafe(item.name)}-${view.label}.jpg`)
-    }
+      return url ? downloadMedia(url, `${fileSafe(item.name)}-${view.label}.jpg`) : null
+    }))
   } catch (error) {
     ElMessage.error(error?.message || '导出失败，请稍后重试')
   }

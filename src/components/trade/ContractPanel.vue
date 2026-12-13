@@ -92,14 +92,14 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PortalLayer from '../PortalLayer.vue'
 import TradeRecordPager from '../TradeRecordPager.vue'
 import RightsFilters from '../../views/panels/RightsFilters.vue'
 import { useWorkPageSize } from '../../utils/workPageSize.js'
-import ContractSignDialog from './ContractSignDialog.vue'
-import ContractEditor from './ContractEditor.vue'
+const ContractSignDialog = defineAsyncComponent(() => import('./ContractSignDialog.vue'))
+const ContractEditor = defineAsyncComponent(() => import('./ContractEditor.vue'))
 import { usePortal } from '../../utils/portal.js'
 import { money, asList, dateText } from '../../utils/creator.js'
 import { avatarUrl, contractHtml, countUnreachableContractImages } from '../../utils/avatarUrl.js'
@@ -233,8 +233,11 @@ function refresh() { load() }
 // 关键词防抖：停顿 300ms 自动回到第 1 页重查，与询盘搜索范式一致
 let keywordTimer = null
 watch(keyword, () => { clearTimeout(keywordTimer); keywordTimer = setTimeout(reload, 300) })
+onBeforeUnmount(() => { clearTimeout(keywordTimer) })
 
+let previewToken = 0
 async function openPreview(c) {
+  const token = ++previewToken
   previewTitle.value = `合同预览 · ${c.contractNo || '#' + c.contractId}`
   previewContent.value = ''
   previewSource.value = 'template'
@@ -244,14 +247,19 @@ async function openPreview(c) {
   previewLoading.value = true
   try {
     const detail = await api.value.getContractByOrder(c.orderId)
+    if (token !== previewToken) return
     previewSource.value = detail?.sourceType || 'template'
     previewPages.value = Array.isArray(detail?.pageImageUrls) ? detail.pageImageUrls : []
     previewContent.value = contractHtml(detail?.content)
-    previewMissing.value = await countUnreachableContractImages(detail?.content, previewPages.value)
-  } catch (e) {
-    await handleError(e)
-  } finally {
     previewLoading.value = false
+    // 图片可达性探测放到正文展示后异步执行，不阻塞弹窗首屏渲染。
+    countUnreachableContractImages(detail?.content, previewPages.value).then(missing => {
+      if (token === previewToken) previewMissing.value = missing
+    }).catch(() => {})
+  } catch (e) {
+    if (token === previewToken) await handleError(e)
+  } finally {
+    if (token === previewToken) previewLoading.value = false
   }
 }
 
@@ -288,9 +296,14 @@ async function openEdit(c) {
   editVisible.value = true
   editLoading.value = true
   try {
-    const detail = await api.value.getContractByOrder(c.orderId)
+    const [detail, initialTemplates] = await Promise.all([
+      api.value.getContractByOrder(c.orderId),
+      c.contractId ? api.value.listContractTemplates(c.contractId) : Promise.resolve(null)
+    ])
     const cid = detail?.contractId || c.contractId
-    const templates = await api.value.listContractTemplates(cid)
+    const templates = (initialTemplates && cid === c.contractId)
+      ? initialTemplates
+      : await api.value.listContractTemplates(cid)
     editTemplates.value = templates
     editForm.value.templateId = detail?.templateId || templates[0]?.templateId || ''
     editForm.value.clausesText = detail?.clausesText || defaultForTemplate(editForm.value.templateId)

@@ -259,7 +259,9 @@ let realtimeOff = []
 function pollIntervalMs() { return isRealtimeConnected() ? POLL_CONNECTED_MS : POLL_DISCONNECTED_MS }
 function restartPoll() {
   clearInterval(poll)
-  poll = props.modelValue ? setInterval(() => { loadMessages() }, pollIntervalMs()) : null
+  poll = props.modelValue ? setInterval(() => {
+    if (document.visibilityState === 'visible') loadMessages()
+  }, pollIntervalMs()) : null
 }
 watch(() => props.modelValue, open => {
   if (open) load()
@@ -269,7 +271,7 @@ onMounted(() => {
   realtimeOff = [
     onRealtime('connected', restartPoll),
     onRealtime('disconnected', restartPoll),
-    onRealtime('reconnect', () => { load(); loadMessages() }),
+    onRealtime('reconnect', () => { if (props.modelValue) load() }),
     onRealtime('chat', frame => { if (!props.modelValue) return; if (frame?.sessionId && String(frame.sessionId) !== String(activeId.value)) load(); else loadMessages() })
   ]
 })

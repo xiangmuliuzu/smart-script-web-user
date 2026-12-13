@@ -26,7 +26,7 @@
 </template>
 
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 const props = defineProps({
@@ -84,18 +84,23 @@ function onKeydown(event) {
 function onViewportChange() {
   if (open.value) place()
 }
-onMounted(() => {
+function bindGlobalListeners() {
   document.addEventListener('click', onDocumentClick)
   document.addEventListener('keydown', onKeydown)
   window.addEventListener('resize', onViewportChange)
   window.addEventListener('scroll', onViewportChange, true)
-})
-onBeforeUnmount(() => {
+}
+function unbindGlobalListeners() {
   document.removeEventListener('click', onDocumentClick)
   document.removeEventListener('keydown', onKeydown)
   window.removeEventListener('resize', onViewportChange)
   window.removeEventListener('scroll', onViewportChange, true)
+}
+watch(open, value => {
+  if (value) bindGlobalListeners()
+  else unbindGlobalListeners()
 })
+onBeforeUnmount(unbindGlobalListeners)
 </script>
 
 <style scoped>

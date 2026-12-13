@@ -256,8 +256,7 @@ async function submit() {
 
 onMounted(async () => {
   loadBinds()
-  await loadOverview()
-  await loadList()
+  await Promise.all([loadOverview(), loadList()])
 })
 </script>
 

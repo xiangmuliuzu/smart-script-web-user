@@ -127,39 +127,57 @@ async function loadRankings() {
   } catch (failure) { error.value = failure.message || '热门榜加载失败' }
   finally { loading.value = false }
 }
+const chapterCache = new Map()
+let chapterRequestSeq = 0
 async function openWork(work) {
   const id = work?.workId || work?.id
   if (!id) return
   activeWork.value = work; previewLoading.value = true; previewError.value = ''; previewChapters.value = []; selectedChapter.value = null; chapterContent.value = ''
   try {
     const [detailResponse, previewResponse] = await Promise.all([
-      request(`/api/v1/content/works/${encodeURIComponent(id)}`, { authenticated:false }),
-      request(`/api/v1/content/works/${encodeURIComponent(id)}/preview`, { authenticated:false })
+      request(`/api/v1/content/works/${encodeURIComponent(id)}`, { authenticated:false, dedupe: true, cacheTtl: 60000 }),
+      request(`/api/v1/content/works/${encodeURIComponent(id)}/preview`, { authenticated:false, dedupe: true, cacheTtl: 60000 })
     ])
     activeWork.value = { ...work, ...(detailResponse?.data ?? detailResponse) }
     previewChapters.value = asList((previewResponse?.data ?? previewResponse)?.previewChapters)
+    previewLoading.value = false
     if (previewChapters.value.length) {
       const lastId = loadLastChapter(id)
       const resume = previewChapters.value.find(chapter => String(chapter.chapterId) === lastId) || previewChapters.value[0]
-      await readChapter(resume)
+      readChapter(resume)
     }
   } catch (failure) { previewError.value = failure.message || '作品预览暂时不可用' }
   finally { previewLoading.value = false }
 }
 async function readChapter(chapter) {
   saveChapterPosition(selectedChapter.value, true)
+  const seq = ++chapterRequestSeq
   if (!chapter?.chapterId) { selectedChapter.value = chapter; chapterContent.value = chapter?.content || ''; return }
   const workId = activeWork.value?.workId || activeWork.value?.id
   if (workId != null) saveLastChapter(workId, chapter.chapterId)
-  selectedChapter.value = chapter; chapterLoading.value = true; chapterContent.value = ''
-  try {
-    const response = await request(`/api/v1/content/chapters/${encodeURIComponent(chapter.chapterId)}`, { authenticated:false })
-    const detail = response?.data ?? response
-    chapterContent.value = detail?.formattedContent || detail?.content || '该章节暂时没有可展示的试读内容。'
-  } catch (failure) { chapterContent.value = failure.message || '该章节暂时无法试读' }
-  finally {
+  selectedChapter.value = chapter
+  const cached = chapterCache.get(chapter.chapterId)
+  if (cached !== undefined) {
+    chapterContent.value = cached
     chapterLoading.value = false
-    if (selectedChapter.value?.chapterId === chapter.chapterId && chapterContent.value) restoreChapterPosition(chapter)
+    restoreChapterPosition(chapter)
+    return
+  }
+  chapterLoading.value = true; chapterContent.value = ''
+  try {
+    const response = await request(`/api/v1/content/chapters/${encodeURIComponent(chapter.chapterId)}`, { authenticated:false, dedupe: true })
+    if (seq !== chapterRequestSeq) return
+    const detail = response?.data ?? response
+    const content = detail?.formattedContent || detail?.content || '该章节暂时没有可展示的试读内容。'
+    if (chapterCache.size > 40) chapterCache.delete(chapterCache.keys().next().value)
+    chapterCache.set(chapter.chapterId, content)
+    chapterContent.value = content
+  } catch (failure) { if (seq === chapterRequestSeq) chapterContent.value = failure.message || '该章节暂时无法试读' }
+  finally {
+    if (seq === chapterRequestSeq) {
+      chapterLoading.value = false
+      if (selectedChapter.value?.chapterId === chapter.chapterId && chapterContent.value) restoreChapterPosition(chapter)
+    }
   }
 }
 function closeWork() { saveChapterPosition(selectedChapter.value, true); activeWork.value = null; selectedChapter.value = null; chapterContent.value = ''; previewChapters.value = [] }

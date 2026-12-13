@@ -137,18 +137,24 @@ const extendedHoursOf = stage => historyOf(stage.stageId)
   .reduce((sum, row) => sum + (Number(row.days) || 0) * 24 + (Number(row.hours) || 0), 0)
 // 截止时间颜色跟阶段走（逾期红/临期橙/其余中性），不再无条件标红
 const dueClass = stage => ['sc-due', dueTone(stage) === 'danger' ? 'sc-danger' : dueTone(stage) === 'warn' ? 'sc-warn' : '']
-async function loadStages() {
-  pending.value = true; error.value = ''
-  try { stages.value = await api.value.demandStages(props.demand.demandId) || [] }
-  catch (failure) { error.value = failure.message || '轮次加载失败'; await handleError(failure) }
-  finally { pending.value = false }
+const TERMINAL_DEMAND_STATUSES = new Set(['completed', 'failed', 'rejected', 'cancelled', 'closed'])
+const isTerminal = computed(() =>
+  TERMINAL_DEMAND_STATUSES.has(String(props.demand?.status || '').toLowerCase())
+  || (stages.value.length > 0 && stages.value.every(s => s.status === 'approved'))
+)
+
+async function loadStages({ silent = false } = {}) {
+  if (!silent) { pending.value = true; error.value = '' }
+  try { stages.value = await api.value.demandStages(props.demand.demandId) || []; error.value = '' }
+  catch (failure) { if (!silent) { error.value = failure.message || '轮次加载失败'; await handleError(failure) } }
+  finally { if (!silent) pending.value = false }
 }
 async function loadHistory() {
   try { history.value = await api.value.demandExtendHistory(props.demand.demandId) || [] }
   catch { history.value = [] } // 历史为空属正常，不打断面板
 }
 // 提交交付物后本轮进 ai_reviewing，后端异步出结果，沿用 APP 的 5 秒轮询口径
-async function reload() { await Promise.all([loadStages(), loadHistory()]) }
+async function reload({ silent = false } = {}) { await Promise.all([loadStages({ silent }), loadHistory()]) }
 function toggleHistory(stage) { historyOpen[stage.stageId] = !historyOpen[stage.stageId] }
 function openDeliver(stage) {
   current.value = stage
@@ -190,11 +196,19 @@ async function doRequestExtend() {
 }
 onMounted(async () => {
   await reload()
-  clockTimer = setInterval(() => { tick.value++ }, 60000)
-  // 有轮次卡在 AI 审核中时按 5 秒轮询取结果（与 APP 同口径）
-  pollTimer = setInterval(() => { if (stages.value.some(stage => stage.status === 'ai_reviewing')) reload() }, 5000)
-  // 延时审批与下一轮激活由平台侧处理：30 秒重拉，截止时间/剩余时长自动同步
-  syncTimer = setInterval(() => { if (!busy.value) reload() }, 30000)
+  clockTimer = setInterval(() => { if (document.visibilityState === 'visible') tick.value++ }, 60000)
+  // 有轮次卡在 AI 审核中时按 5 秒静默轮询取结果（不置 pending 闪烁）
+  pollTimer = setInterval(() => {
+    if (document.visibilityState === 'visible' && stages.value.some(stage => stage.status === 'ai_reviewing')) {
+      reload({ silent: true })
+    }
+  }, 5000)
+  // 延时审批与下一轮激活由平台侧处理：30 秒静默重拉；任务终态或后台不可见时跳过
+  syncTimer = setInterval(() => {
+    if (document.visibilityState === 'visible' && !busy.value && !isTerminal.value) {
+      reload({ silent: true })
+    }
+  }, 30000)
 })
 onUnmounted(() => { clearInterval(clockTimer); clearInterval(pollTimer); clearInterval(syncTimer) })
 defineExpose({ reload })

@@ -9,17 +9,17 @@
     </button>
     <div class="sub-group">章节</div>
     <button
-      v-for="chapter in chapters"
-      :key="chapter.chapterNo"
+      v-for="row in chapterRows"
+      :key="row.chapter.chapterNo"
       type="button"
       class="sub-item"
-      :class="{ active: view === 'chapter' && activeChapterNo === chapter.chapterNo }"
-      @click="emit('select-chapter', chapter.chapterNo)"
+      :class="{ active: view === 'chapter' && activeChapterNo === row.chapter.chapterNo }"
+      @click="emit('select-chapter', row.chapter.chapterNo)"
     >
-      <b aria-hidden="true">{{ String(chapter.chapterNo).padStart(2, '0') }}</b>
-      <span>{{ chapter.chapterTitle || `第 ${chapter.chapterNo} 章` }}</span>
-      <span class="ch-status" :aria-label="statusText(chapter)">
-        <i v-for="dot in statusOf(chapter)" :key="dot.key" :class="{ on: dot.on }">{{ dot.label }}</i>
+      <b aria-hidden="true">{{ String(row.chapter.chapterNo).padStart(2, '0') }}</b>
+      <span>{{ row.chapter.chapterTitle || `第 ${row.chapter.chapterNo} 章` }}</span>
+      <span class="ch-status" :aria-label="row.statusText">
+        <i v-for="dot in row.dots" :key="dot.key" :class="{ on: dot.on }">{{ dot.label }}</i>
       </span>
     </button>
     <div v-if="!chapters.length" class="sub-empty">还没有章节。点「新建章节」，AI 会依据作品资料生成本章概要。</div>
@@ -39,6 +39,7 @@
   </aside>
 </template>
 <script setup>
+import { computed } from 'vue'
 import { chapterStatusDots } from '../../../utils/blueprint.js'
 
 // 第二栏：作品导航（作品大纲 / 资产信息 / 作品设置 / 提交审核）+ 章节列表（概/文/镜三态灯）+ 新建章节。
@@ -56,13 +57,34 @@ const props = defineProps({
 })
 const emit = defineEmits(['navigate', 'select-chapter', 'new-chapter', 'settings', 'submit'])
 
-function storyboardOf(chapter) {
-  return (props.storyboards || []).find(board =>
-    (chapter?.chapterId && Number(board.chapterId) === Number(chapter.chapterId))
-    || (Number(board.chapterNo) === Number(chapter?.chapterNo))
-    || (board.chapterTitle && board.chapterTitle === chapter?.chapterTitle)
-  ) || null
-}
-const statusOf = chapter => chapterStatusDots(chapter, storyboardOf(chapter))
-const statusText = chapter => statusOf(chapter).map(dot => `${dot.label}${dot.on ? '有' : '无'}`).join(' ')
+const storyboardIndex = computed(() => {
+  const byId = new Map()
+  const byNo = new Map()
+  const byTitle = new Map()
+  for (const board of props.storyboards || []) {
+    if (board?.chapterId != null) {
+      const id = Number(board.chapterId)
+      if (!byId.has(id)) byId.set(id, board)
+    }
+    if (board?.chapterNo != null) {
+      const no = Number(board.chapterNo)
+      if (!byNo.has(no)) byNo.set(no, board)
+    }
+    if (board?.chapterTitle && !byTitle.has(board.chapterTitle)) byTitle.set(board.chapterTitle, board)
+  }
+  return { byId, byNo, byTitle }
+})
+
+const chapterRows = computed(() => {
+  const { byId, byNo, byTitle } = storyboardIndex.value
+  return (props.chapters || []).map(chapter => {
+    const board = (chapter?.chapterId != null && byId.get(Number(chapter.chapterId)))
+      || byNo.get(Number(chapter?.chapterNo))
+      || (chapter?.chapterTitle && byTitle.get(chapter.chapterTitle))
+      || null
+    const dots = chapterStatusDots(chapter, board)
+    const statusText = dots.map(dot => `${dot.label}${dot.on ? '有' : '无'}`).join(' ')
+    return { chapter, dots, statusText }
+  })
+})
 </script>

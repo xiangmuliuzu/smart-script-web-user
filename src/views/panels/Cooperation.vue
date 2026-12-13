@@ -225,7 +225,7 @@
   </PortalLayer>
 </template>
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
 import QRCode from 'qrcode'
@@ -234,8 +234,8 @@ import LoadState from '../../components/LoadState.vue'
 import TradeRecordPager from '../../components/TradeRecordPager.vue'
 import { useWorkPageSize } from '../../utils/workPageSize.js'
 import RightsFilters from './RightsFilters.vue'
-import ContractPanel from '../../components/trade/ContractPanel.vue'
-import ContractSignDialog from '../../components/trade/ContractSignDialog.vue'
+const ContractPanel = defineAsyncComponent(() => import('../../components/trade/ContractPanel.vue'))
+const ContractSignDialog = defineAsyncComponent(() => import('../../components/trade/ContractSignDialog.vue'))
 import TradeTemplatePanel from '../../components/trade/TradeTemplatePanel.vue'
 import { usePortal } from '../../utils/portal.js'
 import { avatarUrl, contractHtml } from '../../utils/avatarUrl.js'
@@ -509,17 +509,19 @@ async function selectSession(s) {
   chatLoading.value = true
   chatError.value = ''
   lastMsgId = 0
-  if (s.inquiryId) {
-    const inquiry = await api.value.getInquiry(s.inquiryId).catch(() => null)
-    if (version !== sessionVersion || disposed) return
-    sessionInquiry.value = inquiry
-  }
-  await loadChatMessages()
-  if (version !== sessionVersion || disposed) return
-  await loadLatestQuote()
+  await Promise.allSettled([
+    s.inquiryId
+      ? api.value.getInquiry(s.inquiryId).then(inquiry => {
+        if (version === sessionVersion && !disposed) sessionInquiry.value = inquiry
+      }).catch(() => null)
+      : Promise.resolve(),
+    loadChatMessages(),
+    s.inquiryId ? loadLatestQuote() : Promise.resolve()
+  ])
   if (version !== sessionVersion || disposed) return
   if (s.unread) {
-    try { await api.value.readChatSession(s.sessionId); s.unread = 0; await refreshUnread() } catch { /* 标记失败不打断阅读 */ }
+    s.unread = 0
+    api.value.readChatSession(s.sessionId).then(() => refreshUnread()).catch(() => { /* 标记失败不打断阅读 */ })
   }
   if (chatSessionId.value === sessionId && !disposed) {
     await nextTick()
@@ -720,11 +722,14 @@ async function loadChatMessages() {
   } catch (e) { if (version === sessionVersion && !disposed) chatError.value = e.message }
   finally { if (version === sessionVersion && !disposed) chatLoading.value = false }
 }
+let pollInFlight = false
 /** 增量拉取新消息（仅追加，不替换旧消息，避免闪烁） */
 async function pollNewMessages() {
+  if (pollInFlight) return
   const version = sessionVersion
   const sessionId = chatSessionId.value
   if (!sessionId) return
+  pollInFlight = true
   try {
     const msgs = await api.value.listChat(sessionId)
     if (version !== sessionVersion || disposed) return
@@ -740,19 +745,22 @@ async function pollNewMessages() {
       if (atBottom) await nextTick(), scrollChatBottom()
     }
   } catch { /* 轮询失败静默忽略 */ }
+  finally { pollInFlight = false }
 }
 async function loadLatestQuote() {
   const inqId = activeSessionInquiryId.value
   if (!inqId) return
   const request = ++quoteRequest
   quoteState.value = 'loading'
+  const historyTask = loadQuoteHistory()
   try {
     const quote = await api.value.getLatestQuote(inqId)
     if (request !== quoteRequest || disposed || activeSessionInquiryId.value !== inqId) return
     latestQuote.value = quote
     quoteState.value = 'ready'
-    await loadQuoteHistory()
+    await historyTask
   } catch {
+    await historyTask
     if (request === quoteRequest && !disposed) quoteState.value = 'error'
   }
 }
@@ -783,7 +791,9 @@ function startChatPoll() {
   stopChatPoll()
   if (disposed || tab.value !== 'session' || !chatSessionId.value) return
   const delay = isRealtimeConnected() ? CHAT_POLL_CONNECTED_MS : CHAT_POLL_DISCONNECTED_MS
-  chatPollTimer = setInterval(() => { if (chatSessionId.value && tab.value === 'session') pollNewMessages() }, delay)
+  chatPollTimer = setInterval(() => {
+    if (document.visibilityState === 'visible' && chatSessionId.value && tab.value === 'session') pollNewMessages()
+  }, delay)
 }
 function stopChatPoll() {
   if (chatPollTimer) { clearInterval(chatPollTimer); chatPollTimer = null }
@@ -860,9 +870,7 @@ async function doAcceptLatestQuote() {
     const r = await api.value.acceptQuote(quoteId, price)
     if (disposed || version !== sessionVersion) return
     ElMessage.success('已接受报价' + (r?.orderId ? '，订单已生成' : ''))
-    await loadLatestQuote()
-    await loadChatMessages()
-    await loadInquiries()
+    await Promise.allSettled([loadLatestQuote(), loadChatMessages(), loadInquiries()])
     if (r?.orderId) await goToOrder(r)
   } catch (e) {
     if (e === 'cancel' || e === 'close' || disposed || version !== sessionVersion) return
@@ -1156,7 +1164,6 @@ watch(tab, v => {
   quoteVisible.value = false
   if (v === 'inquiry') loadInquiries()
   else if (v === 'session') loadSessions()
-  else if (v === 'contract') nextTick(() => contractPanelRef.value?.refresh())
   else if (v === 'order') openOrders()
 })
 // 整页模式没有抽屉/弹窗的开关，initialTab 变化即切换模块 Tab。
@@ -1202,6 +1209,13 @@ function recoverTradeView() {
 }
 function onVisibilityChange() { if (document.visibilityState === 'visible') recoverTradeView() }
 // 订单页打开的合同预览/签署弹窗也要听合同帧：对方修改或签署后，关掉我方旧签署弹窗并刷新预览与订单列表
+function onTradeNotificationFrame(frame) {
+  const biz = String(frame?.businessType || '').toUpperCase()
+  const type = String(frame?.type || '').toUpperCase()
+  if (type === 'TRANSACTION' || ['INQUIRY', 'ORDER', 'CONTRACT', 'DELIVERY', 'QUOTE'].includes(biz)) {
+    refreshTradeLists()
+  }
+}
 function onTradeContractFrame(frame) {
   const cid = Number(frame?.contractId) || 0
   const watching = cid !== 0 && Number(orderContract.value?.contractId) === cid
@@ -1211,7 +1225,6 @@ function onTradeContractFrame(frame) {
   }
   if (watching) reloadOrderContract()
   else if (tab.value === 'order') loadOrders()
-  else if (tab.value === 'contract') nextTick(() => contractPanelRef.value?.refresh())
 }
 let realtimeOff = []
 onMounted(() => {
@@ -1222,7 +1235,7 @@ onMounted(() => {
   realtimeOff = [
     onRealtime('connected', startChatPoll),
     onRealtime('disconnected', startChatPoll),
-    onRealtime('notification', refreshTradeLists),
+    onRealtime('notification', onTradeNotificationFrame),
     onRealtime('reconnect', recoverTradeView),
     // 合同帧主要影响订单状态（签满 confirmed→paying、作废回滚）；合同页签由 ContractPanel 自行处理弹窗与刷新
     onRealtime('contract', onTradeContractFrame),

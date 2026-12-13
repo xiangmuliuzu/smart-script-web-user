@@ -133,8 +133,11 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    config.value = await api.value.getRechargeConfig(user.value.userId)
-    const result = await api.value.listRechargeOrders(user.value.userId, 10)
+    const [cfg, result] = await Promise.all([
+      api.value.getRechargeConfig(user.value.userId),
+      api.value.listRechargeOrders(user.value.userId, 10)
+    ])
+    config.value = cfg
     orders.value = result?.orders || []
     if (!channel.value || !channels.value.some(item => item.code === channel.value)) {
       channel.value = channels.value.find(item => item.enabled)?.code || ''
