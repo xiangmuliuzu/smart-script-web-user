@@ -287,8 +287,8 @@
       <form v-if="assetEditor" class="asset-form" @submit.prevent="saveAssetEditor">
         <label v-for="field in assetFields" :key="field.key" class="asset-field">
           <span>{{ field.label }}<em v-if="field.required"> *</em></span>
-          <textarea v-if="field.type === 'textarea'" v-model="assetEditor.draft[field.key]" rows="3" :disabled="assetSaving" @input="markAssetDraft(assetEditor.kind, assetEditor.key, assetEditor.draft)" />
-          <input v-else v-model="assetEditor.draft[field.key]" type="text" :disabled="assetSaving" @input="markAssetDraft(assetEditor.kind, assetEditor.key, assetEditor.draft)" />
+          <textarea v-if="field.type === 'textarea'" v-model="assetEditor.draft[field.key]" rows="3" :disabled="assetSaving" :placeholder="field.hint || ''" @input="markAssetDraft(assetEditor.kind, assetEditor.key, assetEditor.draft)" />
+          <input v-else v-model="assetEditor.draft[field.key]" type="text" :disabled="assetSaving" :placeholder="field.hint || ''" @input="markAssetDraft(assetEditor.kind, assetEditor.key, assetEditor.draft)" />
         </label>
         <p v-if="!editable" class="asset-form-note">作品审核中或没有编辑权限，当前只能查看。</p>
         <div class="row-actions">
@@ -333,7 +333,10 @@ import { documentText } from '../../../utils/document.js'
 import {
   appendToDocument,
   chapterStats,
+  characterLedgerLine,
   emptyChapterMeta,
+  itemLedgerLine,
+  ledgerCell,
   ledgerToBlueprint,
   nameKey,
   normalizeChapterMeta,
@@ -494,8 +497,8 @@ function mergeLedgerAssets(seed) {
     return list
   }
   const fromLedger = ledgerToBlueprint({ ...ledger, updateTime: work.value?.updateTime })
-  seed.characters = mergeList(seed.characters, fromLedger.characters, ['role', 'age', 'gender', 'appearance', 'trait', 'goal', 'growth', 'secret'])
-  seed.items = mergeList(seed.items, fromLedger.items, ['desc', 'state', 'owner', 'count'])
+  seed.characters = mergeList(seed.characters, fromLedger.characters, ['role', 'age', 'gender', 'appearance', 'trait', 'goal', 'growth', 'secret', 'note'])
+  seed.items = mergeList(seed.items, fromLedger.items, ['desc', 'state', 'owner', 'count', 'note'])
   // 章节资料里出现过的人物（cast）同样补档：键与台账/会话同口径（nameKey）。
   const metas = chapterMetas.value || {}
   for (const no of Object.keys(metas).sort((a, b) => Number(a) - Number(b))) {
@@ -1392,14 +1395,16 @@ const CHARACTER_FIELDS = [
   { key: 'trait', label: '性格' },
   { key: 'goal', label: '目标' },
   { key: 'growth', label: '成长' },
-  { key: 'secret', label: '藏着的事', type: 'textarea' }
+  { key: 'secret', label: '藏着的事', type: 'textarea' },
+  { key: 'note', label: '生图备注', type: 'textarea', hint: '只影响 AI 生图，会拼在画风与人物信息之后' }
 ]
 const ITEM_FIELDS = [
   { key: 'name', label: '名称', required: true },
   { key: 'owner', label: '归属 / 持有人' },
   { key: 'count', label: '数量' },
   { key: 'state', label: '当前状态' },
-  { key: 'desc', label: '描述', type: 'textarea' }
+  { key: 'desc', label: '描述', type: 'textarea' },
+  { key: 'note', label: '生图备注', type: 'textarea', hint: '只影响 AI 生图，会拼在画风与物品信息之后' }
 ]
 const assetFields = computed(() => assetEditor.value?.kind === 'characters' ? CHARACTER_FIELDS : ITEM_FIELDS)
 function openAssetEditor(kind, item) {
@@ -1421,7 +1426,7 @@ function closeAssetEditor() {
 // 人物 / 物品文本回写台账：键名与 parseCharacterBlocks / parsePropsText 的解析口径一致。
 const NL = String.fromCharCode(10)
 // 台账文本转成一格内容：竖线、换行都会被解析层当分隔符，写入前统一替换为空格。
-const cellText = value => String(value || '').split(NL).join(' ').split('|').join(' ').split('｜').join(' ').trim()
+const cellText = ledgerCell
 const linesOf = text => String(text || '').split(NL)
 // 取台账行首的名称，口径与 parseCharacterBlocks / parsePropsText 一致。
 function firstCell(kind, line) {
@@ -1436,15 +1441,9 @@ function firstCell(kind, line) {
   for (const sep of ['｜', '|']) { const i = text.indexOf(sep); if (i >= 0 && i < pos) pos = i }
   return cellText(text.slice(0, pos))
 }
-// 人物：名称（年龄/性别）：身份｜外貌｜性格｜目标｜成长｜藏着的事；物品：名称｜数量｜归属｜状态｜描述。
-function assetLine(kind, entry) {
-  const cell = cellText
-  if (kind === 'characters') {
-    const bracket = [entry.age, entry.gender].filter(Boolean).join('/')
-    return cell(entry.name) + (bracket ? '（' + bracket + '）' : '') + '：' + [entry.role, entry.appearance, entry.trait, entry.goal, entry.growth, entry.secret].map(cell).join('｜')
-  }
-  return [entry.name, entry.count, entry.owner, entry.state, entry.desc].map(cell).join('｜')
-}
+// 人物：名称（年龄/性别）：身份｜外貌｜性格｜目标｜成长｜藏着的事｜生图备注；
+// 物品：名称｜数量｜归属｜状态｜描述｜生图备注。序列化与解析同在 blueprint.js，往返不会错位。
+const assetLine = (kind, entry) => kind === 'characters' ? characterLedgerLine(entry) : itemLedgerLine(entry)
 // 资产档案修改先记在编辑草稿里；弹窗内保存与任意位置保存都走 flushPendingAsset。
 const assetDraft = ref(null)
 function markAssetDraft(kind, key, draft) {

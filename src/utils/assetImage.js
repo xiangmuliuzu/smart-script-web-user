@@ -122,6 +122,7 @@ function characterVars(character, view, meta, style, notes) {
     viewCaption: VIEW_CAPTION[view],
     direction: meta.direction,
     style,
+    note: str(character.note),
     notes
   }
 }
@@ -133,8 +134,21 @@ function itemVars(item, view, meta, style, notes) {
     viewCaption: ITEM_VIEW_CAPTION[view],
     direction: meta.direction,
     style,
+    note: str(item.note),
     notes
   }
+}
+/**
+ * 档案里的「生图备注」与调用方传入的补充说明合成末尾的「补充要求」。
+ * 备注是用户写给生图的，所以拼在画风与人物信息之后；两处内容重复时只留一次。
+ */
+function mergeNotes(...parts) {
+  const kept = []
+  for (const part of parts) {
+    const text = str(part).trim()
+    if (text && !kept.includes(text)) kept.push(text)
+  }
+  return kept.join('；')
 }
 /** 负向词同样取管理端模板（画风组优先），缺失回落内置。 */
 function negativeOf(key, fallback, styleId = 0) {
@@ -145,10 +159,11 @@ function negativeOf(key, fallback, styleId = 0) {
 export function characterViewPrompt(character, view, { style = '', notes = '', styleId = 0 } = {}) {
   const meta = CHARACTER_VIEWS.find(item => item.key === view)
   if (!meta) throw new Error(`未知视角：${view}`)
+  const tail = mergeNotes(notes, character.note)
   const remote = templateOf(view === 'front' ? 'ai.image.character_front' : 'ai.image.character_ref', styleId)
   if (remote) {
-    const rendered = renderTemplate(remote, characterVars(character, view, meta, style, notes))
-    if (rendered.trim()) return withTail(rendered, style, notes)
+    const rendered = renderTemplate(remote, characterVars(character, view, meta, style, tail))
+    if (rendered.trim()) return withTail(rendered, style, tail)
   }
   const identity = [str(character.age), str(character.gender)].filter(Boolean).join('/')
   const withRef = view !== 'front'
@@ -167,7 +182,7 @@ export function characterViewPrompt(character, view, { style = '', notes = '', s
     '不要：只画大腿以上或膝盖以上的半身像、裁切掉脚部或头顶、任何文字与标注、水印、多余人物、镜面分身、同图多视角拼图、背景道具、畸形的手指。',
     CHECK_BODY,
     style && `整体画风：${style}`,
-    notes && `补充要求：${notes}`
+    tail && `补充要求：${tail}`
   ].filter(Boolean).join('\n')
 }
 
@@ -175,10 +190,11 @@ export function characterViewPrompt(character, view, { style = '', notes = '', s
 export function itemViewPrompt(item, view, { style = '', notes = '', styleId = 0 } = {}) {
   const meta = ITEM_VIEWS.find(item2 => item2.key === view)
   if (!meta) throw new Error(`未知视角：${view}`)
+  const tail = mergeNotes(notes, item.note)
   const remote = templateOf(view === 'front' ? 'ai.image.item_front' : 'ai.image.item_ref', styleId)
   if (remote) {
-    const rendered = renderTemplate(remote, itemVars(item, view, meta, style, notes))
-    if (rendered.trim()) return withTail(rendered, style, notes)
+    const rendered = renderTemplate(remote, itemVars(item, view, meta, style, tail))
+    if (rendered.trim()) return withTail(rendered, style, tail)
   }
   const withRef = view !== 'front'
   return [
@@ -195,7 +211,7 @@ export function itemViewPrompt(item, view, { style = '', notes = '', styleId = 0
     '不要：被裁切局部的道具、画面中出现第二个物体、文字与标注、水印、手持的人、复杂场景背景。',
     CHECK_ITEM,
     style && `整体画风：${style}`,
-    notes && `补充要求：${notes}`
+    tail && `补充要求：${tail}`
   ].filter(Boolean).join('\n')
 }
 

@@ -72,6 +72,7 @@ export function normalizeBlueprint(raw) {
       secret: cleanText(entry.secret),
       growth: cleanText(entry.growth),
       appearance: cleanText(entry.appearance),
+      note: cleanText(entry.note),
       portraitUrl: cleanText(entry.portraitUrl),
       threeViewUrls: entry.threeViewUrls && typeof entry.threeViewUrls === 'object' ? entry.threeViewUrls : {},
       color: cleanText(entry.color) || PALETTE[index % PALETTE.length]
@@ -96,6 +97,7 @@ export function normalizeBlueprint(raw) {
       owner: cleanText(entry.owner),
       count: cleanText(entry.count),
       state: cleanText(entry.state),
+      note: cleanText(entry.note),
       imageUrl: cleanText(entry.imageUrl),
       threeViewUrls: entry.threeViewUrls && typeof entry.threeViewUrls === 'object' ? entry.threeViewUrls : {},
       track
@@ -202,11 +204,11 @@ function escapeRegExp(text) {
 }
 
 /**
- * 解析「姓名（年龄/性别）：身份｜外貌｜性格｜动机与软肋｜成长线」人物卡。
+ * 解析「姓名（年龄/性别）：身份｜外貌｜性格｜动机与软肋｜成长线｜藏着的事｜生图备注」人物卡。
  * 兼容「姓名：描述」单段写法和逐行续写；解析不到的行不会吞掉上一人。
  */
 function splitCharacterFields(text) {
-  // 五个位置是固定的（身份/外貌/性格/动机/成长），空槽必须保留，否则往返后字段会错位。
+  // 前六格位置固定（身份/外貌/性格/动机/成长/秘密），空槽必须保留，否则往返后字段会错位。
   return String(text).split(/[｜|]/).map(part => part.trim())
 }
 
@@ -220,11 +222,14 @@ export function parseCharacterBlocks(value) {
     const match = line.match(re)
     if (match && !skip.test(match[1])) {
       const [age, gender] = cleanText(match[2]).split(/[/／、,，]/).map(part => part.trim())
+      const cells = cleanText(match[3]) ? splitCharacterFields(match[3]) : []
       characters.push({
         name: match[1],
         age: age || '',
         gender: gender || '',
-        fields: cleanText(match[3]) ? splitCharacterFields(match[3]) : []
+        // 只有台账里真写了第 7 格才算生图备注：续行会往 fields 末尾追加，不能被读成备注。
+        note: cells[6] || '',
+        fields: cells
       })
       continue
     }
@@ -247,6 +252,7 @@ export function parseCharacterBlocks(value) {
     goal: character.fields[3] || '',
     growth: character.fields[4] || '',
     secret: character.fields[5] || '',
+    note: character.note,
     color: PALETTE[index % PALETTE.length]
   }))
 }
@@ -264,7 +270,7 @@ function guessIcon(...parts) {
   return ICON_HINTS.find(hint => hint.re.test(text))?.icon || 'generic'
 }
 
-/** 解析道具档案：名称｜件数持有人｜当前状态｜外观。缺列不补假值。 */
+/** 解析道具档案：名称｜件数持有人｜当前状态｜外观｜生图备注。缺列不补假值。 */
 export function parsePropsText(value) {
   return compact(value).map((line, index) => {
     const cells = line.split(/[｜|]/).map(cell => cell.trim())
@@ -276,10 +282,36 @@ export function parsePropsText(value) {
       owner: cells[2] || '',
       state: cells[3] || '',
       desc: cells[4] || '',
+      note: cells[5] || '',
       icon: guessIcon(name, cells[4]),
       track: []
     }
   }).filter(item => item.name)
+}
+
+/**
+ * 台账单元格：换行与竖线都会被解析层当分隔符，写回前一律抹平成空格。
+ */
+export const ledgerCell = value => String(value ?? '').replace(/[\r\n]/g, ' ').split('|').join(' ').split('｜').join(' ').trim()
+
+/**
+ * 人物档案 → 台账行：`名称（年龄/性别）：身份｜外貌｜性格｜目标｜成长｜藏着的事｜生图备注`。
+ * 生图备注是末格，留空就不写第 7 格，旧台账按缺列读成空串。
+ */
+export function characterLedgerLine(entry = {}) {
+  const cell = ledgerCell
+  const bracket = [entry.age, entry.gender].filter(Boolean).join('/')
+  const cells = [entry.role, entry.appearance, entry.trait, entry.goal, entry.growth, entry.secret].map(cell)
+  const note = cell(entry.note)
+  return cell(entry.name) + (bracket ? '（' + bracket + '）' : '') + '：' + (note ? cells.concat(note) : cells).join('｜')
+}
+
+/** 物品档案 → 台账行：`名称｜数量｜归属｜状态｜描述｜生图备注`（备注同上，留空不占格）。 */
+export function itemLedgerLine(entry = {}) {
+  const cell = ledgerCell
+  const cells = [entry.name, entry.count, entry.owner, entry.state, entry.desc].map(cell)
+  const note = cell(entry.note)
+  return (note ? cells.concat(note) : cells).join('｜')
 }
 
 /** 解析关系行：A ↔ B：关系性质 + 张力 + 藏着的事。返回名称对，由调用方换成 key。 */

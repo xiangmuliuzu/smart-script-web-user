@@ -192,29 +192,37 @@
           </div>
           <button class="close" type="button" aria-label="关闭" @click="closeGallery">×</button>
         </header>
-        <div class="modal-body">
+        <div ref="galleryBody" class="modal-body">
           <div class="gallery-filter">
-            <select v-model="gallery.style" @change="loadGallery()">
+            <select v-model="gallery.style" @change="loadGallery(1)">
               <option value="">全部风格</option>
               <option value="2d">二维</option>
               <option value="3d_anime">三维动漫</option>
               <option value="photorealistic">写实</option>
               <option value="semi_realistic">半写实</option>
             </select>
-            <input v-model="gallery.keyword" type="text" maxlength="50" placeholder="按素材名称搜索…" @keyup.enter="loadGallery()" />
-            <button class="btn sm" type="button" :disabled="gallery.loading" @click="loadGallery()">搜索</button>
+            <input v-model="gallery.keyword" type="text" maxlength="50" placeholder="按素材名称搜索…" @keyup.enter="loadGallery(1)" />
+            <button class="btn sm" type="button" :disabled="gallery.loading" @click="loadGallery(1)">搜索</button>
           </div>
           <p v-if="gallery.loading" class="blue-empty">素材加载中…</p>
           <p v-else-if="gallery.error" class="gen-error">{{ gallery.error }}</p>
           <p v-else-if="!gallery.rows.length" class="blue-empty">图库暂无可用的人物三视图素材，可换个风格或关键词，或改用 AI 生成。</p>
-          <div v-else class="gallery-grid">
-            <button v-for="row in gallery.rows" :key="row.id" type="button" class="gallery-item" :class="{ picked: gallery.picked?.id === row.id }" @click="gallery.picked = row">
-              <span class="gallery-trio">
-                <img v-for="view in CHARACTER_VIEWS" :key="view.key" :src="resolveImage(row.views?.[view.key] || '')" :alt="row.name + view.label" loading="lazy" />
-              </span>
-              <span class="gallery-name">{{ row.name }} · {{ CHARACTER_VIEWS.map(view => view.label).join('/') }}</span>
-            </button>
-          </div>
+          <template v-else>
+            <div class="gallery-grid">
+              <button v-for="row in gallery.rows" :key="row.id" type="button" class="gallery-item" :class="{ picked: gallery.picked?.id === row.id }" @click="gallery.picked = row">
+                <span class="gallery-trio">
+                  <img v-for="view in CHARACTER_VIEWS" :key="view.key" :src="resolveImage(row.views?.[view.key] || '')" :alt="row.name + view.label" loading="lazy" />
+                </span>
+                <span class="gallery-name">{{ row.name }} · {{ CHARACTER_VIEWS.map(view => view.label).join('/') }}</span>
+              </button>
+            </div>
+            <!-- 每页固定 3 行 × 4 组：一屏看完一页，翻页比滚动快 -->
+            <div v-if="gallery.total > GALLERY_PAGE_SIZE" class="gallery-pager">
+              <button class="btn sm quiet" type="button" :disabled="gallery.page <= 1" @click="loadGallery(gallery.page - 1)">上一页</button>
+              <span class="gallery-page-info">第 {{ gallery.page }} / {{ galleryPages }} 页 · 共 {{ gallery.total }} 组</span>
+              <button class="btn sm quiet" type="button" :disabled="gallery.page >= galleryPages" @click="loadGallery(gallery.page + 1)">下一页</button>
+            </div>
+          </template>
         </div>
         <footer class="modal-foot">
           <button class="btn quiet" type="button" :disabled="gallery.applying" @click="closeGallery">取消</button>
@@ -331,28 +339,37 @@ async function genItem(item) {
 }
 
 /* ───────── 图库免费素材 ───────── */
-const gallery = reactive({ open: false, loading: false, applying: false, rows: [], style: '', keyword: '', picked: null, character: null, error: '' })
+// 一页三行、每行四组：图库组数多时不再靠长滚动挑，翻页请求也更省流量。
+const GALLERY_PAGE_SIZE = 12
+const gallery = reactive({ open: false, loading: false, applying: false, rows: [], total: 0, page: 1, style: '', keyword: '', picked: null, character: null, error: '' })
+const galleryBody = ref(null)
+const galleryPages = computed(() => Math.max(1, Math.ceil(gallery.total / GALLERY_PAGE_SIZE)))
 
 function openGallery(character) {
   gallery.open = true
   gallery.character = character
   gallery.picked = null
   gallery.error = ''
-  if (!gallery.rows.length) loadGallery()
+  if (!gallery.rows.length) loadGallery(1)
 }
 function closeGallery() {
   if (gallery.applying) return
   gallery.open = false
 }
-async function loadGallery() {
+async function loadGallery(page = gallery.page) {
   gallery.loading = true
   gallery.picked = null
   gallery.error = ''
   try {
-    gallery.rows = await listGalleryAssets({ style: gallery.style, keyword: gallery.keyword.trim() })
+    const { list, total } = await listGalleryAssets({ style: gallery.style, keyword: gallery.keyword.trim(), page, pageSize: GALLERY_PAGE_SIZE })
+    gallery.rows = list
+    gallery.total = total
+    gallery.page = page
+    if (galleryBody.value) galleryBody.value.scrollTop = 0
   } catch (error) {
     gallery.error = error?.message || '图库素材加载失败，请稍后重试'
     gallery.rows = []
+    gallery.total = 0
   } finally {
     gallery.loading = false
   }
@@ -485,7 +502,9 @@ function regenerate() { emit('regenerate', instruction.value.trim()) }
 .gallery-filter { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
 .gallery-filter select, .gallery-filter input { height: 32px; padding: 0 8px; border: 1px solid var(--el-border-color, var(--rule)); border-radius: 6px; background: var(--paper, #fff); color: inherit; }
 .gallery-filter input { flex: 1; min-width: 160px; }
-.gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.gallery-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.gallery-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 14px; }
+.gallery-page-info { font-size: 12px; color: var(--ink-2, inherit); }
 .gallery-item { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--el-border-color-lighter, var(--rule)); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; text-align: left; }
 .gallery-item:hover { border-color: var(--el-color-primary, var(--cinnabar)); }
 .gallery-item.picked { border-color: var(--cinnabar, #c0392b); box-shadow: 0 0 0 2px var(--cinnabar, #c0392b) inset; }

@@ -66,3 +66,30 @@ test('内置道具提示词同样前置构图硬要求', () => {
   assert.ok(text.includes('道具完整轮廓全部入画'))
   assert.ok(text.includes('最终构图确认'))
 })
+
+// 档案里的「生图备注」是用户写给生图的，落在提示词末尾，排在画风之后。
+test('人物生图备注拼进提示词末尾', () => {
+  const prompt = characterViewPrompt({ ...CARD, note: '左眼下有一道疤' }, 'front')
+  const lines = prompt.split('\n')
+  assert.ok(!prompt.slice(0, -lines[lines.length - 1].length).includes('左眼下有一道疤'), '备注只出现在末尾，不混进人物信息主体')
+  assert.equal(lines[lines.length - 1], '补充要求：左眼下有一道疤')
+})
+
+test('物品生图备注拼进提示词末尾', () => {
+  const prompt = itemViewPrompt({ name: '铜令牌', desc: '青铜令牌', note: '边缘磨损见铜绿' }, 'front')
+  assert.ok(prompt.split('\n').includes('补充要求：边缘磨损见铜绿'))
+})
+
+test('档案备注与调用方补充说明合并成一条，重复内容不写两遍', () => {
+  const both = characterViewPrompt({ ...CARD, note: '披风' }, 'front', { notes: '眼角有疤' })
+  assert.equal(both.match(/补充要求：/g).length, 1)
+  assert.ok(both.includes('补充要求：眼角有疤；披风'))
+  const same = characterViewPrompt({ ...CARD, note: '披风' }, 'front', { notes: '披风' })
+  assert.ok(same.includes('补充要求：披风'))
+  assert.equal(same.match(/披风/g).length, 1)
+})
+
+test('没填备注时不留空的补充要求标签', () => {
+  assert.ok(!characterViewPrompt(CARD, 'front').includes('补充要求'))
+  assert.ok(!itemViewPrompt({ name: '铜令牌', desc: '青铜令牌' }, 'front').includes('补充要求'))
+})

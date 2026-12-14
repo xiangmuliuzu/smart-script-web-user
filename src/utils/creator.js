@@ -18,6 +18,16 @@ export const quotaTip = available => (Number(available) || 0) >= MIN_POINTS_PER_
 export const asList = data => Array.isArray(data) ? data : data?.list || data?.rows || []
 
 /**
+ * 分页载荷归一：新接口下发 {total, list}，旧包直接把数组放在 data 里。
+ * 两种形态都能读，前端就不必和后端发布顺序绑定；缺 total 时按当前页条数兜底。
+ */
+export const asPage = payload => {
+  const list = asList(payload)
+  const total = Array.isArray(payload) ? list.length : Number(payload?.total)
+  return { list, total: Number.isFinite(total) ? total : list.length }
+}
+
+/**
  * 「我的作品」排序兜底：更新时间（缺失回退创建时间）倒序，时间相同或都缺失时按 workId 倒序。
  * 后端 selectWorkListByAuthor 已按同样口径排序；前端合并起稿记录后也按同样顺序展示。
  */
