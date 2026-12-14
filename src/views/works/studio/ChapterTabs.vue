@@ -98,15 +98,7 @@
     <h2>章节分镜</h2>
     <p class="muted">逐镜拆分，单镜可单独交给 AI 优化；也可以用下方整体编辑框直接改全章。</p>
     <div class="toolbar" role="toolbar" aria-label="分镜工具">
-      <button type="button" :disabled="!canEdit" @click="insertShot('特写')">特写</button>
-      <button type="button" :disabled="!canEdit" @click="insertShot('中景')">中景</button>
-      <button type="button" :disabled="!canEdit" @click="insertShot('全景')">全景</button>
-      <span class="sep" aria-hidden="true"></span>
-      <button type="button" :disabled="!canEdit" @click="insertShot('缓慢推近')">缓慢推近</button>
-      <button type="button" :disabled="!canEdit" @click="insertShot('固定机位')">固定机位</button>
-      <button type="button" :disabled="!canEdit" @click="insertShot('跟拍')">跟拍</button>
-      <span class="sep" aria-hidden="true"></span>
-      <button type="button" :class="{ on: wholeEdit }" :aria-pressed="wholeEdit" @click="wholeEdit = !wholeEdit">{{ wholeEdit ? '收起整体编辑' : '整体编辑' }}</button>
+      <button type="button" :class="{ on: wholeEdit }" :aria-pressed="wholeEdit" @click="toggleWholeEdit">{{ wholeEdit ? '收起整体编辑' : '整体编辑（改分镜原文）' }}</button>
       <span class="count">{{ shotRows.length }} 镜</span>
     </div>
 
@@ -392,16 +384,16 @@ watch(() => props.chapter.storyboardContent, value => {
   if (!shotComposing.value) shotBlank.value = !String(value || '').trim()
 })
 
-// 分镜工具栏：在光标处补一个镜头骨架，保持纯文本编辑。
-function insertShot(token) {
-  if (!props.canEdit) return
-  const area = shotArea.value
-  const current = props.chapter.storyboardContent || ''
-  const line = /^\d/.test(token) ? token : `${token}｜画面｜运镜`
-  const nextNo = String(current.split('\n').filter(line => line.trim()).length + 1).padStart(2, '0')
-  const text = `${current}${current && !current.endsWith('\n') ? '\n' : ''}${nextNo} ${line}`
-  shotBlank.value = false
-  emit('update:storyboard', text)
-  requestAnimationFrame(() => { if (area) { area.focus(); area.selectionStart = area.selectionEnd = area.value.length } })
+// 分镜正文按「镜号」逐行切分；编辑统一走整体编辑框，不再提供景别/运镜快捷插入。
+// 展开后把编辑框滚到视野内：它排在分镜卡片下方，镜数多时点按钮会「看起来没反应」。
+function toggleWholeEdit() {
+  wholeEdit.value = !wholeEdit.value
+  if (!wholeEdit.value) return
+  nextTick(() => {
+    const area = shotArea.value
+    if (!area) return
+    area.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    if (props.canEdit) area.focus({ preventScroll: true })
+  })
 }
 </script>

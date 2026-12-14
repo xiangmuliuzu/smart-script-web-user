@@ -65,8 +65,10 @@
               </div>
               <label class="reg-row">
                 <span class="reg-key">计划集数</span>
-                <div class="reg-inline">
-                  <input v-model.number="setup.episodes" type="number" min="1" max="50" step="1" aria-label="计划集数" :disabled="generating" />
+                <div class="reg-inline episode-field">
+                  <select v-model.number="setup.episodes" aria-label="计划集数" :disabled="generating">
+                    <option v-for="n in 50" :key="n" :value="n">{{ n }}</option>
+                  </select>
                   <span class="reg-hint">全季结束集数，1–50；不是本次生成数量</span>
                 </div>
               </label>
@@ -481,6 +483,8 @@ onBeforeUnmount(() => {
 </script>
 <style scoped>
 .skill-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* 计划集数：只允许下拉选择 1–50，避免手填越界。 */
+.episode-field select { width: 96px; min-width: 96px; text-align: center; }
 .genre-field :deep(.el-select) { width: 100%; }
 /* studio.css 的 .reg-row input 规则会命中 el-select 内部输入框，覆盖掉已选值；这里复位。 */
 .genre-field :deep(.el-select__wrapper) {
