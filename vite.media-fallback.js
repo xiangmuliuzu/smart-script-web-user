@@ -55,37 +55,49 @@ function encodeMediaPath(mediaPath) {
 }
 
 async function fetchFromUpstream(upstreamBase, mediaPath, req, res, next) {
+  // 超时只掐「等响应头」：AbortSignal.timeout 会连 body 一起中断，图传到一半被中断时
+  // Readable 抛 TimeoutError，pipe 不接 error 事件会把整个 dev server 打死
+  const controller = new AbortController()
+  const headerTimer = setTimeout(() => controller.abort(), 4000)
+  let upstream
   try {
     const forwardHeaders = {}
     if (req.headers['if-none-match']) forwardHeaders['if-none-match'] = req.headers['if-none-match']
     if (req.headers['if-modified-since']) forwardHeaders['if-modified-since'] = req.headers['if-modified-since']
-    const upstream = await fetch(upstreamBase + encodeMediaPath(mediaPath), {
+    upstream = await fetch(upstreamBase + encodeMediaPath(mediaPath), {
       redirect: 'follow',
       headers: forwardHeaders,
-      signal: AbortSignal.timeout(4000)
+      signal: controller.signal
     })
-    if (upstream.status === 304) {
-      res.setHeader('cache-control', upstream.headers.get('cache-control') || 'public, max-age=3600')
-      const etag = upstream.headers.get('etag')
-      if (etag) res.setHeader('etag', etag)
-      res.writeHead(304)
-      res.end()
-      return
-    }
-    if (!upstream.ok) {
-      upstream.body?.cancel()
-      return next()
-    }
-    res.setHeader('content-type', upstream.headers.get('content-type') || 'application/octet-stream')
-    res.setHeader('cache-control', upstream.headers.get('cache-control') || 'public, max-age=3600')
-    const etag = upstream.headers.get('etag')
-    const lastModified = upstream.headers.get('last-modified')
-    if (etag) res.setHeader('etag', etag)
-    if (lastModified) res.setHeader('last-modified', lastModified)
-    res.writeHead(upstream.status)
-    Readable.fromWeb(upstream.body).pipe(res)
   } catch {
     // 离线或远端不可达：交回原有代理链，行为与未装本插件时一致
-    next()
+    clearTimeout(headerTimer)
+    return next()
   }
+  clearTimeout(headerTimer)
+  if (upstream.status === 304) {
+    res.setHeader('cache-control', upstream.headers.get('cache-control') || 'public, max-age=3600')
+    const etag = upstream.headers.get('etag')
+    if (etag) res.setHeader('etag', etag)
+    res.writeHead(304)
+    res.end()
+    return
+  }
+  if (!upstream.ok) {
+    upstream.body?.cancel()
+    return next()
+  }
+  res.setHeader('content-type', upstream.headers.get('content-type') || 'application/octet-stream')
+  res.setHeader('cache-control', upstream.headers.get('cache-control') || 'public, max-age=3600')
+  const etag = upstream.headers.get('etag')
+  const lastModified = upstream.headers.get('last-modified')
+  if (etag) res.setHeader('etag', etag)
+  if (lastModified) res.setHeader('last-modified', lastModified)
+  res.writeHead(upstream.status)
+  const source = Readable.fromWeb(upstream.body)
+  // 浏览器中途放弃或上游断流：让这一张图失败即可，不能让进程跟着退出
+  source.on('error', () => { if (!res.writableEnded) res.destroy() })
+  res.on('error', () => source.destroy())
+  req.on('close', () => source.destroy())
+  source.pipe(res)
 }
