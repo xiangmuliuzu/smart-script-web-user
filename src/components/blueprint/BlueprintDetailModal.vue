@@ -194,15 +194,15 @@
         </header>
         <div class="modal-body">
           <div class="gallery-filter">
-            <select v-model="gallery.style" @change="loadGallery()">
+            <select v-model="gallery.style" @change="loadGallery(true)">
               <option value="">全部风格</option>
               <option value="2d">二维</option>
               <option value="3d_anime">三维动漫</option>
               <option value="photorealistic">写实</option>
               <option value="semi_realistic">半写实</option>
             </select>
-            <input v-model="gallery.keyword" type="text" maxlength="50" placeholder="按素材名称搜索…" @keyup.enter="loadGallery()" />
-            <button class="btn sm" type="button" :disabled="gallery.loading" @click="loadGallery()">搜索</button>
+            <input v-model="gallery.keyword" type="text" maxlength="50" placeholder="按素材名称搜索…" @keyup.enter="loadGallery(true)" />
+            <button class="btn sm" type="button" :disabled="gallery.loading" @click="loadGallery(true)">搜索</button>
           </div>
           <p v-if="gallery.loading" class="blue-empty">素材加载中…</p>
           <p v-else-if="gallery.error" class="gen-error">{{ gallery.error }}</p>
@@ -214,6 +214,15 @@
               </span>
               <span class="gallery-name">{{ row.name }} · {{ CHARACTER_VIEWS.map(view => view.label).join('/') }}</span>
             </button>
+          </div>
+          <div v-if="!gallery.loading && !gallery.error && gallery.rows.length && gallery.total > gallery.pageSize" class="gallery-pager">
+            <span class="gallery-total">共 {{ gallery.total }} 组素材 · 第 {{ gallery.page }}/{{ galleryTotalPages }} 页</span>
+            <button class="btn sm quiet" type="button" :disabled="gallery.page <= 1" @click="gotoGalleryPage(gallery.page - 1)">上一页</button>
+            <template v-for="(p, i) in galleryPageList" :key="i">
+              <span v-if="p === '…'" class="gallery-page-ellipsis">…</span>
+              <button v-else type="button" class="btn sm quiet gallery-page-btn" :class="{ active: p === gallery.page }" @click="gotoGalleryPage(p)">{{ p }}</button>
+            </template>
+            <button class="btn sm quiet" type="button" :disabled="gallery.page >= galleryTotalPages" @click="gotoGalleryPage(gallery.page + 1)">下一页</button>
           </div>
         </div>
         <footer class="modal-foot">
@@ -331,7 +340,20 @@ async function genItem(item) {
 }
 
 /* ───────── 图库免费素材 ───────── */
-const gallery = reactive({ open: false, loading: false, applying: false, rows: [], style: '', keyword: '', picked: null, character: null, error: '' })
+const gallery = reactive({ open: false, loading: false, applying: false, rows: [], style: '', keyword: '', picked: null, character: null, error: '', page: 1, pageSize: 12, total: 0 })
+const galleryTotalPages = computed(() => Math.max(1, Math.ceil(gallery.total / gallery.pageSize)))
+const galleryPageList = computed(() => {
+  const total = galleryTotalPages.value
+  const cur = gallery.page
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1)
+  const pages = [...new Set([1, total, cur - 1, cur, cur + 1].filter(p => p >= 1 && p <= total))].sort((a, b) => a - b)
+  const out = []
+  for (const p of pages) {
+    if (out.length && p - out[out.length - 1] > 1) out.push('…')
+    out.push(p)
+  }
+  return out
+})
 
 function openGallery(character) {
   gallery.open = true
@@ -344,18 +366,35 @@ function closeGallery() {
   if (gallery.applying) return
   gallery.open = false
 }
-async function loadGallery() {
+async function loadGallery(resetPage = false) {
+  if (resetPage) gallery.page = 1
   gallery.loading = true
   gallery.picked = null
   gallery.error = ''
   try {
-    gallery.rows = await listGalleryAssets({ style: gallery.style, keyword: gallery.keyword.trim() })
+    const { total, list } = await listGalleryAssets({ style: gallery.style, keyword: gallery.keyword.trim(), page: gallery.page, pageSize: gallery.pageSize })
+    gallery.total = total
+    gallery.rows = list
+    // 当前页超出范围（多为筛选后总数变小）时回落到最后一页重拉一次。
+    if (!list.length && total > 0 && gallery.page > galleryTotalPages.value) {
+      gallery.page = galleryTotalPages.value
+      const again = await listGalleryAssets({ style: gallery.style, keyword: gallery.keyword.trim(), page: gallery.page, pageSize: gallery.pageSize })
+      gallery.total = again.total
+      gallery.rows = again.list
+    }
   } catch (error) {
     gallery.error = error?.message || '图库素材加载失败，请稍后重试'
     gallery.rows = []
+    gallery.total = 0
   } finally {
     gallery.loading = false
   }
+}
+function gotoGalleryPage(page) {
+  const target = Math.min(Math.max(1, page), galleryTotalPages.value)
+  if (target === gallery.page || gallery.loading) return
+  gallery.page = target
+  loadGallery()
 }
 async function applyGallery() {
   const character = gallery.character
@@ -485,6 +524,10 @@ function regenerate() { emit('regenerate', instruction.value.trim()) }
 .gallery-filter { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
 .gallery-filter select, .gallery-filter input { height: 32px; padding: 0 8px; border: 1px solid var(--el-border-color, var(--rule)); border-radius: 6px; background: var(--paper, #fff); color: inherit; }
 .gallery-filter input { flex: 1; min-width: 160px; }
+.gallery-pager { display: flex; align-items: center; gap: 6px; margin-top: 14px; flex-wrap: wrap; }
+.gallery-total { margin-right: auto; font-size: 13px; color: var(--el-text-color-secondary, #666); }
+.gallery-pager .gallery-page-btn.active { background: var(--el-color-primary, var(--cinnabar)); color: #fff; border-color: transparent; }
+.gallery-page-ellipsis { padding: 0 2px; color: var(--el-text-color-secondary, #999); }
 .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
 .gallery-item { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--el-border-color-lighter, var(--rule)); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; text-align: left; }
 .gallery-item:hover { border-color: var(--el-color-primary, var(--cinnabar)); }

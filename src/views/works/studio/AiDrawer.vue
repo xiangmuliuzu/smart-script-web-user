@@ -63,7 +63,23 @@
               <option v-if="!styles.length" value="">默认风格（电影感）</option>
               <option v-for="item in styles" :key="item.key" :value="item.key">{{ item.name }}</option>
             </select>
-            <p class="style-hint">风格模板由管理员维护；可在下方「分镜要求」里补充本次调整，不会改动模板本身。</p>
+            <textarea
+              v-if="styles.length"
+              v-model="stylePromptText"
+              class="style-prompt-input"
+              rows="6"
+              aria-label="风格提示词"
+              placeholder="选择风格模板后，这里展示模板的提示词原文，可修改后生成（只影响本次生成）"
+            />
+            <div v-if="styles.length" class="style-prompt-row">
+              <span class="style-hint">上方是模板提示词原文，可直接修改后生成，只影响本次生成；也可点「恢复模板原文」还原。</span>
+              <button
+                v-if="stylePromptText !== stylePrompt"
+                type="button"
+                class="btn quiet sm"
+                @click="stylePromptText = stylePrompt"
+              >恢复模板原文</button>
+            </div>
           </template>
           <div class="ai-label">{{ mode === 'text' ? '写作要求' : '分镜要求' }}</div>
           <textarea
@@ -151,6 +167,11 @@ const styleKey = ref('')
 const stylePending = ref(false)
 const activeStyle = computed(() => styles.value.find(item => item.key === styleKey.value) || styles.value[0] || null)
 const stylePrompt = computed(() => activeStyle.value?.content || '')
+// 抽屉内可编辑的风格提示词：切换模板时同步为模板原文，用户修改只影响本次生成。
+const stylePromptText = ref('')
+watch([styleKey, styles], () => {
+  stylePromptText.value = stylePrompt.value
+}, { immediate: true })
 async function loadStyles() {
   if (styles.value.length || stylePending.value) return
   if (!api.value?.generateStream) return
@@ -265,7 +286,7 @@ async function generate() {
         script,
         workId: props.work?.workId || undefined,
         chapterTitle: props.chapter?.chapterTitle || undefined,
-        stylePrompt: stylePrompt.value || undefined,
+        stylePrompt: stylePromptText.value.trim() || undefined,
         skillId: skillId.value ? Number(skillId.value) : undefined,
         model: modelId.value || undefined
       }, delta => { preview.value += delta })
@@ -308,4 +329,8 @@ watch(() => [props.shotNo, props.modelValue], ([no, open]) => {
 .skill-row { display: flex; align-items: center; gap: 8px; }
 .skill-row .ai-select { flex: 1; min-width: 0; }
 .skill-row .btn { flex: 0 0 auto; white-space: nowrap; }
+.style-prompt-input { width: 100%; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--el-border-color, var(--rule)); border-radius: 6px; background: #fff; color: inherit; font: inherit; font-size: 12.5px; line-height: 1.6; resize: vertical; box-sizing: border-box; }
+.style-prompt-row { display: flex; align-items: flex-start; gap: 8px; margin-top: 4px; }
+.style-prompt-row .style-hint { flex: 1; }
+.style-prompt-row .btn { flex: 0 0 auto; }
 </style>

@@ -42,8 +42,11 @@
             <button type="button" class="card-toggle" :aria-expanded="!collapsed.videos" aria-label="收起或展开合集内的视频" @click.stop="toggle('videos')"><span class="chev" aria-hidden="true">▾</span></button>
           </h2>
           <div v-show="!collapsed.videos" class="card-body">
-            <div v-if="visibleVideos.length" class="video-grid">
-              <article v-for="video in visibleVideos" :key="video.videoId" class="video-card">
+            <template v-if="visibleVideos.length">
+              <section v-for="group in videoGroups" :key="group.key" class="collection-group">
+                <h3 class="collection-group-title">{{ group.label }}<small>{{ group.videos.length }} 条</small></h3>
+                <div class="video-grid">
+              <article v-for="video in group.videos" :key="video.videoId" class="video-card">
                 <button type="button" class="video-open" @click="openVideo(video)">
                   <span class="video-thumb" :class="{ empty: !video.videoUrl && !video.coverUrl }">
                     <img v-if="video.coverUrl" :src="avatarUrl(video.coverUrl)" alt="" loading="lazy" decoding="async" />
@@ -52,8 +55,9 @@
                   </span>
                   <span class="video-copy">
                     <span class="video-title">{{ video.title }}</span>
-                    <span class="video-meta">{{ video.chapterTitle || '未关联章节' }} · {{ formatDuration(video.durationSeconds) }}</span>
+                    <span class="video-meta">{{ video.chapterTitle || '未关联章节' }}<template v-if="video.shotNo"> · 镜头 {{ video.shotNo }}</template> · {{ formatDuration(video.durationSeconds) }}</span>
                     <span class="video-summary">{{ video.summary || '尚未填写简介。' }}</span>
+                    <span v-if="video.shotText" class="video-shot">{{ video.shotText }}</span>
                   </span>
                 </button>
                 <div class="video-foot">
@@ -64,7 +68,9 @@
                   <button v-if="canDelete(video)" type="button" class="video-del" :disabled="deletingId === video.videoId" @click="removeVideo(video)">{{ deletingId === video.videoId ? '删除中…' : '删除' }}</button>
                 </div>
               </article>
-            </div>
+                </div>
+              </section>
+            </template>
             <LoadState v-else empty empty-text="这个合集还没有视频，新建第一条。">
               <NewVideoMenu small :can-create="canCreate" />
             </LoadState>
@@ -209,6 +215,21 @@ const error = ref('')
 const collapsed = ref({ storyboards: true, props: true, records: true })
 const avatarBroken = reactive({})
 const visibleVideos = computed(() => videos.value.filter(video => video.generationStatus !== 'failed'))
+// 按来源分镜分组：每个分镜一个合集小节，自由创作视频单独一组；组内按镜头号排序（后端已排）。
+const videoGroups = computed(() => {
+  const groups = []
+  const byKey = new Map()
+  for (const video of visibleVideos.value) {
+    const key = video.sourceStoryboardId ? String(video.sourceStoryboardId) : 'free'
+    if (!byKey.has(key)) {
+      const group = { key, label: video.sourceStoryboardId ? `《${video.chapterTitle || '未命名分镜'}》` : '自由创作', videos: [] }
+      byKey.set(key, group)
+      groups.push(group)
+    }
+    byKey.get(key).videos.push(video)
+  }
+  return groups
+})
 const deletingId = ref(null)
 function canDelete(video) { return !['reviewing', 'published'].includes(video.status) }
 async function removeVideo(video) {
@@ -337,6 +358,11 @@ onMounted(load)
 .video-title { display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font-family: var(--serif); font-size: 15px; }
 .video-meta { font-size: 12px; color: var(--ink-3); }
 .video-summary { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.collection-group { margin-top: 18px; }
+.collection-group:first-child { margin-top: 0; }
+.collection-group-title { display: flex; align-items: baseline; gap: 8px; margin: 0 0 10px; font-family: var(--serif); font-size: 16px; color: var(--ink); }
+.collection-group-title small { font-family: inherit; font-size: 12px; color: var(--ink-3); }
+.video-shot { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; line-height: 1.5; color: var(--ink-3); }
 .video-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 10px; }
 .video-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .video-del { flex: none; padding: 3px 9px; border: 1px solid var(--rule-2); border-radius: 999px; background: #fff; color: var(--ink-3); font: inherit; font-size: 12px; cursor: pointer; }

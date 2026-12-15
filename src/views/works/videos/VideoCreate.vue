@@ -22,7 +22,7 @@
         <button type="button" class="mode-pick" @click="chooseMode('storyboard')">
           <b>从现有分镜创作</b>
           <small>选择剧本与分镜，沿用分镜原文、章节与人物资产生成视频，归入作品合集。</small>
-          <span class="mode-tag">一个分镜一条视频</span>
+          <span class="mode-tag">按镜头生成视频</span>
         </button>
         <button type="button" class="mode-pick" @click="chooseMode('prompt')">
           <b>自己创作</b>
@@ -149,12 +149,49 @@
         </LoadState>
       </template>
       <footer class="step-foot">
-        <span class="cost">{{ selected ? `已选「${selected.chapterTitle || '未命名分镜'}」，将生成 1 条视频` : '请选择一个分镜继续。' }}</span>
+        <span class="cost">{{ selected ? `已选「${selected.chapterTitle || '未命名分镜'}」，下一步选择镜头` : '请选择一个分镜继续。' }}</span>
         <div class="step-actions">
           <button type="button" class="btn quiet" @click="step = 1">上一步</button>
-          <button type="button" class="btn" :disabled="!selected" @click="toConfirm">下一步：确认生成</button>
+          <button type="button" class="btn" :disabled="!selected" @click="toShots">下一步：选择镜头</button>
         </div>
       </footer>
+    </section>
+
+    <section v-else-if="step === 3 && mode === 'ai'" class="create-step" aria-label="选择镜头">
+      <header class="step-head">
+        <h1>选择要生成的镜头</h1>
+        <p>勾选需要的镜头（可多选），每个所选镜头生成一条视频；一个都不选 = 整段分镜生成一条视频。</p>
+      </header>
+      <p class="step-linked">关联剧本《{{ selectedWork?.title }}》 · 分镜「{{ selected?.chapterTitle || '未命名分镜' }}」</p>
+      <div class="confirm-sheet">
+        <div v-if="shotOptions.length" class="confirm-row">
+          <span class="confirm-key" id="video-shot-scope-label">生成镜头</span>
+          <div>
+            <div class="shot-pick-head">
+              <span v-if="selectedShots.length" class="confirm-note">已选 {{ selectedShots.length }} 个镜头 · 将生成 {{ selectedShots.length }} 条视频（每镜一条）</span>
+              <span v-else class="confirm-note">不勾选任何镜头 = 整段分镜生成一条视频</span>
+              <button type="button" class="btn sm ghost" :disabled="submitting" @click="toggleAllShots">{{ selectedShots.length === shotOptions.length ? '清空选择' : '全选所有镜头' }}</button>
+            </div>
+            <ul class="shot-pick-list" aria-labelledby="video-shot-scope-label">
+              <li v-for="shot in shotOptions" :key="shot.no">
+                <label class="shot-pick" :title="shot.text">
+                  <input type="checkbox" :value="shot.no" v-model="selectedShots" :disabled="submitting" />
+                  <b>镜头 {{ shot.no }}</b>
+                  <span class="shot-pick-text">{{ shot.text }}</span>
+                </label>
+              </li>
+            </ul>
+          </div>
+        </div>
+        <p v-else class="confirm-note">这段分镜没有可识别的镜头行，将按整段分镜生成一条视频。</p>
+        <footer class="step-foot">
+          <span class="cost">{{ selectedShots.length > 1 ? `已选 ${selectedShots.length} 个镜头 · 将生成 ${selectedShots.length} 条视频` : selectedShots.length === 1 ? '已选 1 个镜头 · 将生成 1 条视频' : '未选镜头 · 整段分镜生成 1 条视频' }}</span>
+          <div class="step-actions">
+            <button type="button" class="btn quiet" @click="step = 2">上一步：选择分镜</button>
+            <button type="button" class="btn" :disabled="!selected" @click="toConfirm">下一步：确认生成</button>
+          </div>
+        </footer>
+      </div>
     </section>
 
     <section v-else-if="step === 2 && mode === 'upload'" class="create-step" aria-label="上传成片">
@@ -314,11 +351,11 @@
         </template>
         <p v-if="submitError" class="note bad" role="alert">{{ submitError }}</p>
         <footer class="step-foot">
-          <span class="cost">1 条视频 · 由所选分镜生成{{ selectedModelName ? ` · ${selectedModelName}` : '' }}</span>
+          <span class="cost">{{ selectedShots.length > 1 ? `${selectedShots.length} 条视频 · 每个所选镜头生成一条` : '1 条视频 · 由所选分镜生成' }}{{ selectedModelName ? ` · ${selectedModelName}` : '' }}</span>
           <div class="step-actions">
             <button type="button" class="btn quiet" :disabled="submitting" @click="prevConfirmPage">上一步</button>
             <button v-if="confirmPage < 2" type="button" class="btn" :disabled="submitting" @click="nextConfirmPage">下一步</button>
-            <button v-else type="submit" class="btn" :disabled="submitting || !canCreate">{{ submitting ? '生成中…' : '生成视频' }}</button>
+            <button v-else type="submit" class="btn" :disabled="submitting || !canCreate">{{ submitting ? submitProgress || '生成中…' : '生成视频' }}</button>
           </div>
         </footer>
       </form>
@@ -335,6 +372,7 @@ import { dateText, words } from '../../../utils/creator.js'
 import { documentText } from '../../../utils/document.js'
 import { videoStyleTemplates as builtinVideoStyleTemplates } from '../../../utils/video.js'
 import { avatarUrl } from '../../../utils/avatarUrl.js'
+import { parseStoryboardShotTexts } from '../../../utils/blueprint.js'
 import LoadState from '../../../components/LoadState.vue'
 
 const { api, canCreate, handleError } = usePortal()
@@ -356,14 +394,15 @@ const steps = computed(() => {
   }
   return [
     { key: 'script', label: '选择剧本', note: '从已有剧本出发' },
-    { key: 'storyboard', label: '选择分镜', note: '一个分镜一条视频' },
+    { key: 'storyboard', label: '选择分镜', note: '每段分镜含多个镜头' },
+    { key: 'shots', label: '选择镜头', note: '可多选 · 每镜一条视频' },
     { key: 'confirm', label: '确认生成', note: '归入作品合集' }
   ]
 })
 const createBarNote = computed(() => {
   if (mode.value === 'upload') return '上传自己的成片，归入剧本合集'
   if (createMode.value === 'prompt') return '自由创作：只用提示词，不关联剧本与分镜'
-  if (createMode.value === 'storyboard') return '一个分镜生成一条视频'
+  if (createMode.value === 'storyboard') return '一个镜头生成一条视频，也可整段分镜生成'
   return '选择创作方式：现有分镜，或只写提示词'
 })
 const MAX_UPLOAD_BYTES = 500 * 1024 * 1024
@@ -470,7 +509,7 @@ function nextConfirmPage() {
 }
 function prevConfirmPage() {
   if (confirmPage.value > 0) confirmPage.value -= 1
-  else step.value = 2
+  else step.value = 3
 }
 // 回车提交：前两页先翻页，第三页才真正生成。
 function onConfirmSubmit() {
@@ -504,6 +543,15 @@ const filteredWorks = computed(() => {
   return works.value.filter(work => (work.title || '').includes(query) || (work.summary || '').includes(query))
 })
 const selected = computed(() => storyboards.value.find(row => String(row.storyboardId) === String(selectedId.value)) || null)
+// 生成范围：勾选镜头（可多选）= 每镜一条视频；不勾选 = 整段分镜一条视频。
+const selectedShots = ref([])
+const submitProgress = ref('')
+const shotOptions = computed(() => parseStoryboardShotTexts(selected.value?.content || '').map((text, index) => ({ no: index + 1, text })))
+function toggleAllShots() {
+  selectedShots.value = selectedShots.value.length === shotOptions.value.length
+    ? []
+    : shotOptions.value.map(item => item.no)
+}
 const stepState = index => (index < step.value ? 'done' : index === step.value ? 'active' : '')
 const statusLabels = { ai_reviewing: 'AI审核中', pending: '待人工审核', approved: '审核通过', rejected: '审核驳回' }
 const storyboardStatus = status => statusLabels[status] || '待审核'
@@ -565,7 +613,7 @@ function pickUpload(event) {
   }
   probe.src = URL.createObjectURL(file)
 }
-function selectStoryboard(row) { selectedId.value = row.storyboardId }
+function selectStoryboard(row) { selectedId.value = row.storyboardId; selectedShots.value = [] }
 function chooseMode(kind) {
   createMode.value = kind
   step.value = 1
@@ -602,7 +650,7 @@ async function loadStoryboards() {
   if (!workId.value) return
   storyboardsPending.value = true; storyboardsError.value = ''
   try {
-    const result = await api.value.listWorkStoryboards(workId.value)
+    const result = await api.value.listWorkStoryboards(workId.value, { includeContent: true })
     const rows = Array.isArray(result) ? result : result?.list || result?.rows || []
     storyboards.value = rows.filter(row => row.storyboardId)
   } catch (failure) { storyboardsError.value = failure.message || '分镜加载失败'; await handleError(failure) }
@@ -620,11 +668,15 @@ async function loadChapters() {
     await handleError(failure)
   } finally { chaptersPending.value = false }
 }
+function toShots() {
+  if (!selected.value) return
+  step.value = 3
+}
 function toConfirm() {
   if (!selected.value) return
   if (!form.title.trim()) form.title = selected.value.chapterTitle || '分镜视频'
   confirmPage.value = 0
-  step.value = 3
+  step.value = 4
 }
 async function loadModels() {
   try {
@@ -640,22 +692,48 @@ async function submit() {
   const title = form.title.trim()
   if (!title) { submitError.value = '请填写视频名称。'; return }
   if (!selectedId.value) { submitError.value = '请先选择分镜。'; return }
-  submitting.value = true; submitError.value = ''
+  // 勾选多个镜头时逐镜生成（每镜一条）；多镜共用同一标题名 + 镜头后缀，避免重名分不清。
+  const targets = selectedShots.value.length
+    ? [...selectedShots.value].sort((a, b) => a - b)
+    : [null]
+  submitting.value = true; submitError.value = ''; submitProgress.value = ''
+  let created = 0
+  let firstCreated = null
+  const failedShots = []
+  let lastFailure = null
   try {
-    const created = await api.value.createVideo({
-      storyboardId: selectedId.value,
-      title,
-      summary: form.summary.trim(),
-      prompt: form.prompt.trim() || undefined,
-      characterIds: form.characterIds.length ? form.characterIds : undefined,
-      itemNames: form.itemNames.length ? form.itemNames : undefined,
-      model: selectedModel.value || undefined
-    })
-    router.replace('/works/videos/' + created.video.videoId)
-  } catch (failure) {
-    submitError.value = friendlyErrorMessage({ status: failure.status, code: failure.code, message: failure.message, fallback: '视频生成失败，请稍后重试。' })
-    await handleError(failure)
-  } finally { submitting.value = false }
+    for (let i = 0; i < targets.length; i += 1) {
+      const no = targets[i]
+      if (targets.length > 1) submitProgress.value = `生成中（${i}/${targets.length}）…`
+      try {
+        const result = await api.value.createVideo({
+          storyboardId: selectedId.value,
+          shotNo: no ?? undefined,
+          title: targets.length > 1 && no ? `${title}·镜头${no}` : title,
+          summary: form.summary.trim(),
+          prompt: form.prompt.trim() || undefined,
+          characterIds: form.characterIds.length ? form.characterIds : undefined,
+          itemNames: form.itemNames.length ? form.itemNames : undefined,
+          model: selectedModel.value || undefined
+        })
+        created += 1
+        if (!firstCreated) firstCreated = result
+      } catch (failure) {
+        failedShots.push(no)
+        lastFailure = failure
+      }
+    }
+    if (created === 0) {
+      submitError.value = friendlyErrorMessage({ status: lastFailure?.status, code: lastFailure?.code, message: lastFailure?.message, fallback: '视频生成失败，请稍后重试。' })
+      await handleError(lastFailure)
+    } else if (failedShots.length) {
+      // 部分成功：停留本页，只保留失败镜头的勾选，直接重试不会重复生成已成功的镜头。
+      selectedShots.value = failedShots.filter(Boolean)
+      submitError.value = `已生成 ${created} 条视频，${failedShots.length} 个镜头失败：${lastFailure?.message || '请稍后重试'}。失败镜头已保持勾选，可直接重新提交。`
+    } else {
+      router.replace('/works/videos/' + firstCreated.video.videoId)
+    }
+  } finally { submitting.value = false; submitProgress.value = '' }
 }
 async function submitPrompt() {
   const prompt = form.prompt.trim()
@@ -705,6 +783,23 @@ async function resumeFromQuery() {
     try { selectedWork.value = (await api.value.getWork(queryWorkId, { includeChapterContent: false }))?.work || null } catch { /* 无权限时由分镜加载给出提示 */ }
   }
   await (mode.value === 'ai' ? loadStoryboards() : loadChapters())
+  if (mode.value !== 'ai') return
+  // 从章节分镜页「视频制作」跳入：预选分镜与镜头，直达确认生成。
+  const qStoryboardId = Number(route.query.storyboardId)
+  const qChapterId = Number(route.query.chapterId)
+  const board = storyboards.value.find(row => String(row.storyboardId) === String(qStoryboardId || ''))
+    || (qChapterId ? storyboards.value.find(row => String(row.chapterId) === String(qChapterId)) : null)
+  if (!board) return
+  selectStoryboard(board)
+  const qShotNo = Number(route.query.shotNo)
+  const shotCount = parseStoryboardShotTexts(board.content || '').length
+  if (Number.isSafeInteger(qShotNo) && qShotNo >= 1 && qShotNo <= shotCount) {
+    selectedShots.value = [qShotNo]
+    if (!form.title.trim()) form.title = `${board.chapterTitle || '分镜视频'}·镜头${qShotNo}`
+    step.value = 4 // 带镜头预选时直达确认生成
+  } else {
+    step.value = 3 // 只预选了分镜时先到选择镜头页
+  }
 }
 onMounted(async () => {
   await Promise.allSettled([loadStyleTemplates(), load(), loadModels()])
@@ -827,6 +922,14 @@ onMounted(async () => {
 .confirm-row input:not([type='checkbox']):not([type='radio']):focus-visible, .confirm-row select:focus-visible, .confirm-row textarea:focus-visible { outline: 2px solid var(--indigo-dim); outline-offset: 1px; }
 .field-hint { font-size: 12px; color: var(--ink-3); }
 .confirm-note { margin: 0; padding: 8px 10px; border: 1px dashed var(--rule); border-radius: 6px; color: var(--ink-3); font-size: 13px; }
+.shot-pick-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.shot-pick-head .confirm-note { border: 0; padding: 0; }
+.shot-pick-list { margin: 0; padding: 0; list-style: none; max-height: 232px; overflow: auto; border: 1px solid var(--rule); border-radius: 6px; background: #fff; }
+.shot-pick-list li + li { border-top: 1px solid var(--rule); }
+.shot-pick { display: flex; align-items: center; gap: 10px; padding: 8px 10px; cursor: pointer; }
+.shot-pick:hover { background: rgb(23 30 38 / 3%); }
+.shot-pick b { flex: none; font-size: 13px; white-space: nowrap; }
+.shot-pick-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); font-size: 13px; }
 .model-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .model-pick { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-2); text-align: left; }
 .model-pick:hover { border-color: #9ab1c1; }

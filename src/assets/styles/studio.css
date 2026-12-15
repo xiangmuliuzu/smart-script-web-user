@@ -251,6 +251,10 @@
 .v3-scope .sub-item b { font-family: var(--serif); font-size: 14px; color: var(--ink-3); flex: none; }
 .v3-scope .sub-item.active b { color: var(--indigo); }
 .v3-scope .sub-item span { font-size: 14px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v3-scope .chapter-row { cursor: pointer; }
+.v3-scope .ch-rename { flex: none; width: 24px; height: 24px; border: 0; border-radius: 2px; background: none; color: var(--ink-3); font-size: 13px; line-height: 1; cursor: pointer; opacity: 0; }
+.v3-scope .chapter-row:hover .ch-rename, .v3-scope .chapter-row:focus-within .ch-rename { opacity: 1; }
+.v3-scope .ch-rename:hover { color: var(--indigo); background: rgb(23 30 38 / 6%); }
 .v3-scope .sub-new { margin-top: 8px; width: 100%; padding: 9px; border: 1px dashed var(--rule-2); border-radius: 2px; background: none; color: var(--indigo); font-size: 14px; }
 .v3-scope .sub-new:hover:not(:disabled) { border-color: var(--indigo-dim); background: #fff; }
 .v3-scope .sub-empty { margin: 10px 8px; padding: 14px; border: 1px dashed var(--rule-2); color: var(--ink-3); font-size: 12px; line-height: 1.7; text-align: center; }

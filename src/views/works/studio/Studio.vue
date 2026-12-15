@@ -27,6 +27,7 @@
         :generating-preview="generatingPreview"
         @navigate="navigate"
         @select-chapter="selectChapter"
+        @rename-chapter="renameChapterPrompt"
         @new-chapter="newChapter"
         @settings="settingsVisible = true"
         @submit="submitWork"
@@ -133,6 +134,7 @@
               :trial-saving="trialSaving && trialSaving === currentChapter.chapterId"
               :trial-allowed="trialAllowed"
               :bulk-trial-busy="bulkTrialBusy"
+              :shot-videos="currentShotVideos"
               @update:trial="value => toggleTrial(value)"
               @bulk-trial="openBulkTrial"
               @update:summary="updateSummary"
@@ -144,6 +146,8 @@
               @view-work="openAssets"
               @ai-create="openAiCreate"
               @optimize-shot="optimizeShot"
+              @video-shot="makeShotVideo"
+              @video-batch="batchShotVideos"
               @save-cast="option => pickChapterAssets('cast', option)"
               @save-items="option => pickChapterAssets('items', option)"
             >
@@ -340,6 +344,7 @@ import {
   normalizeBlueprint,
   replaceShot,
   replaceStoryboard,
+  parseStoryboardShotTexts,
   shotNumbers
 } from '../../../utils/blueprint.js'
 import {
@@ -824,8 +829,78 @@ watch([loading, isChapterView, currentChapter, tab, aiOpen], () => {
   if (aiOpen.value) loadChapterContent(chapters.value.find(chapter => chapter.chapterNo === chapterNo.value - 1))
 })
 
+const workVideos = ref([])
+const workVideosFor = ref(null)
+async function ensureWorkVideos() {
+  const wid = work.value?.workId
+  if (!wid || workVideosFor.value === wid) return
+  workVideosFor.value = wid
+  try {
+    const detail = await api.value.getVideoCollection(wid)
+    if (work.value?.workId === wid) workVideos.value = detail?.videos || []
+  } catch {
+    workVideos.value = []
+    workVideosFor.value = null
+  }
+}
+const currentBoard = computed(() => (currentChapter.value
+  ? storyboards.value.find(board => boardMatchesChapter(board, currentChapter.value)) || null
+  : null))
+const currentShotVideos = computed(() => {
+  const map = {}
+  const sid = currentBoard.value?.storyboardId
+  if (!sid) return map
+  for (const video of workVideos.value || []) {
+    if (String(video.sourceStoryboardId) === String(sid) && video.shotNo) map[video.shotNo] = video.videoId
+  }
+  return map
+})
+async function makeShotVideo(shotNo) {
+  await ensureWorkVideos()
+  const board = currentBoard.value
+  if (!board?.storyboardId) { ElMessage.warning('请先保存本章分镜，再制作视频'); return }
+  const existing = currentShotVideos.value[shotNo]
+  if (existing) { router.push('/works/videos/' + existing); return }
+  router.push({ path: '/works/videos/create', query: { workId: work.value.workId, storyboardId: board.storyboardId, shotNo } })
+}
+const batchBusy = ref(false)
+async function batchShotVideos() {
+  if (batchBusy.value) return
+  const board = currentBoard.value
+  if (!board?.storyboardId) { ElMessage.warning('请先保存本章分镜，再批量生成视频'); return }
+  await ensureWorkVideos()
+  const total = parseStoryboardShotTexts(currentChapter.value?.storyboardContent || '').length
+  if (!total) { ElMessage.warning('本章还没有镜头，无法批量生成'); return }
+  const missing = Array.from({ length: total }, (_, i) => i + 1).filter(no => !currentShotVideos.value[no])
+  if (!missing.length) { ElMessage.success(`本章 ${total} 个镜头都已有视频`); return }
+  try {
+    await ElMessageBox.confirm(`将按镜头逐条生成视频：共 ${missing.length} 个镜头尚无视频（本章已生成的 ${total - missing.length} 个跳过），确认继续？`, '批量生成视频', { confirmButtonText: '开始生成', cancelButtonText: '取消', type: 'warning' })
+  } catch { return }
+  batchBusy.value = true
+  let ok = 0
+  let fail = 0
+  const loading = ElMessage({ message: `批量生成中…（0/${missing.length}）`, type: 'info', duration: 0 })
+  try {
+    for (let idx = 0; idx < missing.length; idx++) {
+      const shotNo = missing[idx]
+      try {
+        await api.value.createVideo({ storyboardId: board.storyboardId, shotNo, title: `${currentChapter.value.chapterTitle || '分镜视频'}·镜头${shotNo}` })
+        ok++
+      } catch { fail++ }
+      try { loading.message = `批量生成中…（${idx + 1}/${missing.length}）` } catch { /* 提示更新失败不阻断批量 */ }
+    }
+  } finally {
+    loading.close()
+    batchBusy.value = false
+    workVideosFor.value = null
+    await ensureWorkVideos()
+  }
+  ElMessage[fail ? 'warning' : 'success'](`批量生成完成：成功 ${ok} 条${fail ? `，失败 ${fail} 条` : ''}`)
+}
+
 function loadChapterStoryboard(chapter) {
   if (!chapter?.chapterId || chapter.storyboardLoaded || storyboardRequests.has(chapter)) return
+  ensureWorkVideos()
   const workId = work.value.workId
   chapter.storyboardError = ''
   const request = api.value.listWorkStoryboards(workId, { chapterId: chapter.chapterId }).then(result => {
@@ -1019,6 +1094,39 @@ async function navigate(view) {
   activeView.value = view
   if (view !== 'chapter') aiOpen.value = false
   pushRoute()
+}
+
+async function renameChapterPrompt(chapter) {
+  if (!chapter?.chapterId || !editable.value) return
+  const current = chapter.chapterTitle || ''
+  let value
+  try {
+    const result = await ElMessageBox.prompt('输入新的章节名称', `修改章节名称 · 第 ${chapter.chapterNo} 章`, {
+      confirmButtonText: '保存',
+      cancelButtonText: '取消',
+      inputValue: current,
+      inputPlaceholder: '章节名称（100 字以内）',
+      inputAttrs: { maxlength: 100 },
+      inputValidator: text => (text?.trim() ? true : '名称不能为空')
+    })
+    value = result.value?.trim() || ''
+  } catch {
+    return // 用户取消或关闭弹窗，不做处理
+  }
+  if (!value || value === current) return
+  try {
+    await api.value.renameChapter(work.value.workId, chapter.chapterId, value)
+  } catch (error) {
+    handleError(error, '章节名称修改失败，请稍后重试')
+    return
+  }
+  chapter.chapterTitle = value
+  for (const board of storyboards.value || []) {
+    if (Number(board?.chapterId) === Number(chapter.chapterId) || (current && board?.chapterTitle === current)) {
+      board.chapterTitle = value
+    }
+  }
+  ElMessage.success('章节名称已修改')
 }
 
 async function selectChapter(no) {

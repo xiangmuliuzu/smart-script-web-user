@@ -99,6 +99,7 @@
     <p class="muted">逐镜拆分，单镜可单独交给 AI 优化；也可以用下方整体编辑框直接改全章。</p>
     <div class="toolbar" role="toolbar" aria-label="分镜工具">
       <button type="button" :class="{ on: wholeEdit }" :aria-pressed="wholeEdit" @click="toggleWholeEdit">{{ wholeEdit ? '收起整体编辑' : '整体编辑（改分镜原文）' }}</button>
+      <button type="button" :disabled="!canEdit || !shotRows.length" @click="emit('video-batch')">批量生成视频</button>
       <span class="count">{{ shotRows.length }} 镜</span>
     </div>
 
@@ -108,6 +109,7 @@
           <b class="shot-no">{{ String(shot.no).padStart(2, '0') }}</b>
           <span class="shot-meta">{{ shot.meta || '未标注景别 / 运镜' }}</span>
           <button class="btn sm ghost shot-ai" type="button" :disabled="!canEdit" @click="emit('optimize-shot', shot.no)">✦ AI 优化此镜</button>
+          <button class="btn sm ghost shot-video" type="button" :disabled="!canEdit" @click="emit('video-shot', shot.no)">{{ shotVideos?.[shot.no] ? '查看视频' : '▶ 视频制作' }}</button>
         </header>
         <p class="shot-body">{{ shot.body || '（这一镜还没有内容）' }}</p>
       </article>
@@ -259,9 +261,11 @@ const props = defineProps({
   trialSaving: Boolean,
   trialAllowed: { type: Boolean, default: false },
   // 一键试读弹窗保存中：批量操作期间禁用入口，避免重复提交。
-  bulkTrialBusy: Boolean
+  bulkTrialBusy: Boolean,
+  // 本章分镜已生成的镜头视频：镜头号 -> 视频ID，供镜头卡显示「查看视频」。
+  shotVideos: { type: Object, default: () => ({}) }
 })
-const emit = defineEmits(['update:summary', 'update:text', 'update:storyboard', 'update:trial', 'bulk-trial', 'save', 'goto', 'open-modal', 'view-work', 'ai-create', 'optimize-shot', 'save-cast', 'save-items'])
+const emit = defineEmits(['update:summary', 'update:text', 'update:storyboard', 'update:trial', 'bulk-trial', 'save', 'goto', 'open-modal', 'view-work', 'ai-create', 'optimize-shot', 'save-cast', 'save-items', 'video-shot', 'video-batch'])
 /* ── 本章资产选用：章节资料还没生成（或不全）时，直接从作品级人物 / 物品里勾选 ── */
 const picker = ref('')
 const picked = ref([])

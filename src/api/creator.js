@@ -55,6 +55,8 @@ export const saveChapter = (id, chapter) => {
   if (typeof chapter.summary === 'string') body.summary = chapter.summary
   return data(workPath(id) + '/chapters' + (chapter.chapterId ? '/' + encodeURIComponent(chapter.chapterId) : ''), { method: chapter.chapterId ? 'PUT' : 'POST', body })
 }
+export const renameChapter = (id, chapterId, chapterTitle) =>
+  data(workPath(id) + '/chapters/' + encodeURIComponent(chapterId), { method: 'PUT', body: { chapterTitle: chapterTitle.trim() } })
 export const setChapterTrial = (workId, chapterId, enabled) =>
   data(workPath(workId) + '/chapters/' + encodeURIComponent(chapterId), { method: 'PUT', body: { isFree: enabled ? '1' : '0' } })
 export async function upload(file, purpose = 'script') {
@@ -207,11 +209,14 @@ export const listImagePrompts = async (styleId) => {
 export const listAiImageStyles = async () => asList(await data('/api/v1/content/ai/image-styles', { cacheTtl: 120000, dedupe: true }))
 
 // 图库免费人物三视图素材（管理端通用图库按组维护：一组含 front/side/back 三张，整组选用，不扣积分）
-export const listGalleryAssets = async ({ style = '', keyword = '', page = 1, pageSize = 50 } = {}) => {
+// 返回 { total, list } 供选择弹窗分页；旧后端直接返回数组时按整表兼容。
+export const listGalleryAssets = async ({ style = '', keyword = '', page = 1, pageSize = 12 } = {}) => {
   const params = new URLSearchParams({ page, pageSize })
   if (style) params.set('style', style)
   if (keyword) params.set('keyword', keyword)
-  return asList(await data(`/api/v1/content/ai/gallery-assets?${params}`))
+  const result = await data(`/api/v1/content/ai/gallery-assets?${params}`)
+  if (Array.isArray(result)) return { total: result.length, list: result }
+  return { total: Number(result?.total) || 0, list: asList(result?.list ?? result) }
 }
 
 // ──── AI 流式生成（SSE，逐块回调 delta）────
