@@ -8,20 +8,31 @@
       <b aria-hidden="true">◎</b><span>资产信息<em>人物 / 物品</em></span>
     </button>
     <div class="sub-group">章节</div>
-    <button
+    <div
       v-for="row in chapterRows"
       :key="row.chapter.chapterNo"
-      type="button"
-      class="sub-item"
+      class="sub-item chapter-row"
       :class="{ active: view === 'chapter' && activeChapterNo === row.chapter.chapterNo }"
+      role="button"
+      tabindex="0"
       @click="emit('select-chapter', row.chapter.chapterNo)"
+      @keydown.enter.prevent="emit('select-chapter', row.chapter.chapterNo)"
+      @keydown.space.prevent="emit('select-chapter', row.chapter.chapterNo)"
     >
       <b aria-hidden="true">{{ String(row.chapter.chapterNo).padStart(2, '0') }}</b>
       <span>{{ row.chapter.chapterTitle || `第 ${row.chapter.chapterNo} 章` }}</span>
       <span class="ch-status" :aria-label="row.statusText">
         <i v-for="dot in row.dots" :key="dot.key" :class="{ on: dot.on }">{{ dot.label }}</i>
       </span>
-    </button>
+      <button
+        v-if="editable"
+        type="button"
+        class="ch-rename"
+        :aria-label="`修改章节名称：${row.chapter.chapterTitle || `第 ${row.chapter.chapterNo} 章`}`"
+        title="修改章节名称"
+        @click.stop="emit('rename-chapter', row.chapter)"
+      >✎</button>
+    </div>
     <div v-if="!chapters.length" class="sub-empty">还没有章节。点「新建章节」，AI 会依据作品资料生成本章概要。</div>
     <div class="sub-nav-actions">
       <button type="button" class="sub-item sub-action" @click="emit('settings')">
@@ -55,7 +66,7 @@ const props = defineProps({
   generatingNo: { type: Number, default: 0 },
   generatingPreview: { type: String, default: '' }
 })
-const emit = defineEmits(['navigate', 'select-chapter', 'new-chapter', 'settings', 'submit'])
+const emit = defineEmits(['navigate', 'select-chapter', 'rename-chapter', 'new-chapter', 'settings', 'submit'])
 
 const storyboardIndex = computed(() => {
   const byId = new Map()

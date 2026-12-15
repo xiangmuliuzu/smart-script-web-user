@@ -13,6 +13,20 @@ export function remoteMediaFallback({ apiPrefix = '', apiTarget = '', remoteBase
   const upstreamBase = (remoteBase || '').replace(/\/+$/, '')
   const normalizedTarget = (apiTarget || '').replace(/\/+$/, '')
   const rootDir = localDir ? path.resolve(localDir) : ''
+  // 图库一次打开会并发拉几十张图；不限流时远端慢响应/断流会把 dev server 拖死。
+  // 串行化到少量并发， excess 请求排队，超时放宽到能下完大图。
+  const MAX_INFLIGHT = 6
+  let inflight = 0
+  const waiters = []
+  const acquire = () => new Promise(resolve => {
+    if (inflight < MAX_INFLIGHT) { inflight++; resolve() }
+    else waiters.push(resolve)
+  })
+  const release = () => {
+    const next = waiters.shift()
+    if (next) next()
+    else inflight--
+  }
   return {
     name: 'remote-media-fallback',
     apply: 'serve',
@@ -25,9 +39,20 @@ export function remoteMediaFallback({ apiPrefix = '', apiTarget = '', remoteBase
         // 合同材料受 ProfileAccessSigner 签名保护，本地与远端密钥不同，不做回源以免把 403 调成“看起来正常”
         if (!mediaPath || mediaPath.startsWith('/profile/contract/')) return next()
         if (localFileExists(rootDir, mediaPath)) return next()
-        fetchFromUpstream(upstreamBase, mediaPath, req, res, next)
+        acquire()
+          .then(() => fetchFromUpstream(upstreamBase, mediaPath, req, res, next))
+          .catch(() => safeNext(res, next))
+          .finally(release)
       })
     }
+  }
+}
+
+function safeNext(res, next) {
+  try {
+    if (!res.headersSent && !res.writableEnded) next()
+  } catch {
+    try { res.destroy() } catch { /* ignore */ }
   }
 }
 
@@ -43,11 +68,15 @@ function toMediaPath(rawUrl, apiPrefix) {
 }
 
 function localFileExists(rootDir, mediaPath) {
-  // 前导斜杠必须去掉：Windows 下 path.resolve 见绝对片段会丢掉 rootDir，把本机原件判成不存在
-  const relative = mediaPath.slice('/profile'.length).replace(/^\/+/, '')
-  const absolute = path.resolve(rootDir, relative)
-  const inside = absolute === rootDir || absolute.startsWith(rootDir + path.sep)
-  return inside && fs.existsSync(absolute)
+  try {
+    // 前导斜杠必须去掉：Windows 下 path.resolve 见绝对片段会丢掉 rootDir，把本机原件判成不存在
+    const relative = mediaPath.slice('/profile'.length).replace(/^\/+/, '')
+    const absolute = path.resolve(rootDir, relative)
+    const inside = absolute === rootDir || absolute.startsWith(rootDir + path.sep)
+    return inside && fs.existsSync(absolute)
+  } catch {
+    return false
+  }
 }
 
 function encodeMediaPath(mediaPath) {
@@ -72,7 +101,7 @@ async function fetchFromUpstream(upstreamBase, mediaPath, req, res, next) {
   } catch {
     // 离线或远端不可达：交回原有代理链，行为与未装本插件时一致
     clearTimeout(headerTimer)
-    return next()
+    return safeNext(res, next)
   }
   clearTimeout(headerTimer)
   if (upstream.status === 304) {
@@ -84,8 +113,9 @@ async function fetchFromUpstream(upstreamBase, mediaPath, req, res, next) {
     return
   }
   if (!upstream.ok) {
-    upstream.body?.cancel()
-    return next()
+    // cancel() 返回的 Promise 无人接时，流已出错的取消会变成未捕获拒绝杀掉进程
+    Promise.resolve(upstream.body?.cancel()).catch(() => {})
+    return safeNext(res, next)
   }
   res.setHeader('content-type', upstream.headers.get('content-type') || 'application/octet-stream')
   res.setHeader('cache-control', upstream.headers.get('cache-control') || 'public, max-age=3600')

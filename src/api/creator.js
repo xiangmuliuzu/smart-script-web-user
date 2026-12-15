@@ -55,6 +55,8 @@ export const saveChapter = (id, chapter) => {
   if (typeof chapter.summary === 'string') body.summary = chapter.summary
   return data(workPath(id) + '/chapters' + (chapter.chapterId ? '/' + encodeURIComponent(chapter.chapterId) : ''), { method: chapter.chapterId ? 'PUT' : 'POST', body })
 }
+export const renameChapter = (id, chapterId, chapterTitle) =>
+  data(workPath(id) + '/chapters/' + encodeURIComponent(chapterId), { method: 'PUT', body: { chapterTitle: chapterTitle.trim() } })
 export const setChapterTrial = (workId, chapterId, enabled) =>
   data(workPath(workId) + '/chapters/' + encodeURIComponent(chapterId), { method: 'PUT', body: { isFree: enabled ? '1' : '0' } })
 export async function upload(file, purpose = 'script') {

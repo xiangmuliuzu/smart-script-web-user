@@ -67,6 +67,7 @@
           <p v-else-if="isUpload" class="storyboard-meta">{{ video.chapterTitle ? `该视频是创作者上传的本地文件，关联剧本章节「${video.chapterTitle}」；审核与发布和生成视频一样处理。` : '该视频是创作者上传的本地文件，直接归入这个剧本的视频合集；审核与发布和生成视频一样处理。' }}</p>
           <template v-else-if="storyboard">
             <p class="storyboard-meta">{{ storyboard.chapterTitle || '未命名分镜' }} · {{ words(storyboard.wordCount) }} · {{ storyboardStatus(storyboard.status) }}</p>
+            <p v-if="video.shotNo" class="storyboard-meta">关联镜头 {{ video.shotNo }}<template v-if="video.shotText">：{{ video.shotText }}</template></p>
             <article class="storyboard-item">
               <p v-for="(line, index) in storyboardLines" :key="index">{{ line }}</p>
             </article>
@@ -87,6 +88,7 @@
             <div><dt>时长</dt><dd>{{ formatDuration(video.durationSeconds) }}</dd></div>
             <div><dt>来源</dt><dd>{{ isPrompt ? '提示词创作' : isUpload ? '本地上传' : 'AI 生成' }}</dd></div>
             <div><dt>关联章节</dt><dd>{{ video.chapterTitle || '—' }}</dd></div>
+            <div v-if="video.shotNo"><dt>关联镜头</dt><dd>镜头 {{ video.shotNo }}</dd></div>
             <div><dt>所属剧本</dt><dd><button v-if="video.workId" type="button" class="text-button" @click="openWork">《{{ video.workTitle }}》</button><span v-else>未关联</span></dd></div>
             <div><dt>所属合集</dt><dd><button v-if="video.workId" type="button" class="text-button" @click="goCollection">查看合集（{{ collection.videoCount ?? 1 }} 条）</button><span v-else>—</span></dd></div>
             <div><dt>创建时间</dt><dd>{{ dateText(video.createTime) }}</dd></div>
