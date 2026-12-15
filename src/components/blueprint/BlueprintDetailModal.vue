@@ -27,14 +27,14 @@
                 <ThreeViewGlyph :name="character.name" :color="character.color" :urls="character.threeViewUrls" />
                 <div class="tv-cap">人物三视图</div>
                 <div v-if="allowGen" class="gen-bar">
-                  <button class="btn sm" type="button" :disabled="genBusy(genLockId('character', character.key))" @click="genCharacterViews(character)">
+                  <button class="btn sm" type="button" :disabled="genBusy(genLockId('character', character.key))" @click="openPromptBox('character', character)">
                     {{ genBusy(genLockId('character', character.key)) ? '生成中 ' + viewProgressLabel(character.key) : (hasViews(character) ? '重新生成三视图' : 'AI 生成三视图') }}
                   </button>
                   <span v-if="hasViews(character)" class="redo-views">
                     只重出
                     <button v-for="view in CHARACTER_VIEWS" :key="view.key" class="btn sm ghost" type="button"
                             :disabled="genBusy(genLockId('character', character.key))"
-                            @click="genCharacterViews(character, [view.key])">{{ view.label }}</button>
+                            @click="openPromptBox('character', character, [view.key])">{{ view.label }}</button>
                   </span>
                   <button class="btn sm ghost" type="button" :disabled="genBusy(genLockId('character', character.key))" @click="openGallery(character)">从图库选择</button>
                   <span v-if="gen['c:' + character.key + ':error']" class="gen-error">{{ gen['c:' + character.key + ':error'] }}</span>
@@ -80,14 +80,14 @@
               <div class="item-art">
                 <ThreeViewGlyph kind="item" :name="item.name" :icon="item.icon" :urls="itemViewUrls(item)" />
                 <div v-if="allowGen" class="gen-bar">
-                  <button class="btn sm" type="button" :disabled="genBusy(genLockId('item', item.key))" @click="genItem(item)">
+                  <button class="btn sm" type="button" :disabled="genBusy(genLockId('item', item.key))" @click="openPromptBox('item', item)">
                     {{ genBusy(genLockId('item', item.key)) ? '生成中 ' + viewProgressLabel(item.key, ITEM_VIEWS, 'item:') : (hasItemViews(item) ? '重新生成三视图' : 'AI 生成三视图') }}
                   </button>
                   <span v-if="hasItemViews(item)" class="redo-views">
                     只重出
                     <button v-for="view in ITEM_VIEWS" :key="view.key" class="btn sm ghost" type="button"
                             :disabled="genBusy(genLockId('item', item.key))"
-                            @click="genItem(item, [view.key])">{{ view.label }}</button>
+                            @click="openPromptBox('item', item, [view.key])">{{ view.label }}</button>
                   </span>
                   <span v-if="gen['i:' + item.key + ':error']" class="gen-error">{{ gen['i:' + item.key + ':error'] }}</span>
                 </div>
@@ -232,6 +232,43 @@
         </footer>
       </div>
     </div>
+    <!-- 生图前先写提示词：点「开始生图」才真正计费出图；切换生图类型不清空已输入内容 -->
+    <div v-if="promptBox.open" class="modal-mask show" @click.self="closePromptBox">
+      <div class="modal blueprint-modal prompt-modal" role="dialog" aria-modal="true" aria-label="AI 生图要求">
+        <header class="modal-head">
+          <div>
+            <h2>AI 生图要求</h2>
+            <p>用于「{{ promptBox.name }}」· 写在下面的内容会作为「补充要求」拼在画风与档案信息之后</p>
+          </div>
+          <button class="close" type="button" aria-label="关闭" @click="closePromptBox">×</button>
+        </header>
+        <div class="modal-body">
+          <div class="prompt-types">
+            <span class="style-bar-label">生图类型</span>
+            <button class="btn sm" :class="{ light: !promptBox.only.length }" type="button" @click="setPromptType([])">
+              整套三视图（{{ promptBox.views.length }} 张）
+            </button>
+            <button v-for="view in promptBox.views" :key="view.key" class="btn sm"
+                    :class="{ light: promptBox.only.includes(view.key) }" type="button"
+                    @click="setPromptType([view.key])">只出{{ view.label }}</button>
+          </div>
+          <textarea
+            v-model="promptBox.text"
+            class="prompt-input"
+            rows="6"
+            maxlength="500"
+            placeholder="写下这一次要的样子：服装与配色、发型、材质、气质、必须出现或必须避开的细节…留空则按档案信息直接生成"
+          ></textarea>
+          <p class="gen-hint">预计消耗：{{ promptCostHint }}。画风与档案信息已自动带入，这里只写本次的额外要求；证件照由正面图裁剪，不另耗积分。</p>
+        </div>
+        <footer class="modal-foot">
+          <button class="btn quiet" type="button" :disabled="promptBusy" @click="closePromptBox">取消</button>
+          <button class="btn light" type="button" :disabled="promptBusy" @click="startPromptedGen">
+            {{ promptBusy ? '正在生成…' : '开始生图' }}
+          </button>
+        </footer>
+      </div>
+    </div>
   </Teleport>
 </template>
 <script setup>
@@ -270,7 +307,13 @@ async function ensureImageStyles() {
   stylesLoaded = true
   imageStyles.value = await loadImageStyles()
 }
-watch(() => props.modelValue, open => { if (open) ensureImageStyles() }, { immediate: true })
+/* 生图前填写的提示词：输入框全场只有一份，切换生图类型（整套 / 只出某视角）不清空内容，
+   关闭详情弹窗时才重置。声明必须早于下面的 modelValue 监听（immediate 会同步执行）。 */
+const promptBox = reactive({ open: false, kind: 'character', key: '', name: '', views: CHARACTER_VIEWS, only: [], text: '' })
+watch(() => props.modelValue, open => {
+  if (open) ensureImageStyles()
+  else promptBox.text = ''
+}, { immediate: true })
 
 const hasViews = character => CHARACTER_VIEWS.some(view => character.threeViewUrls?.[view.key])
 const hasItemViews = item => ITEM_VIEWS.some(view => itemViewUrls(item)[view.key])
@@ -284,7 +327,7 @@ function viewProgressLabel(key, views = CHARACTER_VIEWS, prefix = '') {
   const done = views.filter(view => viewState[`${prefix}${key}:${view.key}`] === 'done').length
   return `${done}/${views.length}`
 }
-async function genCharacterViews(character) {
+async function genCharacterViews(character, { only = null, notes = '' } = {}) {
   const slot = 'c:' + character.key
   if (gen[slot]) return
   gen[slot] = true
@@ -294,10 +337,15 @@ async function genCharacterViews(character) {
     const urls = await runThreeViews(character, {
       style: artStyle.value,
       styleId: imageStyleId.value,
+      only,
+      notes,
       onProgress: (viewKey, state) => { viewState[`${character.key}:${viewKey}`] = state }
     })
     emit('images', { kind: 'character', key: character.key, patch: { threeViewUrls: { ...character.threeViewUrls, ...urls } } })
-    await genIdPhoto({ ...character, threeViewUrls: { ...character.threeViewUrls, ...urls } })
+    // 证件照由正面图裁剪：本次没重画正面，就不必再裁一张、再写一次资料。
+    if (!only || only.includes('front')) {
+      await genIdPhoto({ ...character, threeViewUrls: { ...character.threeViewUrls, ...urls } })
+    }
   } catch (error) {
     gen[`${slot}:error`] = error?.message || '生图失败，请稍后重试'
   } finally {
@@ -318,7 +366,7 @@ async function genIdPhoto(character) {
     gen[slot] = false
   }
 }
-async function genItem(item) {
+async function genItem(item, { only = null, notes = '' } = {}) {
   const slot = 'i:' + item.key
   if (gen[slot]) return
   gen[slot] = true
@@ -328,6 +376,8 @@ async function genItem(item) {
     const urls = await runItemViews(item, {
       style: artStyle.value,
       styleId: imageStyleId.value,
+      only,
+      notes,
       onProgress: (viewKey, state) => { viewState[`item:${item.key}:${viewKey}`] = state }
     })
     emit('images', { kind: 'item', key: item.key, patch: { threeViewUrls: { ...item.threeViewUrls, ...urls }, imageUrl: urls.front } })
@@ -336,6 +386,38 @@ async function genItem(item) {
   } finally {
     gen[slot] = false
   }
+}
+
+const promptTarget = computed(() => (promptBox.kind === 'character' ? props.blueprint.characters : props.blueprint.items)
+  .find(entry => entry.key === promptBox.key))
+const promptBusy = computed(() => genBusy(genLockId(promptBox.kind, promptBox.key)))
+const promptCostHint = computed(() => {
+  const count = promptBox.only.length || promptBox.views.length
+  return `${count} 张 × 50 = ${count * 50} 积分`
+})
+function openPromptBox(kind, target, only = []) {
+  promptBox.kind = kind
+  promptBox.key = target.key
+  promptBox.name = target.name
+  promptBox.views = kind === 'character' ? CHARACTER_VIEWS : ITEM_VIEWS
+  promptBox.only = [...only]
+  promptBox.open = true
+}
+function setPromptType(only) {
+  promptBox.only = [...only]
+}
+function closePromptBox() {
+  promptBox.open = false
+}
+function startPromptedGen() {
+  const target = promptTarget.value
+  const kind = promptBox.kind
+  const notes = promptBox.text.trim()
+  const only = promptBox.only.length ? [...promptBox.only] : null
+  promptBox.open = false
+  if (!target) return
+  if (kind === 'character') genCharacterViews(target, { only, notes })
+  else genItem(target, { only, notes })
 }
 
 /* ───────── 图库免费素材 ───────── */
@@ -511,4 +593,7 @@ function regenerate() { emit('regenerate', instruction.value.trim()) }
 .gallery-trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 100%; aspect-ratio: 27 / 26; }
 .gallery-trio img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; background: #fff; }
 .gallery-name { font-size: 12px; color: var(--ink-2, inherit); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prompt-modal { width: min(680px, 94vw); }
+.prompt-types { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.prompt-input { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid var(--line, #d8d3c8); border-radius: 10px; background: var(--paper, #fff); color: inherit; font: inherit; line-height: 1.7; resize: vertical; }
 </style>

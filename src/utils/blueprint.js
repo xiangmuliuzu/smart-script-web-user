@@ -72,7 +72,6 @@ export function normalizeBlueprint(raw) {
       secret: cleanText(entry.secret),
       growth: cleanText(entry.growth),
       appearance: cleanText(entry.appearance),
-      note: cleanText(entry.note),
       portraitUrl: cleanText(entry.portraitUrl),
       threeViewUrls: entry.threeViewUrls && typeof entry.threeViewUrls === 'object' ? entry.threeViewUrls : {},
       color: cleanText(entry.color) || PALETTE[index % PALETTE.length]
@@ -97,7 +96,6 @@ export function normalizeBlueprint(raw) {
       owner: cleanText(entry.owner),
       count: cleanText(entry.count),
       state: cleanText(entry.state),
-      note: cleanText(entry.note),
       imageUrl: cleanText(entry.imageUrl),
       threeViewUrls: entry.threeViewUrls && typeof entry.threeViewUrls === 'object' ? entry.threeViewUrls : {},
       track
@@ -204,7 +202,7 @@ function escapeRegExp(text) {
 }
 
 /**
- * 解析「姓名（年龄/性别）：身份｜外貌｜性格｜动机与软肋｜成长线｜藏着的事｜生图备注」人物卡。
+ * 解析「姓名（年龄/性别）：身份｜外貌｜性格｜动机与软肋｜成长线｜藏着的事」人物卡。
  * 兼容「姓名：描述」单段写法和逐行续写；解析不到的行不会吞掉上一人。
  */
 function splitCharacterFields(text) {
@@ -227,8 +225,6 @@ export function parseCharacterBlocks(value) {
         name: match[1],
         age: age || '',
         gender: gender || '',
-        // 只有台账里真写了第 7 格才算生图备注：续行会往 fields 末尾追加，不能被读成备注。
-        note: cells[6] || '',
         fields: cells
       })
       continue
@@ -252,7 +248,6 @@ export function parseCharacterBlocks(value) {
     goal: character.fields[3] || '',
     growth: character.fields[4] || '',
     secret: character.fields[5] || '',
-    note: character.note,
     color: PALETTE[index % PALETTE.length]
   }))
 }
@@ -270,7 +265,7 @@ function guessIcon(...parts) {
   return ICON_HINTS.find(hint => hint.re.test(text))?.icon || 'generic'
 }
 
-/** 解析道具档案：名称｜件数持有人｜当前状态｜外观｜生图备注。缺列不补假值。 */
+/** 解析道具档案：名称｜件数持有人｜当前状态｜外观。缺列不补假值。 */
 export function parsePropsText(value) {
   return compact(value).map((line, index) => {
     const cells = line.split(/[｜|]/).map(cell => cell.trim())
@@ -282,11 +277,40 @@ export function parsePropsText(value) {
       owner: cells[2] || '',
       state: cells[3] || '',
       desc: cells[4] || '',
-      note: cells[5] || '',
       icon: guessIcon(name, cells[4]),
       track: []
     }
   }).filter(item => item.name)
+}
+
+/**
+ * 生成图是用户资产：台账文本里没有，AI 整理返回的也只有文本字段。
+ * 用台账重解析结果或整理结果替换资料前调用，按 key 与名称（含改名后的新名称）
+ * 把旧条目的三视图 / 证件照 / 物品图带回，否则整段替换等于把图片全部抹掉。
+ * renamed 传本次被编辑的条目 { name, entry }，让改名后仍能对上原图。
+ */
+export function keepAssetFields(next, previous, renamed) {
+  const byKey = new Map()
+  const byName = new Map()
+  const remember = item => {
+    if (!item) return
+    if (item.key && !byKey.has(item.key)) byKey.set(item.key, item)
+    const name = cleanText(item.name)
+    if (name && !byName.has(name)) byName.set(name, item)
+  }
+  for (const item of previous || []) remember(item)
+  if (renamed?.entry) remember({ ...renamed.entry, name: renamed.name })
+  return (Array.isArray(next) ? next : []).map(item => {
+    const hit = byKey.get(item.key) || byName.get(cleanText(item.name))
+    if (!hit) return item
+    const merged = { ...item }
+    const views = { ...(hit.threeViewUrls || {}), ...(merged.threeViewUrls || {}) }
+    if (Object.keys(views).length) merged.threeViewUrls = views
+    for (const field of ['portraitUrl', 'imageUrl']) {
+      if (!cleanText(merged[field]) && cleanText(hit[field])) merged[field] = hit[field]
+    }
+    return merged
+  })
 }
 
 /**
@@ -295,23 +319,20 @@ export function parsePropsText(value) {
 export const ledgerCell = value => String(value ?? '').replace(/[\r\n]/g, ' ').split('|').join(' ').split('｜').join(' ').trim()
 
 /**
- * 人物档案 → 台账行：`名称（年龄/性别）：身份｜外貌｜性格｜目标｜成长｜藏着的事｜生图备注`。
- * 生图备注是末格，留空就不写第 7 格，旧台账按缺列读成空串。
+ * 人物档案 → 台账行：`名称（年龄/性别）：身份｜外貌｜性格｜目标｜成长｜藏着的事`。
+ * 生图提示词改为每次生成时现场填写，不再进台账文本。
  */
 export function characterLedgerLine(entry = {}) {
   const cell = ledgerCell
   const bracket = [entry.age, entry.gender].filter(Boolean).join('/')
   const cells = [entry.role, entry.appearance, entry.trait, entry.goal, entry.growth, entry.secret].map(cell)
-  const note = cell(entry.note)
-  return cell(entry.name) + (bracket ? '（' + bracket + '）' : '') + '：' + (note ? cells.concat(note) : cells).join('｜')
+  return cell(entry.name) + (bracket ? '（' + bracket + '）' : '') + '：' + cells.join('｜')
 }
 
-/** 物品档案 → 台账行：`名称｜数量｜归属｜状态｜描述｜生图备注`（备注同上，留空不占格）。 */
+/** 物品档案 → 台账行：`名称｜数量｜归属｜状态｜描述`。 */
 export function itemLedgerLine(entry = {}) {
   const cell = ledgerCell
-  const cells = [entry.name, entry.count, entry.owner, entry.state, entry.desc].map(cell)
-  const note = cell(entry.note)
-  return (note ? cells.concat(note) : cells).join('｜')
+  return [entry.name, entry.count, entry.owner, entry.state, entry.desc].map(cell).join('｜')
 }
 
 /** 解析关系行：A ↔ B：关系性质 + 张力 + 藏着的事。返回名称对，由调用方换成 key。 */

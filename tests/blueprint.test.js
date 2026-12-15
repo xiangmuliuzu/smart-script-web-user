@@ -203,7 +203,7 @@ test('small pure helpers behave predictably', () => {
   assert.equal(labelledValue('故事主线：一条主线', ['故事主线']), '一条主线')
   assert.equal(labelledValue('**故事主线**：另一条', ['故事主线']), '另一条')
   assert.equal(labelledValue('无关内容', ['故事主线']), '')
-  assert.deepEqual(parsePropsText('旧磁带｜1盒｜沈岚｜在手\n\n'), [{ key: nameKey('i', '旧磁带'), name: '旧磁带', count: '1盒', owner: '沈岚', state: '在手', desc: '', note: '', icon: 'tape', track: [] }])
+  assert.deepEqual(parsePropsText('旧磁带｜1盒｜沈岚｜在手\n\n'), [{ key: nameKey('i', '旧磁带'), name: '旧磁带', count: '1盒', owner: '沈岚', state: '在手', desc: '', icon: 'tape', track: [] }])
   assert.deepEqual(parseRelationLines('沈岚 ↔ 周启：旧识')[0], { aName: '沈岚', bName: '周启', label: '旧识' })
   assert.equal(typeof parseRelationLines('无效行'), 'object')
   const character = parseCharacterBlocks('沈岚（32/女）：主播｜清瘦｜克制')[0]
@@ -225,37 +225,38 @@ test('aiSummary hint seen state tracks per work and chapter', () => {
   assert.equal(hasSeenAiSummaryHint(901, 0), false)
 })
 
-test('人物生图备注走台账第 7 格，写回与解析可对折', () => {
+test('生图备注已下线：人物台账只写六格', () => {
   const card = {
     name: '沈岚', age: '32', gender: '女', role: '主播', appearance: '清瘦', trait: '克制',
-    goal: '', growth: '', secret: '', note: '左眼下泪痣，卫衣以墨绿为主'
+    goal: '', growth: '', secret: '藏着事', note: '旧数据残留不应写进台账'
   }
-  assert.equal(characterLedgerLine(card), '沈岚（32/女）：主播｜清瘦｜克制｜｜｜｜左眼下泪痣，卫衣以墨绿为主')
-  assert.equal(parseCharacterBlocks(characterLedgerLine(card))[0].note, card.note)
-  // 没写备注就不留末格竖线，旧台账读回来是空串
-  assert.equal(characterLedgerLine({ ...card, note: '' }), '沈岚（32/女）：主播｜清瘦｜克制｜｜｜')
-  assert.equal(parseCharacterBlocks('沈岚（32/女）：主播｜清瘦｜克制')[0].note, '')
+  assert.equal(characterLedgerLine(card), '沈岚（32/女）：主播｜清瘦｜克制｜｜｜藏着事')
+  // 旧台账带第 7 格（当年写的备注）：读回来只取前六格，多余内容不并进任何字段
+  const legacy = parseCharacterBlocks('沈岚（32/女）：主播｜清瘦｜克制｜｜｜藏着事｜墨绿卫衣')[0]
+  assert.equal(legacy.secret, '藏着事')
+  assert.equal(legacy.note, undefined)
 })
 
-test('人物行的续写不会被误读成生图备注', () => {
-  const ledger = '周启（40/男）：警察｜严肃｜寡言｜查清事故｜有成长｜藏着事\n后面这句是续写不是备注'
+test('人物行的续写不撑出第七格，生图备注字段不存在', () => {
+  const ledger = '周启（40/男）：警察｜严肃｜寡言｜查清事故｜有成长｜藏着事\n后面这句是续写'
   const character = parseCharacterBlocks(ledger)[0]
-  assert.equal(character.note, '')
   assert.equal(character.secret, '藏着事')
+  assert.equal(character.note, undefined)
 })
 
-test('物品生图备注走台账第 6 格', () => {
-  const item = { name: '旧磁带', count: '1盒', owner: '沈岚', state: '在手', desc: '明代木雕', note: '外壳有划痕，A 面手写标签' }
-  assert.equal(itemLedgerLine(item), '旧磁带｜1盒｜沈岚｜在手｜明代木雕｜外壳有划痕，A 面手写标签')
-  assert.equal(parsePropsText(itemLedgerLine(item))[0].note, item.note)
-  assert.equal(itemLedgerLine({ ...item, note: '' }), '旧磁带｜1盒｜沈岚｜在手｜明代木雕')
+test('生图备注已下线：物品台账只写五格', () => {
+  const item = { name: '旧磁带', count: '1盒', owner: '沈岚', state: '在手', desc: '明代木雕', note: '外壳有划痕' }
+  assert.equal(itemLedgerLine(item), '旧磁带｜1盒｜沈岚｜在手｜明代木雕')
+  const legacy = parsePropsText('旧磁带｜1盒｜沈岚｜在手｜明代木雕｜外壳有划痕')[0]
+  assert.equal(legacy.desc, '明代木雕')
+  assert.equal(legacy.note, undefined)
 })
 
-test('台账还原出的资料对象带得上生图备注', () => {
+test('台账还原出的资料对象不再带生图备注', () => {
   const blueprint = ledgerToBlueprint({
-    characters: '沈岚（32/女）：主播｜清瘦｜克制｜｜｜｜墨绿卫衣',
-    props: '旧磁带｜1盒｜沈岚｜在手｜明代木雕｜外壳有划痕'
+    characters: '沈岚（32/女）：主播｜清瘦｜克制｜｜｜藏着事',
+    props: '旧磁带｜1盒｜沈岚｜在手｜明代木雕'
   })
-  assert.equal(blueprint.characters[0].note, '墨绿卫衣')
-  assert.equal(blueprint.items[0].note, '外壳有划痕')
+  assert.equal(blueprint.characters[0].note, undefined)
+  assert.equal(blueprint.items[0].note, undefined)
 })

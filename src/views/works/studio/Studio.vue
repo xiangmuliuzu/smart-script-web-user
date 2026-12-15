@@ -336,6 +336,7 @@ import {
   characterLedgerLine,
   emptyChapterMeta,
   itemLedgerLine,
+  keepAssetFields,
   ledgerCell,
   ledgerToBlueprint,
   nameKey,
@@ -1395,22 +1396,21 @@ const CHARACTER_FIELDS = [
   { key: 'trait', label: '性格' },
   { key: 'goal', label: '目标' },
   { key: 'growth', label: '成长' },
-  { key: 'secret', label: '藏着的事', type: 'textarea' },
-  { key: 'note', label: '生图备注', type: 'textarea', hint: '只影响 AI 生图，会拼在画风与人物信息之后' }
+  { key: 'secret', label: '藏着的事', type: 'textarea' }
 ]
 const ITEM_FIELDS = [
   { key: 'name', label: '名称', required: true },
   { key: 'owner', label: '归属 / 持有人' },
   { key: 'count', label: '数量' },
   { key: 'state', label: '当前状态' },
-  { key: 'desc', label: '描述', type: 'textarea' },
-  { key: 'note', label: '生图备注', type: 'textarea', hint: '只影响 AI 生图，会拼在画风与物品信息之后' }
+  { key: 'desc', label: '描述', type: 'textarea' }
 ]
 const assetFields = computed(() => assetEditor.value?.kind === 'characters' ? CHARACTER_FIELDS : ITEM_FIELDS)
 function openAssetEditor(kind, item) {
+  // 只在输入框真正改动时（@input → markAssetDraft）置脏：打开即置脏会让「点开就取消」
+  // 也触发自动保存，把台账整段重写一遍。
   const draft = Object.fromEntries((kind === 'characters' ? CHARACTER_FIELDS : ITEM_FIELDS).map(field => [field.key, item[field.key] ?? '']))
   assetEditor.value = { kind, key: item.key, draft }
-  markAssetDraft(kind, item.key, draft)
 }
 function closeAssetEditor() {
   if (assetSaving.value) return
@@ -1441,8 +1441,8 @@ function firstCell(kind, line) {
   for (const sep of ['｜', '|']) { const i = text.indexOf(sep); if (i >= 0 && i < pos) pos = i }
   return cellText(text.slice(0, pos))
 }
-// 人物：名称（年龄/性别）：身份｜外貌｜性格｜目标｜成长｜藏着的事｜生图备注；
-// 物品：名称｜数量｜归属｜状态｜描述｜生图备注。序列化与解析同在 blueprint.js，往返不会错位。
+// 人物：名称（年龄/性别）：身份｜外貌｜性格｜目标｜成长｜藏着的事；
+// 物品：名称｜数量｜归属｜状态｜描述。序列化与解析同在 blueprint.js，往返不会错位。
 const assetLine = (kind, entry) => kind === 'characters' ? characterLedgerLine(entry) : itemLedgerLine(entry)
 // 资产档案修改先记在编辑草稿里；弹窗内保存与任意位置保存都走 flushPendingAsset。
 const assetDraft = ref(null)
@@ -1498,8 +1498,15 @@ async function flushPendingAsset() {
     // 重新从台账派生资料，卡片与「作品大纲」里的物品保持一致。
     const fromLedger = ledgerToBlueprint({ ...ledger, updateTime: work.value.updateTime })
     if (blueprintSeed.value) {
-      if (kind === 'characters') blueprintSeed.value.characters = fromLedger.characters
-      else blueprintSeed.value.items = fromLedger.items
+      // 台账解析出的条目没有生成图字段，整段替换会把所有人的三视图与证件照抹掉：
+      // 图片字段按 key / 名称（含刚改的新名字）带回，改名那条靠 renamed 对上原条目。
+      if (kind === 'characters') {
+        blueprintSeed.value.characters = keepAssetFields(fromLedger.characters, entries,
+          { name: cellText(draft.name), entry: index >= 0 ? entries[index] : null })
+      } else {
+        blueprintSeed.value.items = keepAssetFields(fromLedger.items, entries,
+          { name: cellText(draft.name), entry: index >= 0 ? entries[index] : null })
+      }
       try { writeBlueprint(work.value?.workId, blueprintSeed.value) } catch { /* 本地兜底失败不阻塞展示 */ }
     }
     assetDraft.value = null
@@ -1532,7 +1539,13 @@ async function regenerate(section, instruction = '', key = '') {
       sessionId: blueprintSessionId.value, section, key: key || undefined, instruction: instruction || undefined
     })
     if (!result?.blueprint) throw new Error('整理响应缺少作品资料')
-    blueprintSeed.value = result.blueprint
+    // 整段整理的返回只有文本字段：本地已有的人图带回去，否则一次整理就把三视图清干净。
+    const previousSeed = blueprintSeed.value
+    blueprintSeed.value = {
+      ...result.blueprint,
+      characters: keepAssetFields(result.blueprint.characters, previousSeed?.characters),
+      items: keepAssetFields(result.blueprint.items, previousSeed?.items)
+    }
     try {
       Object.assign(ledger, await api.value.getWorkLedger(work.value.workId))
     } catch {

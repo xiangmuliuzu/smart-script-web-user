@@ -67,29 +67,33 @@ test('内置道具提示词同样前置构图硬要求', () => {
   assert.ok(text.includes('最终构图确认'))
 })
 
-// 档案里的「生图备注」是用户写给生图的，落在提示词末尾，排在画风之后。
-test('人物生图备注拼进提示词末尾', () => {
-  const prompt = characterViewPrompt({ ...CARD, note: '左眼下有一道疤' }, 'front')
+// 生图要求改为每次生成前在输入框里现场填写，档案里不再有持久保存的「生图备注」。
+test('本次填写的生图要求拼进人物提示词末尾', () => {
+  const prompt = characterViewPrompt(CARD, 'front', { notes: '左眼下有一道疤' })
   const lines = prompt.split('\n')
-  assert.ok(!prompt.slice(0, -lines[lines.length - 1].length).includes('左眼下有一道疤'), '备注只出现在末尾，不混进人物信息主体')
+  assert.ok(!prompt.slice(0, -lines[lines.length - 1].length).includes('左眼下有一道疤'), '要求只出现在末尾，不混进人物信息主体')
   assert.equal(lines[lines.length - 1], '补充要求：左眼下有一道疤')
 })
 
-test('物品生图备注拼进提示词末尾', () => {
-  const prompt = itemViewPrompt({ name: '铜令牌', desc: '青铜令牌', note: '边缘磨损见铜绿' }, 'front')
+test('本次填写的生图要求拼进物品提示词末尾', () => {
+  const prompt = itemViewPrompt({ name: '铜令牌', desc: '青铜令牌' }, 'front', { notes: '边缘磨损见铜绿' })
   assert.ok(prompt.split('\n').includes('补充要求：边缘磨损见铜绿'))
 })
 
-test('档案备注与调用方补充说明合并成一条，重复内容不写两遍', () => {
-  const both = characterViewPrompt({ ...CARD, note: '披风' }, 'front', { notes: '眼角有疤' })
-  assert.equal(both.match(/补充要求：/g).length, 1)
-  assert.ok(both.includes('补充要求：眼角有疤；披风'))
-  const same = characterViewPrompt({ ...CARD, note: '披风' }, 'front', { notes: '披风' })
-  assert.ok(same.includes('补充要求：披风'))
-  assert.equal(same.match(/披风/g).length, 1)
+test('档案里残留的旧备注不再进提示词', () => {
+  assert.ok(!characterViewPrompt({ ...CARD, note: '披风' }, 'front').includes('披风'))
+  assert.ok(!itemViewPrompt({ name: '铜令牌', desc: '青铜令牌', note: '披风' }, 'front').includes('披风'))
 })
 
-test('没填备注时不留空的补充要求标签', () => {
+test('画风在前、本次要求在后，只出现一次补充要求', () => {
+  const prompt = characterViewPrompt(CARD, 'front', { style: '水墨', notes: '眼角有疤' })
+  const lines = prompt.split('\n')
+  assert.equal(lines[lines.length - 1], '补充要求：眼角有疤')
+  assert.ok(lines[lines.length - 2] === '整体画风：水墨')
+  assert.equal(prompt.match(/补充要求：/g).length, 1)
+})
+
+test('没填要求时不留空的补充要求标签', () => {
   assert.ok(!characterViewPrompt(CARD, 'front').includes('补充要求'))
   assert.ok(!itemViewPrompt({ name: '铜令牌', desc: '青铜令牌' }, 'front').includes('补充要求'))
 })
